@@ -1,0 +1,347 @@
+'use strict';
+const express = require('express');
+const { html, str, nowIso, fmtDate, fmtDateTime, longPacificDate, pacificToday, firstName, displayName, HttpError } = require('../util');
+const { csrfField, options, field, priorityPill, statusPill, empty, avatar } = require('../ui');
+const { icon } = require('../layout');
+const { PRIORITY_RANK } = require('../services');
+const { newTotpSecret, verifyTotp } = require('../auth');
+
+const r = express.Router();
+const login = (req, res, next) => req.app.locals.auth.requireLogin(req, res, next);
+
+// Announcements visible to a user right now
+function visibleAnnouncements(db, userId, { includePast = false } = {}) {
+  const now = nowIso();
+  return db.prepare(`SELECT a.*, v.title, v.body,
+      (SELECT acknowledged_at FROM announcement_acks k WHERE k.announcement_id = a.id AND k.user_id = ? AND k.version = a.ack_version) acked_at,
+      (SELECT first_viewed_at FROM announcement_views w WHERE w.announcement_id = a.id AND w.user_id = ?) viewed_at
+    FROM announcements a JOIN announcement_recipients rc ON rc.announcement_id = a.id AND rc.user_id = ?
+    JOIN announcement_versions v ON v.announcement_id = a.id AND v.version = a.current_version
+    WHERE ${includePast ? "a.status IN ('published','archived')" : "a.status = 'published' AND (a.expires_at IS NULL OR a.expires_at > ?)"}
+    ORDER BY a.pinned DESC, a.published_at DESC`).all(userId, userId, userId, ...(includePast ? [] : [now]));
+}
+
+function annCard(a, { compact = false } = {}) {
+  const needsAck = a.requires_ack && !a.acked_at;
+  return html`<a class="ann-card prio-${(a.priority || '').split(' ')[0].toLowerCase()} ${a.viewed_at ? '' : 'unread'}" href="/announcements/${a.id}">
+    <div class="ann-top">${priorityPill(a.priority)} <span class="muted small">${a.category}</span>${a.pinned ? html` <span class="pill">Pinned</span>` : ''}</div>
+    <div class="ann-title">${a.is_demo ? '[DEMO] ' : ''}${a.title}</div>
+    ${compact ? '' : html`<div class="ann-snippet">${String(a.body).slice(0, 160)}${a.body.length > 160 ? '…' : ''}</div>`}
+    <div class="ann-foot muted small">${fmtDateTime(a.published_at)} ${needsAck ? html`<span class="pill important">Acknowledgment required</span>` : a.requires_ack ? html`<span class="pill ok">Acknowledged</span>` : ''}</div>
+  </a>`;
+}
+
+// ---------------- Home dashboard ----------------
+r.get('/', login, (req, res) => {
+  const { db, settings } = req.app.locals;
+  const u = req.user;
+  const s = settings();
+  const anns = visibleAnnouncements(db, u.id);
+  const needAck = anns.filter((a) => a.requires_ack && !a.acked_at).sort((a, b) => PRIORITY_RANK[b.priority] - PRIORITY_RANK[a.priority]);
+  // Urgent items stay at the top until acknowledged (or, if no acknowledgment is required, until opened).
+  const alerts = anns.filter((a) => ['Critical Safety Alert', 'Urgent'].includes(a.priority)
+    && (a.requires_ack ? !a.acked_at : !a.viewed_at));
+  const others = anns.filter((a) => !alerts.includes(a)).slice(0, 6);
+  const loc = u.primary_location_id && db.prepare('SELECT name FROM locations WHERE id = ?').get(u.primary_location_id);
+  const today = pacificToday(); const md = today.slice(5);
+  const monthPrefix = today.slice(5, 7);
+  const bdays = db.prepare("SELECT id, legal_name, preferred_name, photo_file_id, birth_month_day FROM users WHERE status = 'active' AND share_birthday = 1 AND birth_month_day LIKE ? ORDER BY birth_month_day").all(`${monthPrefix}-%`);
+  const annivs = db.prepare("SELECT id, legal_name, preferred_name, photo_file_id, hire_date FROM users WHERE status = 'active' AND share_anniversary = 1 AND hire_date IS NOT NULL AND substr(hire_date, 6, 2) = ? AND substr(hire_date,1,4) < ?").all(monthPrefix, today.slice(0, 4));
+  const pendingCorr = db.prepare("SELECT COUNT(*) c FROM correction_requests WHERE user_id = ? AND status = 'pending'").get(u.id).c;
+
+  const quick = [
+    ['/announcements', 'megaphone', 'Announcements'],
+    ['/directory', 'users', 'Employee Directory'],
+    ['/profile#correction', 'edit', 'Request a Correction'],
+    ['/emergency', 'alert', 'Emergency Resources'],
+  ];
+  if (u.permissions.has('dashboard.admin')) quick.unshift(['/admin', 'grid', 'Admin Dashboard']);
+  if (u.permissions.has('announcements.manage')) quick.splice(1, 0, ['/admin/announcements/new', 'megaphone', 'New Announcement']);
+
+  res.page({
+    title: 'Home',
+    body: html`
+<section class="welcome">
+  ${avatar(u, 64)}
+  <div>
+    <div class="muted small">${longPacificDate()}</div>
+    <h1>Welcome, ${firstName(u)}</h1>
+    <div class="muted">${u.job_title || u.role.name}${loc ? ` · ${loc.name}` : ''}</div>
+  </div>
+</section>
+
+<a class="emergency-strip" href="/emergency">${icon('alert')}<span><b>Emergency?</b> Call 911 first. Tap here for company emergency contacts.</span></a>
+
+${alerts.length ? html`<section class="alerts">${alerts.map((a) => html`<a class="alert-banner ${a.priority === 'Critical Safety Alert' ? 'critical' : 'urgent'}" href="/announcements/${a.id}">
+  ${icon('alert')}<div><b>${a.priority.toUpperCase()}:</b> ${a.title}${a.requires_ack ? html`<div class="small">Read and acknowledge now</div>` : ''}</div></a>`)}</section>` : ''}
+
+<section class="quick-grid" aria-label="Quick actions">
+  ${quick.map(([href, ic, label]) => html`<a class="quick" href="${href}">${icon(ic, 'ico-lg')}<span>${label}</span></a>`)}
+</section>
+
+<div class="cols">
+  <section class="card">
+    <h2>Needs your acknowledgment ${needAck.length ? html`<span class="count">${needAck.length}</span>` : ''}</h2>
+    ${needAck.length ? html`<div class="stack-sm">${needAck.map((a) => annCard(a, { compact: true }))}</div>` : empty('You are all caught up. Nothing needs your acknowledgment.')}
+    ${pendingCorr ? html`<p class="small muted">You have ${pendingCorr} correction request${pendingCorr > 1 ? 's' : ''} waiting for review.</p>` : ''}
+  </section>
+  <section class="card">
+    <h2>Company announcements</h2>
+    ${others.length ? html`<div class="stack-sm">${others.map((a) => annCard(a))}</div>` : empty('No announcements right now.')}
+    <p><a href="/announcements">See all announcements →</a></p>
+  </section>
+</div>
+
+${bdays.length || annivs.length ? html`<section class="card">
+  <h2>Celebrations this month</h2>
+  <ul class="people">
+    ${bdays.map((b) => html`<li>${avatar(b, 36)} <span><b>${b.preferred_name || b.legal_name}</b> · Birthday ${b.birth_month_day === md ? 'today!' : fmtDate(`2000-${b.birth_month_day}`).replace(', 2000', '')}</span></li>`)}
+    ${annivs.map((b) => html`<li>${avatar(b, 36)} <span><b>${b.preferred_name || b.legal_name}</b> · ${Number(today.slice(0, 4)) - Number(b.hire_date.slice(0, 4))} years with BackBreakersNW</span></li>`)}
+  </ul>
+  <p class="muted small">Only shown for employees who have chosen to share.</p>
+</section>` : ''}
+
+<p class="muted small center">${s.slogan}</p>`,
+  });
+});
+
+// ---------------- Notifications ----------------
+r.get('/notifications', login, (req, res) => {
+  const { db } = req.app.locals;
+  const list = db.prepare('SELECT * FROM notifications WHERE user_id = ? ORDER BY id DESC LIMIT 100').all(req.user.id);
+  res.page({
+    title: 'Notifications',
+    body: html`<div class="page-head"><h1>Notifications</h1>
+      ${list.some((n) => !n.read_at) ? html`<form method="post" action="/notifications/read-all">${csrfField(req)}<button class="btn">Mark all read</button></form>` : ''}</div>
+      <section class="card">${list.length ? html`<ul class="notif-list">${list.map((n) => html`<li class="${n.read_at ? '' : 'unread'} ${n.priority === 'urgent' ? 'urgent' : ''}">
+        <a href="/notifications/${n.id}"><b>${n.title}</b>${n.body ? html`<div class="small">${n.body}</div>` : ''}<div class="muted small">${fmtDateTime(n.created_at)}</div></a></li>`)}</ul>` : empty('No notifications yet.')}</section>`,
+  });
+});
+r.get('/notifications/:id', login, (req, res, next) => {
+  const { db } = req.app.locals;
+  const n = db.prepare('SELECT * FROM notifications WHERE id = ? AND user_id = ?').get(Number(req.params.id), req.user.id);
+  if (!n) return next(new HttpError(404, 'Notification not found.'));
+  if (!n.read_at) db.prepare('UPDATE notifications SET read_at = ? WHERE id = ?').run(nowIso(), n.id);
+  res.redirect(n.link && n.link.startsWith('/') ? n.link : '/notifications');
+});
+r.post('/notifications/read-all', login, (req, res) => {
+  req.app.locals.db.prepare('UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL').run(nowIso(), req.user.id);
+  res.redirect('/notifications');
+});
+
+// ---------------- Emergency ----------------
+r.get('/emergency', login, (req, res) => {
+  const s = req.app.locals.settings();
+  const contacts = String(s.emergency_contacts || '').split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
+    const [name, phone] = l.split('|').map((x) => x.trim());
+    return { name, phone };
+  });
+  res.page({
+    title: 'Emergency resources',
+    body: html`<h1>Emergency resources</h1>
+    <section class="card emergency-card">
+      <p class="emergency-lead">If there is an immediate threat to life, health or safety, contact emergency services first. Do not delay emergency assistance to complete an application form.</p>
+      <a class="btn btn-danger btn-xl" href="tel:911">${icon('phone')} Call 911</a>
+    </section>
+    <section class="card">
+      <h2>Company emergency contacts</h2>
+      ${contacts.length ? html`<div class="stack-sm">${contacts.map((c) => html`<a class="contact-row" href="${c.phone ? `tel:${c.phone.replace(/[^\d+]/g, '')}` : '#'}">${icon('phone')}<span><b>${c.name}</b><span class="muted">${c.phone || ''}</span></span></a>`)}</div>`
+        : empty('Company emergency contacts have not been entered yet. An Owner can add them under Company Settings.')}
+      <p class="muted small">Crew Central is not an emergency dispatch service. Full emergency procedure guides are planned for a later phase.</p>
+    </section>`,
+  });
+});
+
+// ---------------- Employee directory (approved information only) ----------------
+r.get('/directory', login, (req, res) => {
+  const { db } = req.app.locals;
+  const q = str(req.query.q, 80); const loc = Number(req.query.location) || null; const dept = Number(req.query.department) || null;
+  const w = ["u.status = 'active'"]; const p = [];
+  if (q) { w.push('(u.legal_name LIKE ? OR u.preferred_name LIKE ? OR u.job_title LIKE ?)'); p.push(`%${q}%`, `%${q}%`, `%${q}%`); }
+  if (loc) { w.push('(u.primary_location_id = ? OR u.id IN (SELECT user_id FROM user_locations WHERE location_id = ?))'); p.push(loc, loc); }
+  if (dept) { w.push('(u.primary_department_id = ? OR u.id IN (SELECT user_id FROM user_departments WHERE department_id = ?))'); p.push(dept, dept); }
+  // Only approved columns are selected — private fields never leave the database for this page.
+  const people = db.prepare(`SELECT u.id, u.legal_name, u.preferred_name, u.job_title, u.photo_file_id, u.is_demo,
+      CASE WHEN u.directory_show_phone = 1 THEN u.phone END phone, CASE WHEN u.directory_show_email = 1 THEN u.email END email,
+      l.name location_name, d.name department_name
+    FROM users u LEFT JOIN locations l ON l.id = u.primary_location_id LEFT JOIN departments d ON d.id = u.primary_department_id
+    WHERE ${w.join(' AND ')} ORDER BY COALESCE(u.preferred_name, u.legal_name)`).all(...p);
+  const locs = db.prepare("SELECT id, name FROM locations WHERE status = 'active' ORDER BY name").all();
+  const depts = db.prepare("SELECT id, name FROM departments WHERE status = 'active' ORDER BY name").all();
+  res.page({
+    title: 'Directory',
+    body: html`<h1>Employee directory</h1>
+    <form class="filters" method="get">
+      <input name="q" value="${q}" placeholder="Search name or position" aria-label="Search">
+      <select name="location" aria-label="Location">${options(locs.map((l) => [l.id, l.name]), loc, { blank: 'All locations' })}</select>
+      <select name="department" aria-label="Department">${options(depts.map((d) => [d.id, d.name]), dept, { blank: 'All departments' })}</select>
+      <button class="btn">Filter</button>
+    </form>
+    ${people.length ? html`<div class="dir-grid">${people.map((x) => html`<div class="dir-card">
+      ${avatar(x, 56)}
+      <div><b>${x.preferred_name || x.legal_name.split(' ')[0]} ${x.legal_name.split(' ').slice(-1)[0]}</b>${x.is_demo ? html` <span class="pill muted">DEMO</span>` : ''}
+        <div class="small">${x.job_title || ''}</div>
+        <div class="muted small">${[x.department_name, x.location_name].filter(Boolean).join(' · ')}</div>
+        ${x.phone ? html`<div class="small"><a href="tel:${x.phone.replace(/[^\d+]/g, '')}">${x.phone}</a></div>` : ''}
+        ${x.email ? html`<div class="small"><a href="mailto:${x.email}">${x.email}</a></div>` : ''}
+      </div></div>`)}</div>` : empty('No one matches that search.')}`,
+  });
+});
+
+// ---------------- My profile ----------------
+const CORRECTABLE = [
+  ['legal_name', 'Full legal name'], ['preferred_name', 'Preferred name'], ['phone', 'Phone number'], ['email', 'Email address'],
+  ['emergency_name', 'Emergency contact name'], ['emergency_phone', 'Emergency contact phone'], ['emergency_relation', 'Emergency contact relationship'],
+  ['job_title', 'Job title'], ['hire_date', 'Hire date'], ['other', 'Something else'],
+];
+
+r.get('/profile', login, (req, res) => {
+  const { db } = req.app.locals;
+  const u = req.user;
+  const loc = db.prepare('SELECT name FROM locations WHERE id = ?').get(u.primary_location_id);
+  const dept = db.prepare('SELECT name FROM departments WHERE id = ?').get(u.primary_department_id);
+  const extraLocs = db.prepare('SELECT l.name FROM user_locations ul JOIN locations l ON l.id = ul.location_id WHERE ul.user_id = ?').all(u.id).map((x) => x.name);
+  const extraDepts = db.prepare('SELECT d.name FROM user_departments ud JOIN departments d ON d.id = ud.department_id WHERE ud.user_id = ?').all(u.id).map((x) => x.name);
+  const corr = db.prepare('SELECT * FROM correction_requests WHERE user_id = ? ORDER BY id DESC LIMIT 20').all(u.id);
+  const acks = db.prepare(`SELECT k.*, a.number, v.title FROM announcement_acks k JOIN announcements a ON a.id = k.announcement_id
+    JOIN announcement_versions v ON v.announcement_id = a.id AND v.version = k.version WHERE k.user_id = ? ORDER BY k.id DESC LIMIT 50`).all(u.id);
+  const rows = [
+    ['Employee ID', u.employee_number], ['Full legal name', u.legal_name], ['Preferred name', u.preferred_name], ['Job title', u.job_title],
+    ['Permission level', u.role.name], ['Primary location', loc && loc.name], ['Additional locations', extraLocs.join(', ')],
+    ['Department', dept && dept.name], ['Additional departments', extraDepts.join(', ')], ['Hire date', fmtDate(u.hire_date)],
+    ['Phone', u.phone], ['Email', u.email], ['Emergency contact', [u.emergency_name, u.emergency_relation, u.emergency_phone].filter(Boolean).join(' · ')],
+    ['Assigned responsibilities', u.responsibilities], ['Authorized vehicle classifications', u.vehicle_classes],
+  ];
+  res.page({
+    title: 'My profile',
+    body: html`
+<section class="welcome">${avatar(u, 72)}<div><h1>${displayName(u)}</h1><div class="muted">${u.job_title || ''} · ${u.employee_number}</div></div></section>
+<div class="cols">
+<section class="card">
+  <h2>My employee record</h2>
+  <dl class="kv">${rows.map(([k, v]) => html`<dt>${k}</dt><dd>${v || html`<span class="muted">Not recorded</span>`}</dd>`)}</dl>
+  <p class="muted small">Training, certifications, time-off and inspection history will appear here as those modules are added.</p>
+</section>
+<section class="card" id="correction">
+  <h2>Request a correction</h2>
+  <p class="small">Something wrong? Tell us what it should say. An administrator reviews every request; your record is not changed until it is approved.</p>
+  <form method="post" action="/profile/corrections" class="stack">
+    ${csrfField(req)}
+    ${field('What needs to change?', html`<select name="field" required>${options(CORRECTABLE, null, { blank: 'Choose…' })}</select>`)}
+    ${field('What it should say', html`<input name="requested_value" required maxlength="300">`)}
+    ${field('Anything else we should know? (optional)', html`<textarea name="reason" rows="2" maxlength="500"></textarea>`)}
+    <button class="btn btn-primary">Send request</button>
+  </form>
+  ${corr.length ? html`<h3>My requests</h3><ul class="plain">${corr.map((c) => html`<li>${statusPill(c.status)} ${(CORRECTABLE.find((x) => x[0] === c.field) || [, c.field])[1]} → “${c.requested_value}” <span class="muted small">${fmtDate(c.created_at)}</span>${c.review_note ? html`<div class="small muted">Reviewer note: ${c.review_note}</div>` : ''}</li>`)}</ul>` : ''}
+</section>
+</div>
+<div class="cols">
+<section class="card">
+  <h2>Privacy choices</h2>
+  <form method="post" action="/profile/privacy" class="stack">
+    ${csrfField(req)}
+    <label class="check"><input type="checkbox" name="directory_show_phone" value="1" ${u.directory_show_phone ? 'checked' : ''}> Show my phone number in the employee directory</label>
+    <label class="check"><input type="checkbox" name="directory_show_email" value="1" ${u.directory_show_email ? 'checked' : ''}> Show my email in the employee directory</label>
+    <label class="check"><input type="checkbox" name="share_anniversary" value="1" ${u.share_anniversary ? 'checked' : ''}> Celebrate my work anniversary on the dashboard</label>
+    <label class="check"><input type="checkbox" name="share_birthday" value="1" ${u.share_birthday ? 'checked' : ''}> Celebrate my birthday on the dashboard</label>
+    ${field('Birthday (month and day only, optional)', html`<input name="birth_month_day" placeholder="MM-DD" pattern="(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])" value="${u.birth_month_day || ''}">`, 'We never ask for your birth year.')}
+    <button class="btn">Save privacy choices</button>
+  </form>
+</section>
+<section class="card">
+  <h2>Sign-in security</h2>
+  <form method="post" action="/profile/password" class="stack">
+    ${csrfField(req)}
+    ${field('Current password', html`<input type="password" name="current" required autocomplete="current-password">`)}
+    ${field('New password', html`<input type="password" name="password" required minlength="10" autocomplete="new-password">`)}
+    <button class="btn">Change password</button>
+  </form>
+  <h3>Two-step sign-in</h3>
+  ${u.mfa_enabled ? html`<p>${statusPill('active')} Two-step sign-in is on.</p>
+    <form method="post" action="/profile/mfa/disable" class="stack">${csrfField(req)}${field('Enter a current code to turn it off', html`<input name="code" inputmode="numeric" required>`)}<button class="btn">Turn off</button></form>`
+    : u.mfa_secret ? html`<p class="small">Scan this with an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password…), then enter the 6-digit code.</p>
+      <img src="/profile/mfa/qr.svg" alt="QR code for authenticator app" class="qr">
+      <p class="small muted">Can't scan? Enter this key: <code>${u.mfa_secret}</code></p>
+      <form method="post" action="/profile/mfa/enable" class="stack">${csrfField(req)}${field('6-digit code', html`<input name="code" inputmode="numeric" required>`)}<button class="btn btn-primary">Turn on two-step sign-in</button></form>`
+      : html`<p class="small">Add a second step when signing in, using a code from your phone. Strongly recommended for Owners and Administrators.</p>
+      <form method="post" action="/profile/mfa/start">${csrfField(req)}<button class="btn">Set up two-step sign-in</button></form>`}
+</section>
+</div>
+<section class="card">
+  <h2>My acknowledgments</h2>
+  ${acks.length ? html`<table class="tbl"><thead><tr><th>Announcement</th><th>Version</th><th>Acknowledged</th></tr></thead><tbody>
+    ${acks.map((k) => html`<tr><td><a href="/announcements/${k.announcement_id}">${k.number} · ${k.title}</a></td><td>v${k.version}</td><td>${fmtDateTime(k.acknowledged_at)}</td></tr>`)}</tbody></table>` : empty('No acknowledgments yet.')}
+</section>`,
+  });
+});
+
+r.post('/profile/corrections', login, (req, res, next) => {
+  const { db, audit, svc } = req.app.locals;
+  const fieldKey = str(req.body.field, 40);
+  if (!CORRECTABLE.some(([k]) => k === fieldKey)) return next(new HttpError(400, 'Please choose what needs to change.'));
+  const val = str(req.body.requested_value, 300);
+  if (!val) return next(new HttpError(400, 'Please enter what it should say.'));
+  const dup = db.prepare("SELECT id FROM correction_requests WHERE user_id = ? AND field = ? AND requested_value = ? AND status = 'pending'").get(req.user.id, fieldKey, val);
+  if (dup) { res.flash('ok', 'That request is already waiting for review.'); return res.redirect('/profile#correction'); }
+  const current = fieldKey === 'other' ? null : req.user[fieldKey] ?? null;
+  const id = db.prepare('INSERT INTO correction_requests (user_id, field, current_value, requested_value, reason, created_at) VALUES (?,?,?,?,?,?)')
+    .run(req.user.id, fieldKey, current, val, str(req.body.reason, 500) || null, nowIso()).lastInsertRowid;
+  audit.log(req, 'correction.requested', { entityType: 'correction_request', entityId: id, after: { field: fieldKey, requested_value: val } });
+  svc.notify(svc.usersWithPermission('corrections.review'), { kind: 'correction', title: `Correction request from ${displayName(req.user)}`, link: '/admin/corrections' });
+  res.flash('ok', 'Thanks. Your correction request was sent for review.');
+  res.redirect('/profile#correction');
+});
+
+r.post('/profile/privacy', login, (req, res) => {
+  const { db, audit } = req.app.locals;
+  const md = str(req.body.birth_month_day, 5);
+  const vals = {
+    directory_show_phone: req.body.directory_show_phone ? 1 : 0, directory_show_email: req.body.directory_show_email ? 1 : 0,
+    share_anniversary: req.body.share_anniversary ? 1 : 0, share_birthday: req.body.share_birthday ? 1 : 0,
+    birth_month_day: /^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(md) ? md : null,
+  };
+  db.prepare(`UPDATE users SET directory_show_phone=@directory_show_phone, directory_show_email=@directory_show_email, share_anniversary=@share_anniversary,
+    share_birthday=@share_birthday, birth_month_day=@birth_month_day, updated_at=@at WHERE id=@id`).run({ ...vals, at: nowIso(), id: req.user.id });
+  audit.log(req, 'employee.privacy_updated', { entityType: 'user', entityId: req.user.id, after: { ...vals, birth_month_day: vals.birth_month_day ? 'set' : null } });
+  res.flash('ok', 'Privacy choices saved.');
+  res.redirect('/profile');
+});
+
+r.post('/profile/password', login, (req, res) => {
+  const { db, auth, audit } = req.app.locals;
+  const bcrypt = require('bcryptjs');
+  if (!bcrypt.compareSync(String(req.body.current || ''), req.user.password_hash || '')) { res.flash('error', 'Your current password was not correct.'); return res.redirect('/profile'); }
+  const problem = auth.passwordProblem(String(req.body.password || ''));
+  if (problem) { res.flash('error', problem); return res.redirect('/profile'); }
+  db.prepare('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?').run(auth.hashPassword(req.body.password), nowIso(), req.user.id);
+  auth.revokeAllForUser(req.user.id);
+  auth.createSession(res, req, req.user.id, false);
+  audit.log(req, 'auth.password_changed', { entityType: 'user', entityId: req.user.id });
+  res.flash('ok', 'Password changed. Other devices have been signed out.');
+  res.redirect('/profile');
+});
+
+r.post('/profile/mfa/start', login, (req, res) => {
+  if (!req.user.mfa_enabled) req.app.locals.db.prepare('UPDATE users SET mfa_secret = ? WHERE id = ?').run(newTotpSecret(), req.user.id);
+  res.redirect('/profile');
+});
+r.post('/profile/mfa/enable', login, (req, res) => {
+  const { db, audit } = req.app.locals;
+  if (!req.user.mfa_secret || !verifyTotp(req.user.mfa_secret, req.body.code)) { res.flash('error', 'That code did not match. Try the newest code.'); return res.redirect('/profile'); }
+  db.prepare('UPDATE users SET mfa_enabled = 1 WHERE id = ?').run(req.user.id);
+  audit.log(req, 'auth.mfa_enabled', { entityType: 'user', entityId: req.user.id });
+  res.flash('ok', 'Two-step sign-in is on.');
+  res.redirect('/profile');
+});
+r.post('/profile/mfa/disable', login, (req, res) => {
+  const { db, audit } = req.app.locals;
+  if (!verifyTotp(req.user.mfa_secret, req.body.code)) { res.flash('error', 'That code did not match.'); return res.redirect('/profile'); }
+  db.prepare('UPDATE users SET mfa_enabled = 0, mfa_secret = NULL WHERE id = ?').run(req.user.id);
+  audit.log(req, 'auth.mfa_disabled', { entityType: 'user', entityId: req.user.id });
+  res.flash('ok', 'Two-step sign-in is off.');
+  res.redirect('/profile');
+});
+
+module.exports = r;
+module.exports.visibleAnnouncements = visibleAnnouncements;
+module.exports.CORRECTABLE = CORRECTABLE;

@@ -1,0 +1,29 @@
+# Crew Central on Unraid (or any Docker host).
+# Use with the Unraid "Docker Compose Manager" plugin, or from a terminal: docker compose up -d
+services:
+  crew-central:
+    image: ghcr.io/teknosherpa/bb-crew-central:latest
+    container_name: crew-central
+    restart: unless-stopped
+    ports:
+      - "3000:3000"            # open http://YOUR-UNRAID-IP:3000 on your home network
+    environment:
+      TRUST_PROXY: "1"         # required when reached through Cloudflare Tunnel or another HTTPS proxy
+      BACKUP_HOUR: "2"         # nightly backup at 2 AM Pacific; set to "off" to disable
+      BACKUP_KEEP: "30"        # how many nightly backups to keep
+    volumes:
+      - /mnt/user/appdata/crew-central:/data        # database + uploaded files (THE company records)
+      - /mnt/user/backups/crew-central:/backups     # nightly backups (put this on a different share/disk if you can)
+
+  # Optional: secure access from crews' phones outside your home network, with no router ports opened.
+  # Create the tunnel in the Cloudflare dashboard (Zero Trust > Networks > Tunnels), copy its token into
+  # CLOUDFLARE_TUNNEL_TOKEN below, and point the public hostname at http://crew-central:3000
+  # cloudflared:
+  #   image: cloudflare/cloudflared:latest
+  #   container_name: crew-central-tunnel
+  #   restart: unless-stopped
+  #   command: tunnel --no-autoupdate run
+  #   environment:
+  #     TUNNEL_TOKEN: "${CLOUDFLARE_TUNNEL_TOKEN}"
+  #   depends_on:
+  #     - crew-central

@@ -1,0 +1,39 @@
+'use strict';
+// Permission catalogue. Every protected route checks one of these on the server.
+const PERMISSIONS = {
+  'dashboard.admin': 'See the Owner/Administrator dashboard',
+  'team.view': 'See basic records of employees at the same location or department (Managers and Crew Leads)',
+  'employees.view': 'View full employee profiles and records',
+  'employees.manage': 'Add employees, edit profiles, invite, activate, suspend and deactivate accounts',
+  'employees.confidential': 'View and add confidential management notes and restricted personnel information',
+  'corrections.review': 'Review employee correction requests',
+  'org.manage': 'Manage company locations and departments',
+  'announcements.manage': 'Create, edit, publish, schedule, pin and archive announcements; track acknowledgments',
+  'reports.view': 'Run and download operational reports within authorized scope',
+  'reports.confidential': 'Download individual employee files, audit log exports and permission reports',
+  'audit.view': 'View the administrative audit trail',
+  'settings.manage': 'Change company branding and application settings',
+  'roles.manage': 'Create permission levels and assign administrative permissions (Owner only)',
+  'data.export': 'Download the full company data export and backups (Owner only)',
+};
+
+// Permissions that can never be held by any role except Owner.
+const OWNER_ONLY = new Set(['roles.manage', 'data.export', 'settings.manage']);
+
+const DEFAULT_ROLES = [
+  { key: 'owner', name: 'Owner', rank: 100, description: 'Full authorized administrative access.', permissions: [] },
+  {
+    key: 'admin', name: 'Administrator', rank: 80,
+    description: 'Access to tools authorized by ownership.',
+    permissions: ['dashboard.admin', 'team.view', 'employees.view', 'employees.manage', 'corrections.review',
+      'announcements.manage', 'reports.view'],
+  },
+  {
+    key: 'manager', name: 'Manager / Crew Lead', rank: 50,
+    description: 'Limited capabilities for assigned crews.',
+    permissions: ['team.view'],
+  },
+  { key: 'crew', name: 'Crew Member', rank: 10, description: 'Personal dashboard and employee tools.', permissions: [] },
+];
+
+module.exports = { PERMISSIONS, OWNER_ONLY, DEFAULT_ROLES };

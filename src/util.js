@@ -1,0 +1,132 @@
+'use strict';
+const crypto = require('crypto');
+
+// ---------- HTML templating with automatic escaping ----------
+class Safe {
+  constructor(s) { this.s = String(s); }
+  toString() { return this.s; }
+}
+const raw = (s) => new Safe(s);
+
+function esc(v) {
+  if (v === null || v === undefined || v === false) return '';
+  if (v instanceof Safe) return v.s;
+  if (Array.isArray(v)) return v.map(esc).join('');
+  return String(v)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function html(strings, ...vals) {
+  let out = '';
+  strings.forEach((s, i) => {
+    out += s;
+    if (i < vals.length) out += esc(vals[i]);
+  });
+  return new Safe(out);
+}
+
+// ---------- Time: store UTC ISO, display Pacific ----------
+const TZ = 'America/Los_Angeles';
+const nowIso = () => new Date().toISOString();
+
+function fmtDateTime(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d)) return '';
+  return d.toLocaleString('en-US', {
+    timeZone: TZ, year: 'numeric', month: 'short', day: 'numeric',
+    hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
+  });
+}
+function fmtDate(isoOrDate) {
+  if (!isoOrDate) return '';
+  // Plain YYYY-MM-DD dates are calendar dates, not instants: show as-is.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(isoOrDate)) {
+    const [y, m, d] = isoOrDate.split('-').map(Number);
+    return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-US', { timeZone: 'UTC', year: 'numeric', month: 'short', day: 'numeric' });
+  }
+  const d = new Date(isoOrDate);
+  if (isNaN(d)) return '';
+  return d.toLocaleDateString('en-US', { timeZone: TZ, year: 'numeric', month: 'short', day: 'numeric' });
+}
+// Today's calendar date in Pacific time, YYYY-MM-DD
+function pacificToday(date = new Date()) {
+  const p = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+  return p; // en-CA gives YYYY-MM-DD
+}
+function longPacificDate(date = new Date()) {
+  return date.toLocaleDateString('en-US', { timeZone: TZ, weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+}
+// Offset (minutes) of Pacific time from UTC at a given instant
+function pacificOffsetMinutes(instant) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: TZ, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit',
+  }).formatToParts(instant);
+  const g = (t) => Number(parts.find((p) => p.type === t).value);
+  const asUtc = Date.UTC(g('year'), g('month') - 1, g('day'), g('hour'), g('minute'), g('second'));
+  return Math.round((asUtc - instant.getTime()) / 60000);
+}
+// "2026-12-01T08:00" (Pacific wall clock) -> UTC ISO string
+function pacificLocalToUtc(local) {
+  if (!local) return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?$/.exec(local);
+  if (!m) return null;
+  const [, y, mo, d, h = '00', mi = '00'] = m;
+  const guess = new Date(Date.UTC(+y, +mo - 1, +d, +h, +mi));
+  let off = pacificOffsetMinutes(guess);
+  let utc = new Date(guess.getTime() - off * 60000);
+  off = pacificOffsetMinutes(utc);
+  utc = new Date(guess.getTime() - off * 60000);
+  return utc.toISOString();
+}
+// UTC ISO -> "YYYY-MM-DDTHH:MM" Pacific wall clock (for datetime-local inputs)
+function utcToPacificLocal(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  const off = pacificOffsetMinutes(d);
+  return new Date(d.getTime() + off * 60000).toISOString().slice(0, 16);
+}
+// Start / end of a Pacific calendar day as UTC ISO (for date-range filters)
+const pacificDayStartUtc = (ymd) => (ymd ? pacificLocalToUtc(`${ymd}T00:00`) : null);
+function pacificDayEndUtc(ymd) {
+  if (!ymd) return null;
+  const [y, m, d] = ymd.split('-').map(Number);
+  const next = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+  return pacificLocalToUtc(`${next}T00:00`);
+}
+
+// ---------- Ids, tokens, hashing ----------
+const randomToken = (bytes = 32) => crypto.randomBytes(bytes).toString('base64url');
+const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
+
+function pad(n, w = 4) { return String(n).padStart(w, '0'); }
+
+// ---------- Misc ----------
+function displayName(u) {
+  if (!u) return '';
+  return u.preferred_name ? `${u.preferred_name} (${u.legal_name})` : u.legal_name;
+}
+function firstName(u) {
+  if (!u) return '';
+  return u.preferred_name || String(u.legal_name || '').split(' ')[0];
+}
+const toArray = (v) => (v === undefined || v === null || v === '' ? [] : Array.isArray(v) ? v : [v]);
+const intOrNull = (v) => { const n = parseInt(v, 10); return Number.isFinite(n) ? n : null; };
+const str = (v, max = 5000) => (v === undefined || v === null ? '' : String(v).trim().slice(0, max));
+const isEmail = (s) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
+const isYmd = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(new Date(s));
+
+class HttpError extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+
+module.exports = {
+  html, raw, esc, Safe, TZ, nowIso, fmtDateTime, fmtDate, pacificToday, longPacificDate,
+  pacificLocalToUtc, utcToPacificLocal, pacificDayStartUtc, pacificDayEndUtc,
+  randomToken, sha256, pad, displayName, firstName, toArray, intOrNull, str, isEmail, isYmd, HttpError,
+};

@@ -1,0 +1,118 @@
+'use strict';
+const { html, raw } = require('./util');
+
+const ICONS = {
+  home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  megaphone: '<path d="M3 10v4a1 1 0 0 0 1 1h3l5 4V5L7 9H4a1 1 0 0 0-1 1z"/><path d="M16 8a5 5 0 0 1 0 8"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+  id: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="12" r="2.5"/><path d="M14 10h4M14 14h4"/>',
+  shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
+  pin: '<path d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/>',
+  file: '<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
+  log: '<path d="M4 6h16M4 12h16M4 18h10"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.6 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.6-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  bell: '<path d="M18 16V11a6 6 0 0 0-12 0v5l-2 2h16z"/><path d="M10 21a2 2 0 0 0 4 0"/>',
+  phone: '<path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z"/>',
+  alert: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/>',
+  check: '<path d="M4 12l5 5L20 6"/>',
+  map: '<path d="M4 6v14l5-2 6 2 5-2V4l-5 2-6-2z"/><path d="M9 4v14M15 6v14"/>',
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
+  download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+  logout: '<path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l5-5-5-5M15 12H4"/>',
+  roadmap: '<path d="M4 19V5M4 5h11l-2 3 2 3H4"/><circle cx="18" cy="18" r="2"/>',
+};
+const icon = (name, cls = 'ico') => raw(`<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`);
+
+function navItems(user) {
+  const has = (p) => user.permissions.has(p);
+  const main = [
+    { href: '/', label: 'Home', icon: 'home' },
+    { href: '/announcements', label: 'Announcements', icon: 'megaphone' },
+    { href: '/directory', label: 'Directory', icon: 'users' },
+    { href: '/profile', label: 'My Profile', icon: 'user' },
+  ];
+  const admin = [];
+  if (has('dashboard.admin')) admin.push({ href: '/admin', label: 'Admin Dashboard', icon: 'grid' });
+  if (has('employees.view') || has('team.view')) admin.push({ href: '/admin/employees', label: has('employees.view') ? 'Employees' : 'My Team', icon: 'id' });
+  if (has('announcements.manage')) admin.push({ href: '/admin/announcements', label: 'Manage Announcements', icon: 'megaphone' });
+  if (has('corrections.review')) admin.push({ href: '/admin/corrections', label: 'Correction Requests', icon: 'edit' });
+  if (has('org.manage')) admin.push({ href: '/admin/locations', label: 'Locations & Departments', icon: 'map' });
+  if (has('roles.manage')) admin.push({ href: '/admin/roles', label: 'Roles & Permissions', icon: 'shield' });
+  if (has('reports.view')) admin.push({ href: '/reports', label: 'Reports & Downloads', icon: 'download' });
+  if (has('audit.view')) admin.push({ href: '/admin/audit-log', label: 'Audit Log', icon: 'log' });
+  if (has('settings.manage')) admin.push({ href: '/admin/settings', label: 'Company Settings', icon: 'gear' });
+  if (has('dashboard.admin')) admin.push({ href: '/admin/roadmap', label: 'Build Roadmap', icon: 'roadmap' });
+  return { main, admin };
+}
+
+function page(req, { title, body, wide = false }) {
+  const user = req.user;
+  const settings = req.app.locals.settings();
+  const unread = user ? req.app.locals.unreadCount(user.id) : 0;
+  const path = req.path;
+  const active = (href) => (href === '/' || href === '/admin' ? path === href : path === href || path.startsWith(href + '/')) ? 'active' : '';
+  const logo = settings.logo_file_id
+    ? html`<img src="/branding/logo" alt="${settings.company_name} logo" class="logo-img">`
+    : html`<span class="wordmark"><b>BackBreakers</b><i>NW</i></span>`;
+  const flash = req.flash ? req.flash() : [];
+  const demo = req.app.locals.hasDemoData();
+
+  const shell = user ? (() => {
+    const { main, admin } = navItems(user);
+    return html`
+<aside class="sidebar" aria-label="Main navigation">
+  <a class="brand" href="/">${logo}<span class="brand-sub">Crew Central</span></a>
+  <nav>
+    ${main.map((i) => html`<a class="${active(i.href)}" href="${i.href}">${icon(i.icon)}<span>${i.label}</span></a>`)}
+    ${admin.length ? html`<div class="nav-group">Management</div>` : ''}
+    ${admin.map((i) => html`<a class="${active(i.href)}" href="${i.href}">${icon(i.icon)}<span>${i.label}</span></a>`)}
+  </nav>
+  <form method="post" action="/logout" class="sidebar-foot">
+    <input type="hidden" name="_csrf" value="${req.session.csrf}">
+    <button class="linklike" type="submit">${icon('logout')}<span>Sign out</span></button>
+  </form>
+</aside>
+<header class="topbar">
+  <a class="brand-m" href="/">${logo}</a>
+  <div class="topbar-right">
+    <a class="bell" href="/notifications" aria-label="Notifications${unread ? `, ${unread} unread` : ''}">${icon('bell')}${unread ? html`<span class="badge">${unread > 99 ? '99+' : unread}</span>` : ''}</a>
+    <a class="emerg-mini" href="/emergency" aria-label="Emergency resources">${icon('alert')}</a>
+  </div>
+</header>
+<nav class="bottomnav" aria-label="Quick navigation">
+  <a class="${active('/')}" href="/">${icon('home')}<span>Home</span></a>
+  <a class="${active('/announcements')}" href="/announcements">${icon('megaphone')}<span>News</span></a>
+  <a class="${active('/directory')}" href="/directory">${icon('users')}<span>Directory</span></a>
+  ${user.permissions.has('dashboard.admin') || user.permissions.has('team.view')
+    ? html`<a class="${path.startsWith('/admin') || path.startsWith('/reports') ? 'active' : ''}" href="${user.permissions.has('dashboard.admin') ? '/admin' : '/admin/employees'}">${icon('grid')}<span>Manage</span></a>` : ''}
+  <a class="${active('/profile')}" href="/profile">${icon('user')}<span>Profile</span></a>
+</nav>`;
+  })() : '';
+
+  return html`<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b5cab">
+<title>${title ? `${title} · ` : ''}Crew Central</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="stylesheet" href="/app.css?v=1">
+<script src="/app.js?v=1" defer></script>
+</head>
+<body class="${user ? 'authed' : 'anon'}">
+${shell}
+<main class="${user ? 'content' : 'content anon'} ${wide ? 'wide' : ''}">
+  ${demo && user ? html`<div class="demo-banner">Demonstration data is loaded. Records marked DEMO are not real employees or announcements.</div>` : ''}
+  ${flash.map((f) => html`<div class="flash flash-${f.type}" role="status">${f.msg}</div>`)}
+  ${body}
+</main>
+</body>
+</html>`;
+}
+
+module.exports = { page, icon };

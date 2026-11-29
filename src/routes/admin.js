@@ -1,0 +1,413 @@
+'use strict';
+const express = require('express');
+const fs = require('fs');
+const path = require('path');
+const { ZipArchive } = require('archiver');
+const { html, str, nowIso, fmtDate, fmtDateTime, pacificToday, displayName, isEmail, HttpError, toArray } = require('../util');
+const { csrfField, options, field, statusPill, priorityPill, empty, avatar, confirmAttr } = require('../ui');
+const { icon } = require('../layout');
+const { PERMISSIONS, OWNER_ONLY } = require('../perms');
+const { ackRows } = require('../reports/definitions');
+const { runBackup, listBackups } = require('../backup');
+
+const r = express.Router();
+const perm = (...p) => (req, res, next) => req.app.locals.auth.requirePerm(...p)(req, res, next);
+
+// ================= Owner / Administrator dashboard =================
+r.get('/admin', perm('dashboard.admin'), (req, res) => {
+  const { db } = req.app.locals;
+  const loc = Number(req.query.location) || null;
+  const locSql = loc ? ' AND (u.primary_location_id = ? OR u.id IN (SELECT user_id FROM user_locations WHERE location_id = ?))' : '';
+  const lp = loc ? [loc, loc] : [];
+  const count = (sql, ...p) => db.prepare(sql).get(...p).c;
+  const active = count(`SELECT COUNT(*) c FROM users u WHERE status = 'active'${locSql}`, ...lp);
+  const invited = count(`SELECT COUNT(*) c FROM users u WHERE status = 'invited'${locSql}`, ...lp);
+  const suspended = count(`SELECT COUNT(*) c FROM users u WHERE status = 'suspended'${locSql}`, ...lp);
+  const byLoc = db.prepare(`SELECT l.id, l.name, (SELECT COUNT(*) FROM users u WHERE u.status = 'active' AND (u.primary_location_id = l.id OR u.id IN (SELECT user_id FROM user_locations WHERE location_id = l.id))) c
+    FROM locations l WHERE l.status = 'active' ORDER BY l.name`).all();
+  const byDept = db.prepare(`SELECT d.name, (SELECT COUNT(*) FROM users u WHERE u.status = 'active' AND (u.primary_department_id = d.id OR u.id IN (SELECT user_id FROM user_departments WHERE department_id = d.id))${locSql}) c
+    FROM departments d WHERE d.status = 'active' ORDER BY c DESC, d.name`).all(...lp);
+  const acks = ackRows(db, loc ? { location: loc } : {}).filter((x) => x.user_status !== 'deactivated');
+  const outstanding = acks.filter((x) => x.ack_status !== 'Acknowledged');
+  const overdue = outstanding.filter((x) => x.ack_status === 'Overdue');
+  const byAnn = new Map();
+  for (const x of acks) { const e = byAnn.get(x.ann_id) || { id: x.ann_id, number: x.number, title: x.title, priority: x.priority, total: 0, done: 0, overdue: 0 }; e.total++; if (x.ack_status === 'Acknowledged') e.done++; if (x.ack_status === 'Overdue') e.overdue++; byAnn.set(x.ann_id, e); }
+  const annProgress = [...byAnn.values()].filter((e) => e.done < e.total).slice(0, 8);
+  const pendingCorr = count("SELECT COUNT(*) c FROM correction_requests WHERE status = 'pending'");
+  const scheduled = db.prepare(`SELECT a.id, a.number, a.publish_at, v.title FROM announcements a JOIN announcement_versions v ON v.announcement_id = a.id AND v.version = a.current_version WHERE a.status = 'scheduled' ORDER BY publish_at LIMIT 5`).all();
+  const drafts = count("SELECT COUNT(*) c FROM announcements WHERE status = 'draft'");
+  const today = pacificToday(); const in30 = new Date(Date.now() + 30 * 864e5).toISOString().slice(5, 10); const mdToday = today.slice(5);
+  const inWindow = (md) => (mdToday <= in30 ? md >= mdToday && md <= in30 : md >= mdToday || md <= in30);
+  const annivs = db.prepare("SELECT id, legal_name, preferred_name, hire_date FROM users WHERE status = 'active' AND hire_date IS NOT NULL AND substr(hire_date,1,4) < ?").all(today.slice(0, 4))
+    .filter((u) => inWindow(u.hire_date.slice(5))).sort((a, b) => a.hire_date.slice(5).localeCompare(b.hire_date.slice(5)));
+  const bdays = db.prepare("SELECT id, legal_name, preferred_name, birth_month_day FROM users WHERE status = 'active' AND share_birthday = 1 AND birth_month_day IS NOT NULL").all()
+    .filter((u) => inWindow(u.birth_month_day)).sort((a, b) => a.birth_month_day.localeCompare(b.birth_month_day));
+  const recent = req.user.permissions.has('audit.view') ? db.prepare("SELECT * FROM audit_log WHERE action NOT IN ('auth.signed_in','announcement.acknowledged') ORDER BY id DESC LIMIT 8").all() : null;
+  const owners = count("SELECT COUNT(*) c FROM users u JOIN roles r ON r.id = u.role_id WHERE r.key = 'owner' AND u.status = 'active'");
+  const noMfaAdmins = db.prepare("SELECT COUNT(*) c FROM users u JOIN roles r ON r.id = u.role_id WHERE r.rank >= 80 AND u.status = 'active' AND u.mfa_enabled = 0").get().c;
+  const locs = db.prepare("SELECT id, name FROM locations WHERE status = 'active' ORDER BY name").all();
+
+  const pending = [];
+  if (overdue.length) pending.push({ level: 'critical', text: `${overdue.length} overdue acknowledgment${overdue.length > 1 ? 's' : ''}`, href: '/reports/outstanding-acks' });
+  if (pendingCorr) pending.push({ level: 'attention', text: `${pendingCorr} employee correction request${pendingCorr > 1 ? 's' : ''} to review`, href: '/admin/corrections' });
+  if (invited) pending.push({ level: 'attention', text: `${invited} invited employee${invited > 1 ? 's have' : ' has'} not signed in yet`, href: '/admin/employees?status=invited' });
+  if (outstanding.length - overdue.length) pending.push({ level: 'attention', text: `${outstanding.length - overdue.length} acknowledgment${outstanding.length - overdue.length > 1 ? 's' : ''} outstanding`, href: '/reports/outstanding-acks' });
+  if (drafts) pending.push({ level: 'routine', text: `${drafts} announcement draft${drafts > 1 ? 's' : ''} not yet published`, href: '/admin/announcements?status=draft' });
+  if (owners < 2) pending.push({ level: 'attention', text: 'Only one active Owner. Consider adding a second Owner so the company is never locked out.', href: '/admin/employees' });
+  if (noMfaAdmins) pending.push({ level: 'routine', text: `${noMfaAdmins} Owner/Administrator account${noMfaAdmins > 1 ? 's do' : ' does'} not use two-step sign-in`, href: '/reports/user-permissions' });
+
+  const tile = (label, value, href, level = '') => html`<a class="tile ${level}" href="${href}"><div class="tile-v">${value}</div><div class="tile-l">${label}</div></a>`;
+  res.page({
+    title: 'Admin dashboard', wide: true,
+    body: html`<div class="page-head"><div><div class="muted small">${fmtDate(new Date().toISOString())}</div><h1>Owner & Administrator dashboard</h1></div>
+      <div class="btn-row">
+        ${req.user.permissions.has('reports.view') ? html`<a class="btn btn-primary" href="/reports/company-summary">Generate Company Report</a><a class="btn" href="/reports">Reports & Downloads</a>` : ''}
+        ${req.user.permissions.has('announcements.manage') ? html`<a class="btn" href="/admin/announcements/new">New announcement</a>` : ''}
+      </div></div>
+    <form class="filters" method="get"><select name="location" aria-label="Location" data-autosubmit>${options(locs.map((l) => [l.id, l.name]), loc, { blank: 'All locations' })}</select><noscript><button class="btn">Apply</button></noscript></form>
+    <section class="tiles">
+      ${tile('Active employees', active, '/admin/employees')}
+      ${tile('Invited, not signed in', invited, '/admin/employees?status=invited', invited ? 'attention' : '')}
+      ${tile('Suspended accounts', suspended, '/admin/employees?status=suspended', suspended ? 'attention' : '')}
+      ${tile('Acknowledgments outstanding', outstanding.length, '/reports/outstanding-acks', outstanding.length ? 'attention' : '')}
+      ${tile('Overdue acknowledgments', overdue.length, '/reports/outstanding-acks', overdue.length ? 'critical' : '')}
+      ${tile('Correction requests', pendingCorr, '/admin/corrections', pendingCorr ? 'attention' : '')}
+    </section>
+    <div class="cols">
+      <section class="card"><h2>Needs attention</h2>
+        ${pending.length ? html`<ul class="pending">${pending.map((p) => html`<li class="lvl-${p.level}"><a href="${p.href}">${p.level === 'critical' ? icon('alert') : ''}${p.text}</a></li>`)}</ul>` : empty('Nothing needs attention right now.')}
+      </section>
+      <section class="card"><h2>Acknowledgment progress</h2>
+        ${annProgress.length ? html`<ul class="progress-list">${annProgress.map((e) => html`<li><a href="/admin/announcements/${e.id}">${e.number} · ${e.title}</a> ${priorityPill(e.priority)}
+          <div class="bar" role="progressbar" aria-valuenow="${e.done}" aria-valuemax="${e.total}"><span style="width:${Math.round((e.done / e.total) * 100)}%"></span></div>
+          <div class="small muted">${e.done} of ${e.total} acknowledged${e.overdue ? html` · <b class="txt-critical">${e.overdue} overdue</b>` : ''}</div></li>`)}</ul>` : empty('Every required acknowledgment is complete.')}
+      </section>
+    </div>
+    <div class="cols">
+      <section class="card"><h2>Employees by location</h2><ul class="bars">${byLoc.map((l) => html`<li><span>${l.name}</span><b>${l.c}</b></li>`)}</ul>
+        <h2>Employees by department</h2><ul class="bars">${byDept.map((d) => html`<li><span>${d.name}</span><b>${d.c}</b></li>`)}</ul></section>
+      <section class="card"><h2>Upcoming (next 30 days)</h2>
+        <h3>Work anniversaries</h3>${annivs.length ? html`<ul class="plain">${annivs.map((u) => html`<li><a href="/admin/employees/${u.id}">${displayName(u)}</a> · ${fmtDate(`${today.slice(0, 4)}-${u.hire_date.slice(5)}`)} · ${Number(today.slice(0, 4)) - Number(u.hire_date.slice(0, 4)) + (u.hire_date.slice(5) < mdToday ? 1 : 0)} years</li>`)}</ul>` : empty('None.')}
+        <h3>Birthdays (shared by the employee)</h3>${bdays.length ? html`<ul class="plain">${bdays.map((u) => html`<li>${displayName(u)} · ${fmtDate(`2000-${u.birth_month_day}`).replace(', 2000', '')}</li>`)}</ul>` : empty('None shared.')}
+        <h3>Scheduled announcements</h3>${scheduled.length ? html`<ul class="plain">${scheduled.map((a) => html`<li><a href="/admin/announcements/${a.id}">${a.title}</a> · ${fmtDateTime(a.publish_at)}</li>`)}</ul>` : empty('None scheduled.')}
+      </section>
+    </div>
+    ${recent ? html`<section class="card"><h2>Recent administrative activity</h2><ul class="plain">${recent.map((e) => html`<li><span class="muted small">${fmtDateTime(e.at)}</span> · ${e.actor_name} · <code>${e.action}</code>${e.entity_type ? ` · ${e.entity_type} ${e.entity_id}` : ''}</li>`)}</ul>
+      <a href="/admin/audit-log">Full audit log →</a></section>` : ''}
+    <section class="card muted-card"><h2>Coming in later phases</h2>
+      <p class="small">Inspections, fleet, maintenance, incidents, scope changes, time off, training, Crew Rewards and the UTC Audit & Compliance Center are not built yet, so this dashboard shows no numbers for them. See the <a href="/admin/roadmap">build roadmap</a>.</p></section>`,
+  });
+});
+
+// ================= Locations & departments =================
+r.get('/admin/locations', perm('org.manage'), (req, res) => {
+  const { db } = req.app.locals;
+  const locs = db.prepare(`SELECT l.*, m.legal_name manager_name, (SELECT COUNT(*) FROM users u WHERE u.status = 'active' AND (u.primary_location_id = l.id OR u.id IN (SELECT user_id FROM user_locations WHERE location_id = l.id))) c FROM locations l LEFT JOIN users m ON m.id = l.manager_user_id ORDER BY l.status, l.name`).all();
+  const depts = db.prepare(`SELECT d.*, (SELECT COUNT(*) FROM users u WHERE u.status = 'active' AND (u.primary_department_id = d.id OR u.id IN (SELECT user_id FROM user_departments WHERE department_id = d.id))) c FROM departments d ORDER BY d.status, d.name`).all();
+  res.page({
+    title: 'Locations & departments', wide: true,
+    body: html`<div class="page-head"><h1>Locations & departments</h1><div class="btn-row"><a class="btn" href="/reports/location-profiles">Location reports</a><a class="btn" href="/reports/department-rosters">Department rosters</a></div></div>
+    <div class="cols">
+    <section class="card"><h2>Locations</h2>
+      <table class="tbl"><thead><tr><th>Location</th><th>Manager</th><th>Active staff</th><th>Status</th></tr></thead><tbody>
+      ${locs.map((l) => html`<tr><td><a href="/admin/locations/${l.id}">${l.name}</a><div class="muted small">${l.address || ''}</div></td><td>${l.manager_name || ''}</td><td>${l.c}</td><td>${statusPill(l.status === 'active' ? 'active' : 'archived')}</td></tr>`)}</tbody></table>
+      <form method="post" action="/admin/locations" class="row-form">${csrfField(req)}<input name="name" required placeholder="New location name" maxlength="100" aria-label="New location name"><button class="btn">Add location</button></form>
+    </section>
+    <section class="card"><h2>Departments</h2>
+      <table class="tbl"><thead><tr><th>Department</th><th>Active staff</th><th>Status</th><th></th></tr></thead><tbody>
+      ${depts.map((d) => html`<tr><td>${d.name}</td><td>${d.c}</td><td>${statusPill(d.status === 'active' ? 'active' : 'archived')}</td>
+        <td><form method="post" action="/admin/departments/${d.id}/status" class="inline">${csrfField(req)}<input type="hidden" name="status" value="${d.status === 'active' ? 'archived' : 'active'}">
+        <button class="btn btn-sm btn-quiet" ${confirmAttr(d.status === 'active' ? 'Archive this department? Employees and history are kept.' : 'Restore this department?')}>${d.status === 'active' ? 'Archive' : 'Restore'}</button></form></td></tr>`)}</tbody></table>
+      <form method="post" action="/admin/departments" class="row-form">${csrfField(req)}<input name="name" required placeholder="New department name" maxlength="100" aria-label="New department name"><button class="btn">Add department</button></form>
+    </section></div>`,
+  });
+});
+
+r.post('/admin/locations', perm('org.manage'), (req, res, next) => {
+  const { db, audit } = req.app.locals;
+  const name = str(req.body.name, 100);
+  if (!name) return next(new HttpError(400, 'Name required.'));
+  if (db.prepare('SELECT 1 FROM locations WHERE name = ?').get(name)) return next(new HttpError(400, 'A location with that name already exists.'));
+  const id = db.prepare('INSERT INTO locations (name, created_at, updated_at) VALUES (?,?,?)').run(name, nowIso(), nowIso()).lastInsertRowid;
+  audit.log(req, 'location.created', { entityType: 'location', entityId: id, after: { name } });
+  res.redirect(`/admin/locations/${id}`);
+});
+
+const LOC_FIELDS = ['name', 'address', 'phone', 'email', 'manager_user_id', 'hours', 'instructions', 'status'];
+r.get('/admin/locations/:id', perm('org.manage'), (req, res, next) => {
+  const { db } = req.app.locals;
+  const l = db.prepare('SELECT * FROM locations WHERE id = ?').get(Number(req.params.id));
+  if (!l) return next(new HttpError(404, 'Location not found.'));
+  const users = db.prepare("SELECT id, legal_name, preferred_name FROM users WHERE status = 'active' ORDER BY legal_name").all();
+  const staff = db.prepare(`SELECT u.id, u.legal_name, u.preferred_name, u.job_title, u.photo_file_id, CASE WHEN u.primary_location_id = ? THEN 'Primary' ELSE 'Additional' END a FROM users u
+    WHERE u.status = 'active' AND (u.primary_location_id = ? OR u.id IN (SELECT user_id FROM user_locations WHERE location_id = ?)) ORDER BY u.legal_name`).all(l.id, l.id, l.id);
+  res.page({
+    title: l.name,
+    body: html`<p><a href="/admin/locations">← Locations & departments</a></p><h1>${l.name}</h1>
+    <div class="cols"><form method="post" action="/admin/locations/${l.id}" class="card stack">${csrfField(req)}
+      ${field('Location name', html`<input name="name" required maxlength="100" value="${l.name}">`)}
+      ${field('Address', html`<input name="address" maxlength="200" value="${l.address || ''}">`)}
+      <div class="grid-2">${field('Office phone', html`<input name="phone" maxlength="40" value="${l.phone || ''}">`)}${field('Office email', html`<input name="email" type="email" maxlength="200" value="${l.email || ''}">`)}</div>
+      ${field('Location manager', html`<select name="manager_user_id">${options(users.map((u) => [u.id, displayName(u)]), l.manager_user_id, { blank: '—' })}</select>`)}
+      ${field('Operating hours', html`<input name="hours" maxlength="200" value="${l.hours || ''}">`)}
+      ${field('Location-specific instructions', html`<textarea name="instructions" rows="4" maxlength="4000">${l.instructions || ''}</textarea>`)}
+      ${field('Status', html`<select name="status">${options([['active', 'Active'], ['inactive', 'Inactive'], ['archived', 'Archived']], l.status)}</select>`, 'Archiving hides it from new assignments. Records and history are kept.')}
+      <button class="btn btn-primary">Save location</button></form>
+    <section class="card"><h2>Assigned employees (${staff.length})</h2>${staff.length ? html`<ul class="people">${staff.map((u) => html`<li>${avatar(u, 32)} <a href="/admin/employees/${u.id}">${displayName(u)}</a> <span class="muted small">${u.job_title || ''} · ${u.a}</span></li>`)}</ul>` : empty('No active employees assigned.')}
+      <p class="muted small">Assigned vehicles, equipment and location compliance documents will appear here in later phases.</p></section></div>`,
+  });
+});
+r.post('/admin/locations/:id', perm('org.manage'), (req, res, next) => {
+  const { db, audit } = req.app.locals;
+  const l = db.prepare('SELECT * FROM locations WHERE id = ?').get(Number(req.params.id));
+  if (!l) return next(new HttpError(404, 'Location not found.'));
+  const f = Object.fromEntries(LOC_FIELDS.map((k) => [k, str(req.body[k], k === 'instructions' ? 4000 : 200) || null]));
+  f.manager_user_id = Number(f.manager_user_id) || null;
+  if (!f.name) return next(new HttpError(400, 'Name required.'));
+  if (!['active', 'inactive', 'archived'].includes(f.status)) f.status = l.status;
+  if (f.email && !isEmail(f.email)) return next(new HttpError(400, 'Office email is not valid.'));
+  if (db.prepare('SELECT 1 FROM locations WHERE name = ? AND id <> ?').get(f.name, l.id)) return next(new HttpError(400, 'Another location already has that name.'));
+  const { diff } = require('../audit');
+  const d = diff(l, f, LOC_FIELDS);
+  db.prepare(`UPDATE locations SET ${LOC_FIELDS.map((k) => `${k} = @${k}`).join(', ')}, updated_at = @at WHERE id = @id`).run({ ...f, at: nowIso(), id: l.id });
+  if (d.changed) audit.log(req, f.status !== l.status && f.status === 'archived' ? 'location.archived' : 'location.updated', { entityType: 'location', entityId: l.id, before: d.before, after: d.after });
+  res.flash('ok', 'Location saved.');
+  res.redirect(`/admin/locations/${l.id}`);
+});
+r.post('/admin/departments', perm('org.manage'), (req, res, next) => {
+  const { db, audit } = req.app.locals;
+  const name = str(req.body.name, 100);
+  if (!name) return next(new HttpError(400, 'Name required.'));
+  if (db.prepare('SELECT 1 FROM departments WHERE name = ?').get(name)) return next(new HttpError(400, 'That department already exists.'));
+  const id = db.prepare('INSERT INTO departments (name, created_at, updated_at) VALUES (?,?,?)').run(name, nowIso(), nowIso()).lastInsertRowid;
+  audit.log(req, 'department.created', { entityType: 'department', entityId: id, after: { name } });
+  res.redirect('/admin/locations');
+});
+r.post('/admin/departments/:id/status', perm('org.manage'), (req, res, next) => {
+  const { db, audit } = req.app.locals;
+  const d = db.prepare('SELECT * FROM departments WHERE id = ?').get(Number(req.params.id));
+  if (!d) return next(new HttpError(404, 'Department not found.'));
+  const status = req.body.status === 'active' ? 'active' : 'archived';
+  db.prepare('UPDATE departments SET status = ?, updated_at = ? WHERE id = ?').run(status, nowIso(), d.id);
+  audit.log(req, status === 'archived' ? 'department.archived' : 'department.restored', { entityType: 'department', entityId: d.id, before: { status: d.status }, after: { status } });
+  res.redirect('/admin/locations');
+});
+
+// ================= Roles & permissions (Owner only) =================
+r.get('/admin/roles', perm('roles.manage'), (req, res) => {
+  const { db } = req.app.locals;
+  const roles = db.prepare("SELECT r.*, (SELECT COUNT(*) FROM users u WHERE u.role_id = r.id AND u.status <> 'deactivated') n FROM roles r ORDER BY rank DESC").all();
+  const permsOf = (id) => new Set(db.prepare('SELECT permission FROM role_permissions WHERE role_id = ?').all(id).map((x) => x.permission));
+  res.page({
+    title: 'Roles & permissions', wide: true,
+    body: html`<div class="page-head"><h1>Roles & permissions</h1><div class="btn-row"><a class="btn" href="/reports/user-permissions">User permission report</a><a class="btn" href="/reports/role-history">Change history</a></div></div>
+    <p class="muted">Only Owners can change what each level allows. Owners always hold every permission. Administrators can never grant themselves more access, change Owners, or bypass these controls.</p>
+    ${roles.map((ro) => { const ps = permsOf(ro.id); const locked = ro.key === 'owner'; return html`<form method="post" action="/admin/roles/${ro.id}" class="card stack">${csrfField(req)}
+      <div class="page-head"><h2>${ro.name} <span class="muted small">· ${ro.n} account${ro.n === 1 ? '' : 's'} · authority rank ${ro.rank}${ro.is_system ? ' · built-in' : ''}</span></h2></div>
+      ${locked ? '' : html`<div class="grid-2">${field('Name', html`<input name="name" required maxlength="60" value="${ro.name}" ${ro.is_system ? 'readonly' : ''}>`)}
+        ${field('Authority rank (1–99)', html`<input name="rank" type="number" min="1" max="99" value="${ro.rank}" ${ro.is_system ? 'readonly' : ''}>`, 'People can only manage accounts with a lower rank than their own.')}</div>`}
+      <div class="perm-grid">${Object.entries(PERMISSIONS).map(([k, label]) => html`<label class="check ${OWNER_ONLY.has(k) ? 'owner-only' : ''}"><input type="checkbox" name="perms" value="${k}" ${ps.has(k) || locked ? 'checked' : ''} ${locked || OWNER_ONLY.has(k) ? 'disabled' : ''}> <span><b>${label}</b> <code class="small">${k}</code>${OWNER_ONLY.has(k) ? ' · Owner only' : ''}</span></label>`)}</div>
+      ${locked ? html`<p class="muted small">The Owner level cannot be edited.</p>` : html`${field('Reason for change (required)', html`<input name="reason" required maxlength="300">`)}<div><button class="btn btn-primary">Save ${ro.name}</button></div>`}
+    </form>`; })}
+    <form method="post" action="/admin/roles" class="card stack">${csrfField(req)}<h2>Create a custom permission level</h2>
+      <div class="grid-2">${field('Name', html`<input name="name" required maxlength="60" placeholder="e.g. Office Manager">`)}${field('Authority rank (1–99)', html`<input name="rank" type="number" min="1" max="99" value="60" required>`)}</div>
+      ${field('Description', html`<input name="description" maxlength="200">`)}
+      <button class="btn">Create level</button><p class="muted small">After creating it, choose its permissions above.</p></form>`,
+  });
+});
+r.post('/admin/roles', perm('roles.manage'), (req, res, next) => {
+  const { db, audit } = req.app.locals;
+  if (!req.user.isOwner) return next(new HttpError(403, 'Owner only.'));
+  const name = str(req.body.name, 60); const rank = Math.max(1, Math.min(99, Number(req.body.rank) || 0));
+  if (!name || !rank) return next(new HttpError(400, 'Name and rank are required.'));
+  const key = `custom_${name.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 30)}_${Date.now().toString(36)}`;
+  if (db.prepare('SELECT 1 FROM roles WHERE name = ?').get(name)) return next(new HttpError(400, 'A level with that name exists.'));
+  const id = db.prepare('INSERT INTO roles (key, name, description, rank, is_system, created_at, updated_at) VALUES (?,?,?,?,0,?,?)').run(key, name, str(req.body.description, 200) || null, rank, nowIso(), nowIso()).lastInsertRowid;
+  audit.log(req, 'role.created', { entityType: 'role', entityId: id, after: { name, rank } });
+  res.flash('ok', `${name} created. Choose its permissions below.`);
+  res.redirect('/admin/roles');
+});
+r.post('/admin/roles/:id', perm('roles.manage'), (req, res, next) => {
+  const { db, audit, auth } = req.app.locals;
+  if (!req.user.isOwner) return next(new HttpError(403, 'Owner only.'));
+  const ro = db.prepare('SELECT * FROM roles WHERE id = ?').get(Number(req.params.id));
+  if (!ro || ro.key === 'owner') return next(new HttpError(403, 'The Owner level cannot be edited.'));
+  const reason = str(req.body.reason, 300);
+  if (!reason) return next(new HttpError(400, 'A reason is required.'));
+  const wanted = new Set(toArray(req.body.perms).filter((p) => PERMISSIONS[p] && !OWNER_ONLY.has(p)));
+  const before = db.prepare('SELECT permission FROM role_permissions WHERE role_id = ? ORDER BY 1').all(ro.id).map((x) => x.permission);
+  const name = ro.is_system ? ro.name : (str(req.body.name, 60) || ro.name);
+  const rank = ro.is_system ? ro.rank : Math.max(1, Math.min(99, Number(req.body.rank) || ro.rank));
+  db.transaction(() => {
+    db.prepare('DELETE FROM role_permissions WHERE role_id = ?').run(ro.id);
+    wanted.forEach((p) => db.prepare('INSERT INTO role_permissions VALUES (?,?)').run(ro.id, p));
+    db.prepare('UPDATE roles SET name = ?, rank = ?, updated_at = ? WHERE id = ?').run(name, rank, nowIso(), ro.id);
+  })();
+  const after = [...wanted].sort();
+  if (before.join() !== after.join() || name !== ro.name || rank !== ro.rank) {
+    audit.log(req, 'role.permissions_changed', { entityType: 'role', entityId: ro.id, before: { name: ro.name, rank: ro.rank, permissions: before }, after: { name, rank, permissions: after }, reason });
+    db.prepare('SELECT id FROM users WHERE role_id = ?').all(ro.id).forEach((u) => auth.revokeAllForUser(u.id));
+  }
+  res.flash('ok', `${name} saved. People with this level will sign in again to pick up the change.`);
+  res.redirect('/admin/roles');
+});
+
+// ================= Audit log viewer =================
+r.get('/admin/audit-log', perm('audit.view'), (req, res) => {
+  const { db, audit } = req.app.locals;
+  const action = str(req.query.action, 60); const page = Math.max(1, Number(req.query.page) || 1);
+  const w = []; const p = [];
+  if (action) { w.push('action LIKE ?'); p.push(`${action}%`); }
+  if (req.query.entity_type) { w.push('entity_type = ?'); p.push(str(req.query.entity_type, 40)); }
+  if (req.query.entity_id) { w.push('entity_id = ?'); p.push(str(req.query.entity_id, 40)); }
+  const total = db.prepare(`SELECT COUNT(*) c FROM audit_log ${w.length ? 'WHERE ' + w.join(' AND ') : ''}`).get(...p).c;
+  const rows = db.prepare(`SELECT * FROM audit_log ${w.length ? 'WHERE ' + w.join(' AND ') : ''} ORDER BY id DESC LIMIT 100 OFFSET ?`).all(...p, (page - 1) * 100);
+  const chain = req.query.verify ? audit.verifyChain() : null;
+  const qs = (n) => `?${new URLSearchParams({ ...req.query, page: String(n) })}`;
+  res.page({
+    title: 'Audit log', wide: true,
+    body: html`<div class="page-head"><h1>Administrative audit log</h1><div class="btn-row"><a class="btn" href="/admin/audit-log?verify=1">Verify integrity</a>
+      ${req.user.permissions.has('reports.confidential') ? html`<a class="btn" href="/reports/audit-log">Export</a>` : ''}</div></div>
+    <p class="muted small">Every entry is permanent. The database rejects any attempt to edit or delete entries, and each entry is chained to the previous one so tampering outside the app can be detected.</p>
+    ${chain ? html`<div class="flash ${chain.ok ? 'flash-ok' : 'flash-error'}">${chain.ok ? `Integrity verified: all ${chain.count} entries are intact and in order.` : `Integrity check FAILED at entry #${chain.brokenAt}. Contact your system administrator.`}</div>` : ''}
+    <form class="filters" method="get"><input name="action" value="${action}" placeholder="Action starts with… (e.g. employee.)" aria-label="Action"><button class="btn">Filter</button></form>
+    <p class="muted small">${total} entries</p>
+    <div class="tbl-wrap"><table class="tbl small"><thead><tr><th>#</th><th>When (Pacific)</th><th>Who</th><th>Action</th><th>Record</th><th>Change</th><th>Reason</th></tr></thead><tbody>
+    ${rows.map((e) => html`<tr><td>${e.id}</td><td>${fmtDateTime(e.at)}</td><td>${e.actor_name}</td><td><code>${e.action}</code></td><td>${e.entity_type || ''} ${e.entity_id || ''}</td>
+      <td class="json">${e.before_json ? html`<div><span class="muted">before</span> ${e.before_json}</div>` : ''}${e.after_json ? html`<div><span class="muted">after</span> ${e.after_json}</div>` : ''}</td><td>${e.reason || ''}</td></tr>`)}</tbody></table></div>
+    <div class="btn-row">${page > 1 ? html`<a class="btn" href="${qs(page - 1)}">← Newer</a>` : ''}${page * 100 < total ? html`<a class="btn" href="${qs(page + 1)}">Older →</a>` : ''}</div>`,
+  });
+});
+
+// ================= Company settings (Owner) =================
+const SETTING_FIELDS = [
+  ['company_name', 'Company legal name'], ['app_name', 'Application name'], ['slogan', 'Slogan'], ['company_address', 'Company address'],
+  ['company_phone', 'Company phone'], ['company_email', 'Company email'], ['operating_authority', 'Operating authority identifiers (e.g. UTC permit, USDOT)'],
+  ['report_confidentiality', 'Report confidentiality notice'], ['report_footer', 'Report footer'],
+];
+r.get('/admin/settings', perm('settings.manage'), (req, res) => {
+  const s = req.app.locals.settings();
+  res.page({
+    title: 'Company settings',
+    body: html`<h1>Company settings</h1>
+    <form method="post" action="/admin/settings" enctype="multipart/form-data" class="card stack">${csrfField(req)}
+      ${SETTING_FIELDS.map(([k, l]) => field(l, k.startsWith('report_') ? html`<textarea name="${k}" rows="2" maxlength="500">${s[k]}</textarea>` : html`<input name="${k}" maxlength="300" value="${s[k]}">`))}
+      ${field('Emergency contacts (one per line: Name | phone)', html`<textarea name="emergency_contacts" rows="6" maxlength="3000" placeholder="Office — Freeland | (360) 555-0100">${s.emergency_contacts}</textarea>`, 'Shown on every employee\'s Emergency page with one-tap calling.')}
+      <fieldset class="box"><legend>Official logo</legend>
+        ${s.logo_file_id ? html`<img src="/branding/logo" alt="Current logo" class="logo-preview">` : html`<p class="small">No logo uploaded. The app shows a plain text wordmark until the official logo is added. We will not invent a logo.</p>`}
+        ${field('Upload official logo (PNG or JPG; used on screens and reports)', html`<input type="file" name="files" accept="image/png,image/jpeg">`)}
+      </fieldset>
+      ${field('Reason for change (optional)', html`<input name="reason" maxlength="300">`)}
+      <button class="btn btn-primary">Save settings</button></form>
+    <section class="card"><h2>Data ownership</h2>
+      <p class="small">Download a complete copy of Crew Central's records: a database snapshot, every uploaded file, and a readable JSON and spreadsheet export of every table. Passwords, sign-in secrets and session tokens are excluded. This is also a backup you can restore from.</p>
+      ${req.user.permissions.has('data.export') ? html`<form method="post" action="/admin/data-export">${csrfField(req)}<button class="btn" ${confirmAttr('Generate a full company data export? This download is recorded in the audit log.')}>Download full company data export</button></form>` : ''}
+    </section>
+    ${req.user.permissions.has('data.export') ? (() => { const list = listBackups(req.app.locals.backupDir); return html`<section class="card"><h2>Backups</h2>
+      <p class="small">${req.app.locals.backupHour === null ? 'Automatic nightly backups are turned off.' : `A backup runs automatically every night at ${req.app.locals.backupHour}:00 Pacific time. The newest 30 are kept.`} Backups are saved to the server's backup folder; keep a copy somewhere else too (see the Unraid guide).</p>
+      <form method="post" action="/admin/backups">${csrfField(req)}<button class="btn">Back up now</button></form>
+      ${list.length ? html`<ul class="plain">${list.slice(0, 10).map((b) => html`<li>${b.ok ? html`<span class="pill ok">Verified</span>` : html`<span class="pill critical">Check failed</span>`} ${b.name.replace('crew-central-', '')}</li>`)}</ul>` : empty('No backups yet.')}
+    </section>`; })() : ''}`,
+  });
+});
+r.post('/admin/settings', perm('settings.manage'), (req, res, next) => {
+  const { db, audit, saveUploads, settings } = req.app.locals;
+  if (!req.user.isOwner) return next(new HttpError(403, 'Owner only.'));
+  const before = settings();
+  const changes = {};
+  const up = db.prepare('UPDATE settings SET value = ?, updated_at = ?, updated_by = ? WHERE key = ?');
+  for (const [k] of [...SETTING_FIELDS, ['emergency_contacts']]) {
+    const v = str(req.body[k], 3000);
+    if (k === 'company_name' && !v) continue;
+    if (v !== before[k]) { changes[k] = v; up.run(v, nowIso(), req.user.id, k); }
+  }
+  req.files = (req.files || []).filter((f) => /^image\/(png|jpeg)$/.test(f.mimetype)).slice(0, 1);
+  const [logo] = saveUploads(req, 'logo', 'settings', null);
+  if (logo) { changes.logo_file_id = String(logo); up.run(String(logo), nowIso(), req.user.id, 'logo_file_id'); }
+  if (Object.keys(changes).length) {
+    audit.log(req, 'settings.changed', { entityType: 'settings', before: Object.fromEntries(Object.keys(changes).map((k) => [k, before[k]])), after: changes, reason: str(req.body.reason, 300) || null });
+  }
+  res.flash('ok', Object.keys(changes).length ? 'Settings saved.' : 'No changes.');
+  res.redirect('/admin/settings');
+});
+
+// Full data portability export (Owner): DB snapshot + uploads + JSON/CSV of every table, secrets stripped.
+const SECRET_COLUMNS = { users: ['password_hash', 'mfa_secret'], sessions: '*', auth_tokens: '*', login_attempts: '*' };
+r.post('/admin/data-export', perm('data.export'), async (req, res, next) => {
+  const { db, audit, dataDir, uploadDir, svc } = req.app.locals;
+  if (!req.user.isOwner) return next(new HttpError(403, 'Owner only.'));
+  const number = svc.nextNumber('report_runs', `EXP-${pacificToday().replace(/-/g, '')}-`, 3);
+  const tmp = path.join(dataDir, `export-${Date.now()}.db`);
+  try {
+    await db.backup(tmp);
+    // Strip secrets from the snapshot copy itself
+    const Database = require('better-sqlite3');
+    const snap = new Database(tmp);
+    snap.exec("UPDATE users SET password_hash = NULL, mfa_secret = NULL; DELETE FROM sessions; DELETE FROM auth_tokens; DELETE FROM login_attempts;");
+    snap.exec('VACUUM');
+    snap.close();
+  } catch (e) { return next(e); }
+  db.prepare('INSERT INTO report_runs (number, report_key, title, format, filters_json, row_count, generated_by, generated_at) VALUES (?,?,?,?,?,?,?,?)')
+    .run(number, 'data-export', 'Full company data export', 'zip', '{}', 0, req.user.id, nowIso());
+  audit.log(req, 'data.full_export', { entityType: 'export', entityId: number });
+  const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all().map((t) => t.name);
+  res.attachment(`BackBreakersNW_CrewCentral_FullExport_${number}.zip`);
+  const zip = new ZipArchive({ zlib: { level: 6 } });
+  zip.on('error', (e) => { console.error(e); res.destroy(e); });
+  zip.on('end', () => fs.rm(tmp, { force: true }, () => {}));
+  zip.pipe(res);
+  zip.append(`BackBreakersNW Crew Central — full company data export
+Export ID: ${number}
+Generated: ${fmtDateTime(nowIso())} by ${displayName(req.user)} [${req.user.employee_number}]
+
+Contents
+  database/crew-central.db   SQLite database snapshot (open with any SQLite tool, or restore by placing it in the data folder)
+  tables/*.json              Every table as JSON, including record IDs and relationship IDs
+  uploads/                   Every uploaded file, under its stored name (see tables/files.json for original names and SHA-256 checksums)
+
+Excluded for security: password hashes, two-step sign-in secrets, active sessions, one-time links and sign-in attempts.
+`, { name: 'README.txt' });
+  zip.file(tmp, { name: 'database/crew-central.db' });
+  for (const t of tables) {
+    const rule = SECRET_COLUMNS[t];
+    if (rule === '*') continue;
+    const rows = db.prepare(`SELECT * FROM ${t}`).all().map((row) => { if (rule) rule.forEach((c) => delete row[c]); return row; });
+    zip.append(JSON.stringify(rows, null, 1), { name: `tables/${t}.json` });
+  }
+  if (fs.existsSync(uploadDir)) zip.directory(uploadDir, 'uploads');
+  zip.finalize();
+});
+
+r.post('/admin/backups', perm('data.export'), async (req, res, next) => {
+  const { audit, dataDir, backupDir } = req.app.locals;
+  try {
+    const out = await runBackup({ dataDir, backupDir, keep: Number(process.env.BACKUP_KEEP) || 30 });
+    audit.log(req, 'backup.completed', { entityType: 'backup', entityId: path.basename(out.dest), after: { integrity: out.integrity, manual: true } });
+    res.flash(out.integrity === 'ok' ? 'ok' : 'error', out.integrity === 'ok' ? `Backup complete and verified (${out.users} employee records).` : 'Backup finished but failed its integrity check.');
+    res.redirect('/admin/settings');
+  } catch (e) { next(e); }
+});
+
+// ================= Build roadmap =================
+const ROADMAP = [
+  ['Phase 1 · Company Foundation', 'live', ['Secure sign-in with invitations, password reset links and optional two-step sign-in', 'Owner, Administrator, Manager/Crew Lead and Crew Member levels plus custom levels, enforced on the server',
+    'Locations and departments', 'Employee records, directory and correction requests', 'Owner/Admin dashboard and personal employee dashboard', 'Announcements with targeting, scheduling, versions and acknowledgments',
+    'Tamper-evident audit log', 'Reports & Downloads (PDF, Excel, CSV) and employee file packages (ZIP)', 'Full company data export', 'Installable on phones (home-screen app)']],
+  ['Phase 2 · Administrative Infrastructure', 'next', ['Custom form & checklist builder', 'Company document library with versions and acknowledgments', 'Notification & approval center', 'Email notifications', 'Record retention settings', 'Regulatory document library']],
+  ['Phase 3 · Fleet & Equipment', 'planned', ['Vehicle profiles and QR codes', 'Pre-trip and post-trip inspections with out-of-service workflow', 'Equipment inventories and discrepancies', 'Maintenance requests and preventative reminders', 'Complete vehicle file downloads']],
+  ['Phase 4 · Daily Moving Operations', 'planned', ['Time-off requests', 'Crew schedules and job assignments (manual entry until SmartMoving is connected)', 'Incident, damage and injury reporting', 'Scope change and revised estimate authorization']],
+  ['Phase 5 · Training & Culture', 'planned', ['Training Academy and onboarding', 'Certifications', 'Messaging and group chat', 'Crew Rewards, badges and customer service recognition']],
+  ['Phase 6 · UTC Audit & Compliance Center', 'planned', ['Compliance dashboard and gap reports', 'Driver qualification files', 'Expiration and renewal monitoring', 'Corrective actions', 'Audit case management and one-click audit packages', 'Preservation holds']],
+  ['Phase 7 · Employee Experience & Launch', 'planned', ['Suggestions and confidential feedback', 'Full emergency procedures (offline)', 'Security testing, backups and launch training']],
+  ['Phase 8 · Integrations', 'planned', ['SmartMoving, Google Business Profile, Google Calendar, payroll and accounting, only after ownership authorizes each one']],
+];
+r.get('/admin/roadmap', perm('dashboard.admin'), (req, res) => {
+  res.page({
+    title: 'Build roadmap',
+    body: html`<h1>Crew Central build roadmap</h1><p class="muted">Follows the phases in the master specification. Only items marked Live are available; nothing on later phases is simulated.</p>
+    ${ROADMAP.map(([t, st, items]) => html`<section class="card roadmap ${st}"><h2>${t} ${st === 'live' ? html`<span class="pill ok">Live</span>` : st === 'next' ? html`<span class="pill info">Next</span>` : html`<span class="pill muted">Planned</span>`}</h2>
+      <ul>${items.map((i) => html`<li>${i}</li>`)}</ul></section>`)}`,
+  });
+});
+
+module.exports = r;
