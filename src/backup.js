@@ -31,4 +31,46 @@ function listBackups(backupDir) {
   });
 }
 
-module.exports = { runBackup, listBackups };
+// Restore test: copies a backup into a scratch folder, opens it with the current version of Crew Central (exactly what
+// a real restore does, including running any updates), checks integrity, compares record counts with the live
+// database and re-checks the fingerprints of a sample of uploaded files. The live data is never touched.
+function verifyBackup(backupPath, { liveDb, sample = 40 } = {}) {
+  const os = require('os');
+  const crypto = require('crypto');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-restore-test-'));
+  const out = { backup: path.basename(backupPath), problems: [], tables: [], filesChecked: 0 };
+  let db;
+  try {
+    fs.copyFileSync(path.join(backupPath, 'crew-central.db'), path.join(tmp, 'crew-central.db'));
+    db = require('./db').open(tmp);
+    out.integrity = db.pragma('integrity_check', { simple: true });
+    if (out.integrity !== 'ok') out.problems.push(`Integrity check: ${out.integrity}`);
+    const tables = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name").all().map((t) => t.name);
+    for (const t of tables) {
+      const b = db.prepare(`SELECT COUNT(*) c FROM "${t}"`).get().c;
+      let live = null;
+      if (liveDb) { try { live = liveDb.prepare(`SELECT COUNT(*) c FROM "${t}"`).get().c; } catch { live = null; } }
+      out.tables.push({ table: t, backup: b, live });
+    }
+    out.users = db.prepare('SELECT COUNT(*) c FROM users').get().c;
+    out.records = out.tables.reduce((n, t) => n + t.backup, 0);
+    const files = db.prepare('SELECT stored_name, sha256 FROM files ORDER BY RANDOM() LIMIT ?').all(sample);
+    for (const f of files) {
+      const fp = path.join(backupPath, 'uploads', path.basename(f.stored_name));
+      out.filesChecked += 1;
+      if (!fs.existsSync(fp)) { out.problems.push(`Uploaded file missing from backup: ${f.stored_name}`); continue; }
+      const h = crypto.createHash('sha256').update(fs.readFileSync(fp)).digest('hex');
+      if (h !== f.sha256) out.problems.push(`Uploaded file fingerprint does not match: ${f.stored_name}`);
+    }
+    out.totalFiles = db.prepare('SELECT COUNT(*) c FROM files').get().c;
+  } catch (e) {
+    out.problems.push(`Could not open the backup: ${e.message}`);
+  } finally {
+    try { if (db) db.close(); } catch { /* already closed */ }
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+  out.ok = out.problems.length === 0 && out.integrity === 'ok';
+  return out;
+}
+
+module.exports = { runBackup, listBackups, verifyBackup };

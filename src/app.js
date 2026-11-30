@@ -122,6 +122,11 @@ function createApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..'
   app.use(require('./routes/compliance'));
   app.use(require('./routes/drivers'));
   app.use(require('./routes/audits'));
+  app.use(require('./routes/feedback'));
+  app.use(require('./routes/emergency'));
+  app.use(require('./routes/discipline'));
+  app.use(require('./routes/workday'));
+  app.use(require('./routes/launch'));
 
   app.use((req, res, next) => next(new HttpError(404, 'That page does not exist.')));
   // eslint-disable-next-line no-unused-vars

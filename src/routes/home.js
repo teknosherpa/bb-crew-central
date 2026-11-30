@@ -1,7 +1,7 @@
 'use strict';
 const express = require('express');
 const { html, str, nowIso, fmtDate, fmtDateTime, longPacificDate, pacificToday, firstName, displayName, HttpError } = require('../util');
-const { csrfField, options, field, priorityPill, statusPill, empty, avatar } = require('../ui');
+const { csrfField, options, field, priorityPill, statusPill, empty, avatar, pill } = require('../ui');
 const { icon } = require('../layout');
 const { PRIORITY_RANK } = require('../services');
 const { newTotpSecret, verifyTotp } = require('../auth');
@@ -64,25 +64,33 @@ r.get('/', login, (req, res) => {
   const ob = T.onboardingState(db, u.id);
   const unreadMsgs = require('./messages').unreadTotal(db, u.id);
   const toInfo = db.prepare("SELECT id, number, category FROM timeoff_requests WHERE user_id = ? AND status = 'Awaiting Information'").all(u.id);
+  const W = require('./workday').workday(req);
+  const E = require('./emergency');
+  const checkins = E.activeEventsFor(db, u).filter((e) => !E.latestStatus(db, e.id, u.id));
+  const todayJobs = W.jobs.filter((j) => j.job_date === today);
+  const firstVehicle = (todayJobs.find((j) => j.vehicle_id) || {}).vehicle_id;
+  // Quick actions named in the specification, in its order.
   const quick = [
-    ['/schedule', 'calendar', 'My Schedule'],
-    ['/inspections/new', 'truck', 'Vehicle Inspection'],
-    ['/incidents/new', 'alert', 'Report an Incident'],
+    ['/inspections/new', 'truck', 'Start Truck Inspection'],
+    [firstVehicle ? `/equipment/check/${firstVehicle}` : '/fleet', 'check', 'Complete Equipment Checklist'],
+    ['/schedule', 'calendar', 'View My Schedule'],
+    ['/scope-changes/new', 'edit', 'Report Scope Change'],
+    ['/incidents/new', 'alert', 'Report Damage or Incident'],
+    ['/maintenance/new', 'wrench', 'Request Maintenance'],
     ['/time-off/new', 'clock', 'Request Time Off'],
-    ['/messages', 'chat', 'Messages'],
-    ['/training', 'book', 'Training Academy'],
-    ['/rewards', 'award', 'Crew Rewards'],
-    ['/maintenance/new', 'wrench', 'Report a Vehicle or Equipment Problem'],
-    ['/forms', 'check', 'Forms & Checklists'],
-    ['/documents', 'file', 'Company Documents'],
-    ['/requests/new', 'edit', 'Make a Request'],
-    ['/announcements', 'megaphone', 'Announcements'],
-    ['/directory', 'users', 'Employee Directory'],
-    ['/profile#correction', 'edit', 'Request a Correction'],
+    ['/contact-management', 'phone', 'Contact Management'],
     ['/emergency', 'alert', 'Emergency Resources'],
   ];
   if (u.permissions.has('dashboard.admin')) quick.unshift(['/admin', 'grid', 'Admin Dashboard']);
-  if (u.permissions.has('announcements.manage')) quick.splice(1, 0, ['/admin/announcements/new', 'megaphone', 'New Announcement']);
+  const bal = require('./rewards').balance(db, u.id);
+  const badges = db.prepare('SELECT COUNT(*) c FROM badge_awards WHERE user_id = ?').get(u.id).c;
+  const courses = db.prepare('SELECT COUNT(DISTINCT course_id) c FROM training_completions WHERE user_id = ?').get(u.id).c;
+  const compliments = db.prepare("SELECT COUNT(*) c FROM customer_feedback f JOIN feedback_people p ON p.feedback_id = f.id AND p.user_id = ? WHERE f.status = 'Verified'").get(u.id).c;
+  const recog = db.prepare('SELECT COUNT(*) c FROM recognitions WHERE user_id = ?').get(u.id).c;
+  const years = u.hire_date ? Math.floor((Date.parse(today) - Date.parse(u.hire_date)) / (365.25 * 864e5)) : null;
+  const rewardsAvail = db.prepare("SELECT COUNT(*) c FROM rewards WHERE status = 'active' AND points <= ?").get(bal).c;
+  const handbook = db.prepare("SELECT d.id FROM documents d JOIN document_recipients rc ON rc.document_id = d.id AND rc.user_id = ? WHERE d.status = 'active' AND d.category = 'Employee Handbook' ORDER BY d.id DESC LIMIT 1").get(u.id);
+  const s2 = settings();
 
   res.page({
     title: 'Home',
@@ -98,8 +106,16 @@ r.get('/', login, (req, res) => {
 
 <a class="emergency-strip" href="/emergency">${icon('alert')}<span><b>Emergency?</b> Call 911 first. Tap here for company emergency contacts.</span></a>
 
+${checkins.map((e) => html`<a class="alert-banner critical" href="/emergency">${icon('alert')}<div><b>${e.is_drill ? 'DRILL: ' : ''}SAFETY CHECK-IN:</b> ${e.title}<div class="small">Tap to tell us you are safe</div></div></a>`)}
+
 ${alerts.length ? html`<section class="alerts">${alerts.map((a) => html`<a class="alert-banner ${a.priority === 'Critical Safety Alert' ? 'critical' : 'urgent'}" href="/announcements/${a.id}">
   ${icon('alert')}<div><b>${a.priority.toUpperCase()}:</b> ${a.title}${a.requires_ack ? html`<div class="small">Read and acknowledge now</div>` : ''}</div></a>`)}</section>` : ''}
+
+<section class="card my-workday"><h2>My workday</h2>
+  ${todayJobs.length ? html`<div class="stack-sm">${todayJobs.map((j) => require('./workday').jobCard(j, today))}</div>` : html`<p class="muted">No jobs assigned to you today.${W.jobs.length ? html` Next: <a href="/jobs/${W.jobs[0].id}">${fmtDate(W.jobs[0].job_date)} · ${W.jobs[0].job_type}</a>` : ''}</p>`}
+  ${W.tasks.length ? html`<h3>Assigned tasks</h3><ul class="plain">${W.tasks.slice(0, 6).map((t) => html`<li><a href="${t.href}">${t.text}</a></li>`)}</ul>` : ''}
+  <p><a href="/my-work">Open My Work →</a></p>
+</section>
 
 <section class="quick-grid" aria-label="Quick actions">
   ${quick.map(([href, ic, label]) => html`<a class="quick" href="${href}">${icon(ic, 'ico-lg')}<span>${label}</span></a>`)}
@@ -107,12 +123,12 @@ ${alerts.length ? html`<section class="alerts">${alerts.map((a) => html`<a class
 
 <div class="cols">
   <section class="card">
-    ${(() => { const n = needAck.length + docsToAck.length + formsDue.length + needInfo.length + jobsAck.length + toInfo.length + trainDue.length + (ob && !ob.completed_at ? 1 : 0); return html`
+    ${(() => { const n = needAck.length + docsToAck.length + formsDue.length + needInfo.length + jobsAck.length + toInfo.length + trainDue.length + (ob && !ob.completed_at ? 1 : 0) + W.discipline.length + W.procAcks.length; return html`
     <h2>Needs your attention ${n ? html`<span class="count">${n}</span>` : ''}</h2>
     ${jobsToday.length ? html`<div class="stack-sm today-jobs">${jobsToday.map((j) => html`<div class="ann-card"><a href="/jobs/${j.id}"><div class="ann-title">Today: ${j.job_type}${j.report_time ? ` · report ${require('../ops').fmtTime(j.report_time)}` : ''}</div><div class="muted small">${j.number}</div></a>
       ${j.role === 'lead' ? html`<a class="btn btn-danger btn-sm" href="/scope-changes/new?job=${j.id}">Report scope change</a>` : ''}</div>`)}</div>` : ''}
     ${unreadMsgs ? html`<p><a href="/messages">${unreadMsgs} unread message${unreadMsgs === 1 ? '' : 's'} →</a></p>` : ''}
-    ${n ? html`<div class="stack-sm">${ob && !ob.completed_at ? html`<a class="ann-card prio-important" href="/training"><div class="ann-title">Finish your onboarding checklist</div><div class="muted small">${ob.n} of ${ob.total} done</div></a>` : ''}${trainDue.map((e) => html`<a class="ann-card ${e.st.state === 'Overdue' || e.st.state === 'Expired' ? 'prio-urgent' : 'prio-important'}" href="/training/courses/${e.course_id}"><div class="ann-title">Training: ${e.title}</div><div class="muted small">${e.st.state}${e.due_date ? ` · due ${require('../util').fmtDate(e.due_date)}` : ''}</div></a>`)}${jobsAck.map((j) => html`<a class="ann-card prio-important" href="/jobs/${j.id}"><div class="ann-title">Acknowledge assignment: ${j.job_type}</div><div class="muted small">${j.number} · ${require('../util').fmtDate(j.job_date)}</div></a>`)}
+    ${n ? html`<div class="stack-sm">${W.discipline.map((d) => html`<a class="ann-card prio-urgent" href="/my-records/discipline/${d.id}"><div class="ann-title">Read and sign: record ${d.number} in your employee file</div><div class="muted small">You can add your own response</div></a>`)}${W.procAcks.map((p) => html`<a class="ann-card prio-important" href="/emergency"><div class="ann-title">Emergency procedure: ${p.title}</div><div class="muted small">Read and acknowledge</div></a>`)}${ob && !ob.completed_at ? html`<a class="ann-card prio-important" href="/training"><div class="ann-title">Finish your onboarding checklist</div><div class="muted small">${ob.n} of ${ob.total} done</div></a>` : ''}${trainDue.map((e) => html`<a class="ann-card ${e.st.state === 'Overdue' || e.st.state === 'Expired' ? 'prio-urgent' : 'prio-important'}" href="/training/courses/${e.course_id}"><div class="ann-title">Training: ${e.title}</div><div class="muted small">${e.st.state}${e.due_date ? ` · due ${require('../util').fmtDate(e.due_date)}` : ''}</div></a>`)}${jobsAck.map((j) => html`<a class="ann-card prio-important" href="/jobs/${j.id}"><div class="ann-title">Acknowledge assignment: ${j.job_type}</div><div class="muted small">${j.number} · ${require('../util').fmtDate(j.job_date)}</div></a>`)}
       ${toInfo.map((q) => html`<a class="ann-card prio-urgent" href="/time-off/${q.id}"><div class="ann-title">Reply needed: time off (${q.category})</div><div class="muted small">${q.number} · management asked for more information</div></a>`)}${needInfo.map((q) => html`<a class="ann-card prio-urgent" href="/requests/${q.id}"><div class="ann-title">Reply needed: ${q.title}</div><div class="muted small">${q.number} · management asked for more information</div></a>`)}
       ${needAck.map((a) => annCard(a, { compact: true }))}
       ${docsToAck.map((d) => html`<a class="ann-card prio-important" href="/documents/${d.id}"><div class="ann-title">${d.title}</div><div class="muted small">Company document · acknowledgment required</div></a>`)}
@@ -126,6 +142,23 @@ ${alerts.length ? html`<section class="alerts">${alerts.map((a) => html`<a class
     <p><a href="/announcements">See all announcements →</a></p>
   </section>
 </div>
+
+<div class="cols">
+  <section class="card"><h2>My company</h2><ul class="link-list">
+    <li><a href="/announcements">Company announcements</a></li><li><a href="/schedule">Company calendar and schedule</a></li><li><a href="/directory">Employee directory</a></li>
+    <li><a href="${handbook ? `/documents/${handbook.id}` : '/documents?category=Employee+Handbook'}">Employee handbook</a></li><li><a href="/documents?category=Standard+Operating+Procedures">Standard operating procedures</a></li>
+    <li><a href="/training">Training Academy</a></li><li><a href="/messages">Group chats and messages</a></li><li><a href="/documents">Company documents and resources</a></li>
+    <li><a href="/forms">Forms and checklists</a></li><li><a href="/feedback">Help Us Get Better</a></li><li><a href="/help">Help and guides</a></li></ul></section>
+  <section class="card"><h2>My achievements</h2>
+    <div class="ach-grid"><a href="/rewards"><b>${bal}</b><span>Crew Rewards points</span></a><a href="/rewards"><b>${badges}</b><span>Badges</span></a><a href="/training"><b>${courses}</b><span>Courses completed</span></a>
+      <a href="/rewards"><b>${compliments}</b><span>Customer compliments</span></a><a href="/rewards"><b>${recog}</b><span>Recognitions</span></a><a href="/rewards"><b>${rewardsAvail}</b><span>Rewards you can get now</span></a></div>
+    ${years !== null && years >= 1 ? html`<p class="small">${years} year${years > 1 ? 's' : ''} with BackBreakersNW${u.hire_date ? ` (since ${fmtDate(u.hire_date)})` : ''}.</p>` : ''}</section>
+</div>
+<section class="card" id="records"><h2>My employee records</h2><ul class="link-list cols-list">
+  <li><a href="/profile">Personal profile and contact information</a></li><li><a href="/profile">Emergency contact</a></li><li><a href="/documents">Assigned documents</a></li>
+  <li><a href="/training">Training records and certifications</a></li><li><a href="/time-off">Time-off request history</a></li><li><a href="/my-work">My inspection history</a></li>
+  <li><a href="/announcements">Required acknowledgments</a></li><li><a href="/profile#records">Records in my employee file</a></li><li><a href="/profile#correction">Request a correction</a></li>
+  ${s2.payroll_url ? html`<li><a href="${s2.payroll_url}" rel="noopener noreferrer">Payroll (official provider)</a></li>` : ''}</ul></section>
 
 ${bdays.length || annivs.length ? html`<section class="card">
   <h2>Celebrations this month</h2>
@@ -162,29 +195,6 @@ r.get('/notifications/:id', login, (req, res, next) => {
 r.post('/notifications/read-all', login, (req, res) => {
   req.app.locals.db.prepare('UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL').run(nowIso(), req.user.id);
   res.redirect('/notifications');
-});
-
-// ---------------- Emergency ----------------
-r.get('/emergency', login, (req, res) => {
-  const s = req.app.locals.settings();
-  const contacts = String(s.emergency_contacts || '').split('\n').map((l) => l.trim()).filter(Boolean).map((l) => {
-    const [name, phone] = l.split('|').map((x) => x.trim());
-    return { name, phone };
-  });
-  res.page({
-    title: 'Emergency resources',
-    body: html`<h1>Emergency resources</h1>
-    <section class="card emergency-card">
-      <p class="emergency-lead">If there is an immediate threat to life, health or safety, contact emergency services first. Do not delay emergency assistance to complete an application form.</p>
-      <a class="btn btn-danger btn-xl" href="tel:911">${icon('phone')} Call 911</a>
-    </section>
-    <section class="card">
-      <h2>Company emergency contacts</h2>
-      ${contacts.length ? html`<div class="stack-sm">${contacts.map((c) => html`<a class="contact-row" href="${c.phone ? `tel:${c.phone.replace(/[^\d+]/g, '')}` : '#'}">${icon('phone')}<span><b>${c.name}</b><span class="muted">${c.phone || ''}</span></span></a>`)}</div>`
-        : empty('Company emergency contacts have not been entered yet. An Owner can add them under Company Settings.')}
-      <p class="muted small">Crew Central is not an emergency dispatch service. Full emergency procedure guides are planned for a later phase.</p>
-    </section>`,
-  });
 });
 
 // ---------------- Employee directory (approved information only) ----------------
@@ -270,6 +280,12 @@ r.get('/profile', login, (req, res) => {
   ${corr.length ? html`<h3>My requests</h3><ul class="plain">${corr.map((c) => html`<li>${statusPill(c.status)} ${(CORRECTABLE.find((x) => x[0] === c.field) || [, c.field])[1]} → “${c.requested_value}” <span class="muted small">${fmtDate(c.created_at)}</span>${c.review_note ? html`<div class="small muted">Reviewer note: ${c.review_note}</div>` : ''}</li>`)}</ul>` : ''}
 </section>
 </div>
+${(() => { const D = require('./discipline'); const recs = D.myRecords(req.app.locals.db, u.id); const pay = req.app.locals.settings().payroll_url; return html`<section class="card" id="records">
+  <h2>Records in my employee file</h2>
+  <p class="small">Washington employees may ask to see their personnel file and may submit a written statement if they disagree with something in it. Any response you add is kept with the record.</p>
+  ${recs.length ? html`<ul class="plain">${recs.map((d) => html`<li><a href="/my-records/discipline/${d.id}">${d.number} · ${d.action_type}: ${d.title}</a> · ${fmtDate(d.issued_at)} ${pill(D.STATUS[d.status][0], D.STATUS[d.status][1])}</li>`)}</ul>` : html`<p class="muted">No disciplinary records.</p>`}
+  <p class="small"><a href="/my-work">My work and inspection history →</a> · <a href="/install">Install the app on your phone →</a>${pay ? html` · <a href="${pay}" rel="noopener noreferrer">Payroll (official provider) →</a>` : ''}</p>
+</section>`; })()}
 <div class="cols">
 <section class="card">
   <h2>Privacy choices</h2>

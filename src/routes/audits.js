@@ -678,4 +678,4 @@ r.post('/compliance/packages/:id/new-version', AUD, (req, res, next) => {
   res.redirect(`/compliance/packages/${id}`);
 });
 
-module.exports = Object.assign(r, { CA_SOURCES, CA_STATUS, CASE_STATUS, TASK_STATUS });
+module.exports = Object.assign(r, { CA_SOURCES, CA_STATUS, CASE_STATUS, TASK_STATUS, createCa });

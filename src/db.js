@@ -1294,6 +1294,128 @@ CREATE TRIGGER IF NOT EXISTS disposal_no_delete BEFORE DELETE ON disposal_author
 CREATE INDEX IF NOT EXISTS idx_dq_user ON dq_records(user_id, item_type_id);
 CREATE INDEX IF NOT EXISTS idx_exc_key ON compliance_exceptions(gap_key);
 CREATE INDEX IF NOT EXISTS idx_pkg_items ON audit_package_items(package_id);
+
+-- ================= Phase 7: employee experience and launch =================
+-- Help Us Get Better: suggestions, confidential and anonymous feedback, serious workplace concerns.
+-- Anonymous submissions store no submitter id, no IP and no actor in the audit log.
+CREATE TABLE IF NOT EXISTS feedback_items (
+  id INTEGER PRIMARY KEY,
+  number TEXT NOT NULL UNIQUE,
+  pathway TEXT NOT NULL CHECK (pathway IN ('standard','serious')),
+  category TEXT NOT NULL,
+  privacy TEXT NOT NULL CHECK (privacy IN ('identified','confidential','anonymous')),
+  submitter_id INTEGER REFERENCES users(id),
+  location_id INTEGER,
+  title TEXT NOT NULL, description TEXT NOT NULL, proposed_solution TEXT,
+  status TEXT NOT NULL DEFAULT 'Submitted' CHECK (status IN ('Submitted','Under Review','Additional Information Needed','Approved','Planned','Implemented','Closed')),
+  assigned_to INTEGER, receipt_hash TEXT,
+  implementation_note TEXT, implemented_at TEXT,
+  recognized_at TEXT, recognized_by INTEGER, recognition_note TEXT,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS fbi_no_delete BEFORE DELETE ON feedback_items BEGIN SELECT RAISE(ABORT, 'feedback submissions cannot be deleted'); END;
+CREATE TRIGGER IF NOT EXISTS fbi_core_locked BEFORE UPDATE OF number, pathway, category, privacy, submitter_id, title, description, proposed_solution, created_at ON feedback_items
+  BEGIN SELECT RAISE(ABORT, 'a submission is preserved exactly as the employee wrote it'); END;
+CREATE TABLE IF NOT EXISTS feedback_events (
+  id INTEGER PRIMARY KEY,
+  item_id INTEGER NOT NULL REFERENCES feedback_items(id),
+  at TEXT NOT NULL, actor_id INTEGER, actor_label TEXT,
+  kind TEXT NOT NULL, from_status TEXT, to_status TEXT, body TEXT,
+  shared INTEGER NOT NULL DEFAULT 0
+);
+CREATE TRIGGER IF NOT EXISTS feedback_events_no_update BEFORE UPDATE ON feedback_events BEGIN SELECT RAISE(ABORT, 'feedback history is immutable'); END;
+CREATE TRIGGER IF NOT EXISTS feedback_events_no_delete BEFORE DELETE ON feedback_events BEGIN SELECT RAISE(ABORT, 'feedback history is immutable'); END;
+CREATE INDEX IF NOT EXISTS idx_feedback_events ON feedback_events(item_id);
+CREATE INDEX IF NOT EXISTS idx_feedback_submitter ON feedback_items(submitter_id);
+CREATE INDEX IF NOT EXISTS idx_ca_source_ref ON corrective_actions(source_ref);
+
+-- Emergency center
+CREATE TABLE IF NOT EXISTS emergency_contacts (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL, category TEXT NOT NULL, phone TEXT, alt_phone TEXT, notes TEXT,
+  location_id INTEGER, sort INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','archived')),
+  updated_by INTEGER, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS emergency_procedures (
+  id INTEGER PRIMARY KEY,
+  number TEXT NOT NULL UNIQUE,
+  title TEXT NOT NULL, sort INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','published','archived')),
+  draft_body TEXT, current_version INTEGER NOT NULL DEFAULT 0, requires_ack INTEGER NOT NULL DEFAULT 1, is_starter INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS ep_no_delete BEFORE DELETE ON emergency_procedures BEGIN SELECT RAISE(ABORT, 'emergency procedures cannot be deleted; archive instead'); END;
+CREATE TABLE IF NOT EXISTS emergency_procedure_versions (
+  id INTEGER PRIMARY KEY,
+  procedure_id INTEGER NOT NULL REFERENCES emergency_procedures(id),
+  version INTEGER NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, change_note TEXT,
+  approved_by INTEGER NOT NULL, approved_at TEXT NOT NULL,
+  UNIQUE (procedure_id, version)
+);
+CREATE TRIGGER IF NOT EXISTS epv_no_update BEFORE UPDATE ON emergency_procedure_versions BEGIN SELECT RAISE(ABORT, 'published procedure versions are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS epv_no_delete BEFORE DELETE ON emergency_procedure_versions BEGIN SELECT RAISE(ABORT, 'published procedure versions are immutable'); END;
+CREATE TABLE IF NOT EXISTS emergency_procedure_acks (
+  procedure_id INTEGER NOT NULL, user_id INTEGER NOT NULL, version INTEGER NOT NULL, acknowledged_at TEXT NOT NULL,
+  PRIMARY KEY (procedure_id, user_id, version)
+);
+CREATE TRIGGER IF NOT EXISTS epa_no_update BEFORE UPDATE ON emergency_procedure_acks BEGIN SELECT RAISE(ABORT, 'acknowledgments are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS epa_no_delete BEFORE DELETE ON emergency_procedure_acks BEGIN SELECT RAISE(ABORT, 'acknowledgments are immutable'); END;
+CREATE TABLE IF NOT EXISTS emergency_events (
+  id INTEGER PRIMARY KEY,
+  number TEXT NOT NULL UNIQUE,
+  title TEXT NOT NULL, message TEXT, location_id INTEGER, is_drill INTEGER NOT NULL DEFAULT 0,
+  started_by INTEGER NOT NULL, started_at TEXT NOT NULL,
+  ended_by INTEGER, ended_at TEXT, end_note TEXT
+);
+CREATE TRIGGER IF NOT EXISTS ee_no_delete BEFORE DELETE ON emergency_events BEGIN SELECT RAISE(ABORT, 'emergency records cannot be deleted'); END;
+CREATE TRIGGER IF NOT EXISTS ee_core_locked BEFORE UPDATE OF number, title, message, location_id, is_drill, started_by, started_at ON emergency_events
+  BEGIN SELECT RAISE(ABORT, 'emergency records are preserved as recorded'); END;
+CREATE TABLE IF NOT EXISTS safety_status_reports (
+  id INTEGER PRIMARY KEY,
+  event_id INTEGER NOT NULL REFERENCES emergency_events(id),
+  user_id INTEGER NOT NULL, status TEXT NOT NULL CHECK (status IN ('safe','need_help','not_affected')),
+  note TEXT, reported_by INTEGER NOT NULL, reported_at TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS ssr_no_update BEFORE UPDATE ON safety_status_reports BEGIN SELECT RAISE(ABORT, 'safety status reports are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS ssr_no_delete BEFORE DELETE ON safety_status_reports BEGIN SELECT RAISE(ABORT, 'safety status reports are immutable'); END;
+CREATE INDEX IF NOT EXISTS idx_ssr_event ON safety_status_reports(event_id, user_id);
+
+-- Disciplinary actions (written by management only; never created automatically)
+CREATE TABLE IF NOT EXISTS disciplinary_actions (
+  id INTEGER PRIMARY KEY,
+  number TEXT NOT NULL UNIQUE,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  action_type TEXT NOT NULL, title TEXT NOT NULL,
+  incident_date TEXT, description TEXT NOT NULL, policy TEXT, prior_steps TEXT, expectations TEXT, consequences TEXT, follow_up_date TEXT,
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','issued','acknowledged','refused','void')),
+  created_by INTEGER NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+  issued_by INTEGER, issued_at TEXT,
+  ack_name TEXT, ack_at TEXT,
+  refused_by INTEGER, refused_at TEXT, refusal_note TEXT, witness TEXT,
+  void_by INTEGER, void_at TEXT, void_reason TEXT
+);
+CREATE TRIGGER IF NOT EXISTS da_no_delete BEFORE DELETE ON disciplinary_actions BEGIN SELECT RAISE(ABORT, 'disciplinary records cannot be deleted'); END;
+CREATE TRIGGER IF NOT EXISTS da_issued_locked BEFORE UPDATE OF number, user_id, action_type, title, incident_date, description, policy, prior_steps, expectations, consequences, follow_up_date, created_by, created_at, issued_by, issued_at ON disciplinary_actions
+  WHEN OLD.status <> 'draft' BEGIN SELECT RAISE(ABORT, 'an issued disciplinary record is preserved exactly; add an addendum instead'); END;
+CREATE TRIGGER IF NOT EXISTS da_ack_once BEFORE UPDATE OF ack_name, ack_at, refused_by, refused_at, refusal_note, witness ON disciplinary_actions
+  WHEN OLD.ack_at IS NOT NULL OR OLD.refused_at IS NOT NULL BEGIN SELECT RAISE(ABORT, 'the acknowledgment record cannot be changed'); END;
+CREATE TRIGGER IF NOT EXISTS da_status_forward BEFORE UPDATE OF status ON disciplinary_actions
+  WHEN OLD.status = 'void' OR (OLD.status <> 'draft' AND NEW.status = 'draft') BEGIN SELECT RAISE(ABORT, 'an issued or voided disciplinary record cannot return to draft'); END;
+CREATE TABLE IF NOT EXISTS disciplinary_entries (
+  id INTEGER PRIMARY KEY,
+  action_id INTEGER NOT NULL REFERENCES disciplinary_actions(id),
+  kind TEXT NOT NULL CHECK (kind IN ('employee_response','addendum','follow_up')),
+  body TEXT NOT NULL, author_id INTEGER NOT NULL, at TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS de_no_update BEFORE UPDATE ON disciplinary_entries BEGIN SELECT RAISE(ABORT, 'disciplinary record entries are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS de_no_delete BEFORE DELETE ON disciplinary_entries BEGIN SELECT RAISE(ABORT, 'disciplinary record entries are immutable'); END;
+CREATE INDEX IF NOT EXISTS idx_da_user ON disciplinary_actions(user_id);
+
+-- Launch readiness: items ownership confirms by hand (automatic checks are computed live).
+CREATE TABLE IF NOT EXISTS launch_checks (
+  key TEXT PRIMARY KEY, done_by INTEGER NOT NULL, done_at TEXT NOT NULL, note TEXT
+);
 `;
 
 // Starting equipment catalogue and inspection items listed in the specification (Part Three §17-18).
@@ -1387,6 +1509,10 @@ const STARTER_REQUIREMENTS = [
   ['Vehicle registration document on file for each vehicle', 'document', { category: 'Vehicle Registration', per: 'vehicle' }, 0, 1, 'Upload each vehicle\'s registration, linked to the vehicle.'],
 ];
 
+// Emergency procedure guides named in the specification (Part Six §29). Content must be written and approved by management.
+const STARTER_PROCEDURES = ['Employee injury', 'Customer injury', 'Vehicle accident', 'Vehicle breakdown', 'Fire', 'Severe weather', 'Hazardous material discovery',
+  'Unsafe jobsite conditions', 'Customer threats', 'Aggressive behavior', 'Medical emergencies', 'Natural disasters'];
+
 const INITIAL_LOCATIONS = ['Freeland, Washington', 'Oak Harbor, Washington'];
 // Departments requested by ownership (2026-11-29). The spec's original eight are archived, not deleted.
 const INITIAL_DEPARTMENTS = ['Admins', 'Managers', 'Team Leads', 'Crew Members'];
@@ -1424,6 +1550,9 @@ const DEFAULT_SETTINGS = {
   scope_warning_pct: '110',
   scope_instructions: '',
   // Phase 5. Shown at the top of Messages and in the messaging policy.
+  feedback_anonymous: '1',
+  serious_concern_note: 'Use this for concerns such as harassment, discrimination, retaliation, threats, serious safety violations or illegal activity. Only the people ownership has designated can read it. If anyone is in immediate danger, call 911 first. You may also contact the appropriate government agency directly.',
+  payroll_url: '',
   messaging_policy: 'Messages are company records. Authorized administrators may review and export messages for documented business reasons (safety, regulatory, legal or policy), and every export is logged. You are not expected to read or reply to routine messages outside your working hours. Messages are not an emergency service: call 911 in an emergency.',
   recognition_period: 'monthly',
   cert_reminder_days: '60,30,14,0',
@@ -1442,6 +1571,7 @@ const RETENTION_CATEGORIES = [
   ['announcements', 'Announcements and acknowledgments'], ['form_submissions', 'Form and checklist submissions'], ['company_documents', 'Company documents'],
   ['messages', 'Messages and group chats'], ['rewards_records', 'Recognition and rewards records'], ['customer_feedback', 'Customer feedback records'],
   ['corrective_actions', 'Corrective action records'], ['audit_cases', 'Regulatory audit case records'],
+  ['employee_feedback', 'Employee suggestions and concerns'], ['emergency_records', 'Emergency procedures and response records'], ['disciplinary_records', 'Disciplinary records'],
 ];
 
 function open(dataDir) {
@@ -1583,6 +1713,20 @@ function seedSystem(db) {
         db.prepare("INSERT OR IGNORE INTO driver_profiles (user_id, status, notes, updated_at, created_at) VALUES (?, 'pending', 'Created by the Phase 6 update because authorized vehicle classifications were on file. Review and record a decision.', ?, ?)").run(u.id, now, now);
       }
       db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (7, ?)').run(now);
+    }
+    // Migration 8 (Phase 7): feedback, emergency center, disciplinary records and launch permissions.
+    if (!db.prepare('SELECT 1 FROM schema_migrations WHERE version = 8').get()) {
+      const admin = db.prepare("SELECT id FROM roles WHERE key = 'admin'").get();
+      ['feedback.manage', 'emergency.manage', 'discipline.manage'].forEach((p) => insPerm.run(admin.id, p));
+      STARTER_PROCEDURES.forEach((t, i) => db.prepare('INSERT INTO emergency_procedures (number, title, sort, draft_body, is_starter, created_at, updated_at) VALUES (?,?,?,?,1,?,?)')
+        .run(`EP-${String(i + 1).padStart(4, '0')}`, t, i, `[Management must write and approve the company's instructions for: ${t}. Start with "Call 911 first if anyone is in danger." Do not publish until ownership has approved the wording.]`, now, now));
+      // Carry over contacts entered in Company Settings (one "Name | phone" per line).
+      const old = (db.prepare("SELECT value FROM settings WHERE key = 'emergency_contacts'").get() || {}).value || '';
+      old.split('\n').map((l) => l.trim()).filter(Boolean).forEach((l, i) => {
+        const [name, phone] = l.split('|').map((x) => x.trim());
+        if (name) db.prepare("INSERT INTO emergency_contacts (name, category, phone, sort, created_at, updated_at) VALUES (?, 'Other company contact', ?, ?, ?, ?)").run(name.slice(0, 120), (phone || '').slice(0, 40) || null, i, now, now);
+      });
+      db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (8, ?)').run(now);
     }
     db.exec('CREATE INDEX IF NOT EXISTS idx_docs_vehicle ON documents(vehicle_id)');
     const insRet = db.prepare('INSERT OR IGNORE INTO retention_policies (category, label) VALUES (?, ?)');

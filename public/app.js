@@ -90,4 +90,14 @@
     auto.addEventListener('input', save); auto.addEventListener('change', save);
   }
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(function () {});
+  // "Install app" button on the install help page (Android/Chrome offer a prompt; iPhone uses Share > Add to Home Screen)
+  const installBtn = document.querySelector('[data-install]');
+  if (installBtn) {
+    let deferred = null;
+    window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferred = e; installBtn.hidden = false; });
+    installBtn.addEventListener('click', function () { if (deferred) { deferred.prompt(); deferred = null; installBtn.hidden = true; } });
+    if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) {
+      const done = document.querySelector('[data-installed]'); if (done) done.hidden = false;
+    }
+  }
 })();

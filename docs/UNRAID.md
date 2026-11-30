@@ -120,7 +120,7 @@ Each employee chooses how much email they get on their **My Profile** page: ever
 3. Copy `crew-central.db` and the `uploads` folder into `/mnt/user/appdata/crew-central`, replacing what's there. Delete any `crew-central.db-wal` and `crew-central.db-shm` files in that folder.
 4. **Start** the container. Everyone signs in again.
 
-Test this once before you rely on it, using a copy of the folder.
+Test this once before you rely on it: **Launch readiness, then Test the newest backup** does it safely without touching live data. See [the backup guide](guides/BACKUP.md) for the one-command restore script.
 
 ## Updating to a new version
 

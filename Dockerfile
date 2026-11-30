@@ -19,6 +19,7 @@ COPY package.json ./
 COPY src ./src
 COPY public ./public
 COPY scripts ./scripts
+COPY docs/guides ./docs/guides
 # Run as an unprivileged user. Unraid's default owner is nobody:users (99:100).
 RUN mkdir -p /data /backups && chown -R 99:100 /data /backups
 USER 99:100

@@ -274,6 +274,7 @@ r.get('/admin/employees/:id', perm('employees.view', 'team.view'), (req, res, ne
         ${canManage ? html`<a class="btn" href="/admin/employees/${t.id}/edit">Edit profile</a>` : ''}
         ${has('reports.confidential') ? html`<a class="btn" href="/admin/employees/${t.id}/package">Download employee file</a>` : ''}
         ${has('training.manage') ? html`<a class="btn" href="/admin/employees/${t.id}/training-file">Download training file</a>` : ''}
+        ${has('discipline.manage') ? html`<a class="btn" href="/admin/employees/${t.id}/discipline">Disciplinary records</a>` : ''}
       </div></div>
     <div class="cols">
       <section class="card"><h2>Profile</h2><dl class="kv">

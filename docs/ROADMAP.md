@@ -11,9 +11,9 @@ This follows Part Nine of the [master specification](SPEC.md). The spec stays th
 | 3. Fleet & Equipment Accountability | **Built** |
 | 4. Daily Moving Operations | **Built** |
 | 5. Training & Company Culture | **Built** |
-| 6. UTC Audit & Compliance Center | Next |
-| 7. Employee Experience & Launch | Planned |
-| 8. External Integrations | Planned (each needs ownership authorization) |
+| 6. UTC Audit & Compliance Center | **Built** |
+| 7. Employee Experience & Launch | **Built** |
+| 8. External Integrations | Next (each needs ownership authorization) |
 
 ## What Phase 1 includes
 
@@ -119,5 +119,17 @@ This follows Part Nine of the [master specification](SPEC.md). The spec stays th
 
 Limitations: the app does not know which regulations apply to BackBreakersNW. Ownership must confirm each suggested requirement against current UTC/FMCSA rules. It is not an ELD and does not replace official records kept elsewhere.
 
-## Next up (Phase 7)
-Employee experience and launch: suggestions and confidential feedback, offline emergency procedures, security testing, backups and launch training.
+## What Phase 7 includes
+- **Help Us Get Better:** employees send ideas and concerns with their name, confidentially (name visible only to designated management) or anonymously (no name stored; a one-time receipt code lets them check replies and answer questions). Anonymity limits are disclosed honestly. A separate serious-concern pathway (harassment, retaliation, threats and similar) is visible only to people with the sensitive-feedback permission. Management tracks status, assignment, shared replies and internal notes, implementation and recognition, and can open a corrective action. Submissions and their history cannot be deleted or rewritten, and feedback is never used for automated discipline.
+- **Emergency Center:** company emergency contacts with one-touch calling, management-written procedure guides with approval, versions and employee acknowledgments, a 911-first banner, an offline copy saved on phones, and safety check-ins (Safe / Need help / Not affected) with an urgent alert on "need help", answers recorded on someone's behalf with a note, and drills. Twelve procedure titles are provided but no instructions: management must write and approve each one. No location tracking.
+- **Disciplinary records** (added at ownership's request): drafted by a manager, issued deliberately, then locked. Employees acknowledge receipt (not agreement) or a refusal is recorded with a witness, and they can add their own written statement. Corrections and follow-ups are addenda. Records appear under the employee's file, are included in an employee file ZIP only when chosen, and are excluded from audit packages unless deliberately selected. Never created automatically.
+- **Final employee dashboard:** My Workday, the spec's quick actions, needs-attention items, My Work page, My achievements, My employee records, Contact Management, an install page for iPhone and Android, and in-app Employee, Administrator and Backup guides.
+- **Launch readiness page:** automatic checks (DEMO accounts, logo, web address, email, two Owners, two-step sign-in, emergency contacts and procedures, retention periods, suggested requirements, driver decisions, starter courses, recent backup, restore test) plus administrator-confirmed items such as final testing and phone testing.
+- **Backup restore testing:** a one-click restore test that opens the newest backup with the current version, checks integrity, compares record counts and re-checks uploaded file fingerprints without touching live data, and a `scripts/restore.js` command that verifies first and keeps the previous data aside.
+- **Security and performance:** automated tests that every page requires sign-in, crew cannot open any management page or restricted report, CSRF and cross-origin posts are rejected, headers and cookie flags are set, text is escaped and hostile search input is harmless. Dependency audit is clean. Pages were timed against 250 employees, 15,000 jobs and 60,000 notifications.
+- 15 new reports: feedback (suggestions, safety, compliance, responses, implementation, restricted serious concerns), emergency (manual, version history, acknowledgments, contacts, response records, safety status, training) and personnel (confidential disciplinary register and the consolidated employee activity report).
+
+Ownership must still: write and approve the emergency procedures, enter emergency contacts, decide who holds the sensitive-feedback and disciplinary permissions, and work through the Launch readiness page before real employee information is entered.
+
+## Next up (Phase 8)
+External integrations, each only after ownership authorizes it and provides access: SmartMoving, Google Business Profile, Google Calendar, payroll and accounting.

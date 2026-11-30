@@ -22,7 +22,7 @@ const folderName = (n) => `${n} - ${FOLDERS[n]}`;
 const INJURY = ['Employee injury', 'Customer injury'];
 // Restricted permissions are removed while a package is built, so medical details, confidential notes and
 // employee communications are never pulled in automatically.
-const RESTRICTED = ['incidents.medical', 'employees.confidential', 'messages.export'];
+const RESTRICTED = ['incidents.medical', 'employees.confidential', 'messages.export', 'discipline.manage', 'feedback.sensitive'];
 
 // [key, folder, label, reports [title, reportKey, extraFilters], document categories, file gatherer]
 const CATEGORIES = [

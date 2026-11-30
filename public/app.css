@@ -361,3 +361,42 @@ fieldset.plain { border: 0; padding: 0; margin: 0; min-width: 0; }
 .pkg-tree label { font-weight: normal; }
 .practice-banner { background: repeating-linear-gradient(45deg, var(--warn-bg), var(--warn-bg) 10px, transparent 10px, transparent 20px); border: 2px dashed var(--warn); padding: 10px 14px; border-radius: 10px; font-weight: 700; margin-bottom: 12px; }
 .dq-grid td:first-child { font-weight: 600; }
+
+/* Phase 7: Help Us Get Better, Emergency Center, disciplinary records, My Work, guides, launch readiness */
+.lead { font-size: 1.05rem; }
+.receipt-code { font: 700 1.6rem/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .12em; background: var(--lime-l); border: 2px dashed var(--lime-d); border-radius: var(--radius); padding: 14px; text-align: center; word-break: break-all; user-select: all; }
+.emergency-checkin { border: 2px solid var(--crit); background: var(--crit-bg); }
+.emergency-checkin h2 { color: var(--crit); }
+.emergency-checkin .btn-row .btn { flex: 1 1 160px; }
+.procedure { border-top: 1px solid var(--border); padding-top: 12px; margin-top: 12px; }
+.procedure:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
+.procedure summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; gap: 8px; }
+.ach-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
+.ach-grid > * { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; text-align: center; }
+.ach-grid b { display: block; font-size: 1.5rem; }
+.link-list, .launch-list { list-style: none; padding: 0; margin: 0; }
+.link-list li { border-bottom: 1px solid var(--border); }
+.link-list li:last-child { border-bottom: 0; }
+.link-list a { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 2px; }
+.launch-list li { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.launch-list li:last-child { border-bottom: 0; }
+.launch-list li > .pill { flex: 0 0 auto; min-width: 92px; text-align: center; }
+.launch-list .inline-form { margin-top: 6px; }
+.inline-form { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.inline-form input { flex: 1 1 200px; width: auto; }
+.cols-list { columns: 2 220px; column-gap: 24px; padding-left: 18px; }
+.timeline { list-style: none; padding: 0; margin: 0; border-left: 3px solid var(--border); }
+.timeline li { position: relative; padding: 0 0 14px 16px; }
+.timeline li::before { content: ""; position: absolute; left: -8px; top: 4px; width: 13px; height: 13px; border-radius: 50%; background: var(--surface); border: 3px solid var(--blue); }
+.timeline li.shared::before { border-color: var(--lime-d); }
+.discipline-record { border-left: 4px solid var(--warn); }
+.discipline-record dl { display: grid; grid-template-columns: minmax(120px, 200px) 1fr; gap: 6px 14px; margin: 0; }
+.discipline-record dt { font-weight: 600; color: var(--muted); }
+.discipline-record dd { margin: 0; white-space: pre-wrap; }
+@media (max-width: 560px) { .discipline-record dl { grid-template-columns: 1fr; } .discipline-record dt { margin-top: 8px; } }
+.guide { max-width: 760px; line-height: 1.6; }
+.guide h2 { margin-top: 1.6em; } .guide h2:first-child { margin-top: 0; }
+.guide li { margin-bottom: 4px; }
+.my-workday .ann-card { border-left: 4px solid var(--lime); }
+.bottomnav a { min-width: 0; } .bottomnav a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+@media print { .discipline-record { border-left: 0; } .emergency-checkin form { display: none; } }

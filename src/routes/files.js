@@ -91,6 +91,14 @@ function canSee(req, f) {
   if (f.purpose === 'dq_record') return u.permissions.has('drivers.view') || u.permissions.has('drivers.manage');
   if (f.purpose === 'corrective_evidence') return u.permissions.has('compliance.view') || u.permissions.has('compliance.manage');
   if (f.purpose === 'audit_case_doc' || f.purpose === 'audit_package') return u.permissions.has('audits.manage');
+  if (f.purpose === 'feedback_attachment') {
+    const it = db.prepare('SELECT * FROM feedback_items WHERE id = ?').get(f.entity_id);
+    return !!it && ((it.submitter_id === u.id && it.privacy !== 'anonymous') || require('./feedback').canSeeItem(req, it));
+  }
+  if (f.purpose === 'discipline_doc') {
+    const d = db.prepare('SELECT user_id, status, issued_at FROM disciplinary_actions WHERE id = ?').get(f.entity_id);
+    return !!d && (u.permissions.has('discipline.manage') || (d.user_id === u.id && !!d.issued_at));
+  }
   if (f.purpose === 'reward_photo') return true;
   if (f.purpose === 'recognition_doc') {
     const rc = db.prepare('SELECT user_id FROM recognitions WHERE id = ?').get(f.entity_id);

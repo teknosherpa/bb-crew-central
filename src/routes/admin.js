@@ -397,7 +397,12 @@ r.get('/admin/settings', perm('settings.manage'), (req, res) => {
     body: html`<h1>Company settings</h1>
     <form method="post" action="/admin/settings" enctype="multipart/form-data" class="card stack">${csrfField(req)}
       ${SETTING_FIELDS.map(([k, l]) => field(l, k.startsWith('report_') ? html`<textarea name="${k}" rows="2" maxlength="500">${s[k]}</textarea>` : html`<input name="${k}" maxlength="300" value="${s[k]}">`))}
-      ${field('Emergency contacts (one per line: Name | phone)', html`<textarea name="emergency_contacts" rows="6" maxlength="3000" placeholder="Office — Freeland | (360) 555-0100">${s.emergency_contacts}</textarea>`, 'Shown on every employee\'s Emergency page with one-tap calling.')}
+      <p class="small">Emergency contacts and procedure guides are managed in the <a href="/admin/emergency">Emergency Center</a>.</p>
+      ${field('Payroll provider link (optional)', html`<input name="payroll_url" type="url" maxlength="300" value="${s.payroll_url}" placeholder="https://">`, 'Shown to employees under My Employee Records. Crew Central links to the official payroll provider instead of storing pay documents.')}
+      <fieldset class="box"><legend>Help Us Get Better</legend>
+        <label class="check"><input type="checkbox" name="feedback_anonymous" value="1" ${s.feedback_anonymous === '1' ? 'checked' : ''}> Allow anonymous submissions (the privacy limits are explained to employees on the form)</label>
+        ${field('Note shown on the serious workplace concern form', html`<textarea name="serious_concern_note" rows="3" maxlength="1000">${s.serious_concern_note}</textarea>`)}
+      </fieldset>
       <fieldset class="box"><legend>Official logo</legend>
         ${s.logo_file_id ? html`<img src="/branding/logo" alt="Current logo" class="logo-preview">` : html`<p class="small">No logo uploaded. The app shows a plain text wordmark until the official logo is added. We will not invent a logo.</p>`}
         ${field('Upload official logo (PNG or JPG; used on screens and reports)', html`<input type="file" name="files" accept="image/png,image/jpeg">`)}
@@ -444,8 +449,10 @@ r.post('/admin/settings', perm('settings.manage'), (req, res, next) => {
   const before = settings();
   const changes = {};
   const up = db.prepare('UPDATE settings SET value = ?, updated_at = ?, updated_by = ? WHERE key = ?');
-  for (const [k] of [...SETTING_FIELDS, ['emergency_contacts']]) {
-    const v = str(req.body[k], 3000);
+  for (const [k] of [...SETTING_FIELDS, ['payroll_url'], ['serious_concern_note'], ['feedback_anonymous']]) {
+    let v = str(req.body[k], 3000);
+    if (k === 'feedback_anonymous') v = req.body[k] ? '1' : '0';
+    if (k === 'payroll_url' && v && !/^https:\/\//i.test(v)) continue;
     if (k === 'company_name' && !v) continue;
     if (v !== before[k]) { changes[k] = v; up.run(v, nowIso(), req.user.id, k); }
   }

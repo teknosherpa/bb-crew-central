@@ -12,6 +12,7 @@ const { ANN_CATEGORIES, ANN_PRIORITIES } = require('../services');
 const { PERMISSIONS } = require('../perms');
 const { CORRECTABLE } = require('./home');
 
+const ops = require('../ops');
 const r = express.Router();
 const SCREEN_LIMIT = 500;
 
@@ -205,7 +206,7 @@ r.get('/reports/:key/download', async (req, res, next) => {
 const PKG_PARTS = [
   ['profile', 'Employee profile', true], ['status', 'Account status history', true], ['roles', 'Permission level history', true],
   ['acks', 'Announcement acknowledgments', true], ['corrections', 'Correction requests', false], ['photo', 'Profile photo', false],
-  ['notes', 'Confidential management notes', false],
+  ['notes', 'Confidential management notes', false], ['discipline', 'Disciplinary records, acknowledgments and employee responses', false],
 ];
 const confidential = (req, res, next) => req.app.locals.auth.requirePerm('reports.confidential')(req, res, next);
 
@@ -213,13 +214,13 @@ r.get('/admin/employees/:id/package', confidential, (req, res, next) => {
   const { db } = req.app.locals;
   const t = db.prepare('SELECT * FROM users WHERE id = ?').get(Number(req.params.id));
   if (!t) return next(new HttpError(404, 'Employee not found.'));
-  const canNotes = req.user.permissions.has('employees.confidential');
+  const canNotes = req.user.permissions.has('employees.confidential'); const canDisc = req.user.permissions.has('discipline.manage');
   res.page({
     title: 'Employee file',
     body: html`<p><a href="/admin/employees/${t.id}">← ${displayName(t)}</a></p><h1>Download employee file</h1>
     <form method="post" action="/admin/employees/${t.id}/package" class="card stack">${csrfField(req)}
       <p>Choose only what is needed for this request. Unrelated confidential personnel information is not included unless you select it.</p>
-      ${PKG_PARTS.filter(([k]) => k !== 'notes' || canNotes).map(([k, l, on]) => html`<label class="check"><input type="checkbox" name="parts" value="${k}" ${on ? 'checked' : ''}> ${l}${k === 'notes' ? html` <span class="pill critical">Confidential</span>` : ''}</label>`)}
+      ${PKG_PARTS.filter(([k]) => (k !== 'notes' || canNotes) && (k !== 'discipline' || canDisc)).map(([k, l, on]) => html`<label class="check"><input type="checkbox" name="parts" value="${k}" ${on ? 'checked' : ''}> ${l}${k === 'notes' || k === 'discipline' ? html` <span class="pill critical">Confidential</span>` : ''}</label>`)}
       ${field('Purpose of this package (required)', html`<input name="purpose" required maxlength="300" placeholder="e.g. UTC records request #1234">`, 'Saved in the audit log.')}
       <button class="btn btn-primary btn-lg" data-once>Build ZIP package</button></form>`,
   });
@@ -231,6 +232,7 @@ r.post('/admin/employees/:id/package', confidential, async (req, res, next) => {
   if (!t) return next(new HttpError(404, 'Employee not found.'));
   const parts = new Set([].concat(req.body.parts || []).filter((p) => PKG_PARTS.some(([k]) => k === p)));
   if (parts.has('notes') && !req.user.permissions.has('employees.confidential')) parts.delete('notes');
+  if (parts.has('discipline') && !req.user.permissions.has('discipline.manage')) parts.delete('discipline');
   const purpose = str(req.body.purpose, 300);
   if (!purpose) return next(new HttpError(400, 'Please state the purpose of this package.'));
   if (!parts.size) return next(new HttpError(400, 'Choose at least one record category.'));
@@ -279,6 +281,22 @@ r.post('/admin/employees/:id/package', confidential, async (req, res, next) => {
       await addReport('05_CONFIDENTIAL_Management_Notes', 'Confidential Management Notes', { columns: [{ key: 'at', label: 'Date' }, { key: 'author', label: 'Author' }, { key: 'body', label: 'Note', w: 4 }], rows });
     }
     const failures = [];
+    if (parts.has('discipline')) {
+      const D = require('./discipline');
+      const recs = db.prepare("SELECT * FROM disciplinary_actions WHERE user_id = ? AND status <> 'draft' ORDER BY id").all(t.id);
+      const who = (id) => { const x = id && db.prepare('SELECT legal_name FROM users WHERE id = ?').get(id); return x ? x.legal_name : ''; };
+      const rows = [];
+      for (const d of recs) {
+        rows.push({ number: d.number, kind: d.action_type, at: fmtDateTime(d.issued_at), by: who(d.issued_by), text: `${d.title}\n${d.incident_date ? `Incident date: ${d.incident_date}\n` : ''}${d.description}${d.policy ? `\nPolicy: ${d.policy}` : ''}${d.expectations ? `\nExpectations: ${d.expectations}` : ''}${d.consequences ? `\nIf it continues: ${d.consequences}` : ''}`,
+          status: `${D.STATUS[d.status][0]}${d.ack_at ? ` (signed "${d.ack_name}" ${fmtDateTime(d.ack_at)})` : ''}${d.refused_at ? ` (refusal recorded ${fmtDateTime(d.refused_at)}${d.witness ? `, witness ${d.witness}` : ''})` : ''}${d.void_at ? ` (withdrawn: ${d.void_reason})` : ''}` });
+        for (const e of D.entries(db, d.id)) rows.push({ number: d.number, kind: D.KIND[e.kind], at: fmtDateTime(e.at), by: e.legal_name, text: e.body, status: '' });
+        for (const fl of ops.filesFor(db, 'disciplinary_action', d.id)) {
+          try { files.push({ name: `07_CONFIDENTIAL_Disciplinary_Records/${d.number}_${ops.safeName(fl.original_name)}`, buffer: fs.readFileSync(path.join(uploadDir, path.basename(fl.stored_name))), original: fl }); }
+          catch { failures.push(`${d.number} attachment "${fl.original_name}" could not be read from storage.`); }
+        }
+      }
+      await addReport('07_CONFIDENTIAL_Disciplinary_Records', 'Disciplinary Records', { columns: [{ key: 'number', label: 'Record', w: 0.6 }, { key: 'kind', label: 'Entry', w: 0.9 }, { key: 'at', label: 'Date', w: 0.9 }, { key: 'by', label: 'By', w: 0.9 }, { key: 'text', label: 'Text', w: 4 }, { key: 'status', label: 'Status', w: 1.3 }], rows });
+    }
     if (parts.has('photo') && t.photo_file_id) {
       const pf = db.prepare('SELECT * FROM files WHERE id = ?').get(t.photo_file_id);
       try { files.push({ name: `06_Photo/${t.employee_number}_profile_photo${path.extname(pf.stored_name)}`, buffer: fs.readFileSync(path.join(uploadDir, pf.stored_name)), original: pf }); }

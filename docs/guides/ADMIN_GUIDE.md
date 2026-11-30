@@ -1,0 +1,69 @@
+# Crew Central: administrator guide
+
+This guide is for owners and administrators. It explains the daily routine, where things live and the rules Crew Central follows. Before entering real employee information, finish the [Launch readiness checklist](/admin/launch).
+
+## Daily routine (about 10 minutes)
+
+1. Open the **Admin Dashboard**. Red items need action today: failed inspections, trucks out of service, overdue training, open incidents, time-off requests and expiring documents.
+2. Check **Needs your attention** on your home screen for approvals assigned to you.
+3. Review new items in **Suggestions & Concerns**. Acknowledge each one, even if only to say it is under review.
+4. Glance at the **Schedule** for tomorrow so crews, trucks and leads are assigned.
+
+## Weekly
+
+- Review the **Compliance Center** gaps and the renewal calendar.
+- Approve or deny time-off requests. Protected sick leave is never denied automatically; denying a protected category needs your reason.
+- Verify customer compliments and award recognition. Rewards are separate from payroll.
+
+## Employees
+
+- **Add an employee:** Employees, then Add employee. Crew Central creates an invitation link. If email is not set up, copy the link and send it yourself.
+- **Roles:** each person has one role (Owner, Administrator, Crew Lead, Crew Member, Junk Removal Crew, or a custom role). Change what each role can do under Roles & Permissions. Owners always have every permission.
+- **Confidential notes** and **disciplinary records** are only visible to people with those permissions.
+- **Deactivate, never delete.** Former employees keep their full history.
+
+## Disciplinary records
+
+Disciplinary records are written by a person, never created automatically.
+
+1. Open the employee, choose **Disciplinary records**, then **New record**. Choose the type (documented coaching through termination), describe the facts, the policy or expectation involved, prior steps, what must change and any follow-up date. Attach supporting documents if needed.
+2. The record stays a **draft** until you choose **Issue**. Drafts can be edited or withdrawn.
+3. Once issued, the record cannot be changed or deleted. Corrections are added as **addenda**, and follow-ups are recorded as entries.
+4. The employee is asked to acknowledge receipt (acknowledging is not agreeing). If they refuse, record the refusal with a witness. The employee can add a written statement at any time and it stays with the record.
+5. Never base discipline on someone raising a concern, reporting an injury, or using protected leave. Talk to your HR or legal advisor before suspensions or terminations.
+
+## Help Us Get Better (suggestions and concerns)
+
+- Standard submissions are visible to people with the feedback permission. **Serious workplace concerns** go only to people with the sensitive-feedback permission.
+- Confidential submitters' names are only shown to sensitive-feedback holders. Anonymous submissions never have a name.
+- Move each item through its statuses and send responses. Choose **Share with submitter** when the employee should see your reply.
+- Mark implemented suggestions and recognize the employee when appropriate. Create a corrective action if follow-up work is needed.
+- Feedback is never used for automated discipline, and retaliation is not allowed.
+
+## Emergency Center
+
+- **Contacts:** enter company emergency contacts. Employees see them with one-touch calling and they are saved on phones for offline use.
+- **Procedures:** Crew Central starts with 12 procedure titles but **no instructions**. Management must write each one. A procedure can only be published by someone with emergency approval permission, after confirming it was reviewed and approved. Employees are asked to acknowledge each new version.
+- **Safety check-ins:** start one during an emergency or as a drill. Affected employees get an urgent notice and report Safe, Need help or Not affected. Watch the status board and record answers for people who call in. End the check-in with a note. Crew Central never tracks location.
+
+## Reports
+
+Every report can be viewed on screen or downloaded as PDF, spreadsheet or CSV. Phase 7 adds employee feedback reports, emergency reports, the confidential disciplinary register and the **Consolidated Employee Activity Report** (one employee's whole history in date order). Downloads are logged.
+
+## Employee files and audit packages
+
+- **Download employee file** on an employee's page builds a ZIP with only the categories you choose. Disciplinary records are included only when you tick that box and have the permission.
+- **Audit packages** in the Compliance Center gather records for an audit. Confidential personnel records are excluded unless deliberately chosen.
+
+## Backups
+
+Backups run every night. Test a restore from the Launch readiness page at least every 90 days and keep a copy of the backups off the server. See the [Backup and restore guide](/help/backup).
+
+## Rules Crew Central always follows
+
+- No fault, discipline or financial responsibility is ever assigned automatically.
+- Crews cannot set or change prices.
+- Protected leave is never denied automatically.
+- No continuous location tracking.
+- Crew Central is not an electronic logging device (ELD) and does not certify regulatory compliance. Confirm legal requirements with your advisors.
+- Reviews and compliments are never invented; demo data is always labeled DEMO.
