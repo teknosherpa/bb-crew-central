@@ -40,4 +40,28 @@ function avatar(u, size = 40, req) {
 
 function confirmAttr(msg) { return html`data-confirm="${msg}"`; }
 
-module.exports = { csrfField, options, field, pill, priorityPill, statusPill, empty, avatar, confirmAttr };
+// Shared "who should receive this" picker (announcements, documents, forms)
+function audienceFields(req, { type = 'all', selected = [], allowNone = false, noneLabel = 'Nobody yet (management only)' } = {}) {
+  const { db } = req.app.locals;
+  const { displayName } = require('./util');
+  const locs = db.prepare("SELECT id, name FROM locations WHERE status = 'active' ORDER BY name").all();
+  const depts = db.prepare("SELECT id, name FROM departments WHERE status = 'active' ORDER BY name").all();
+  const users = db.prepare("SELECT id, legal_name, preferred_name, employee_number FROM users WHERE status IN ('active','invited') ORDER BY legal_name").all();
+  const sel = (k) => selected.filter((x) => x.kind === k).map((x) => x.ref_id);
+  const choices = [...(allowNone ? [['none', noneLabel]] : []), ['all', 'Everyone'], ['locations', 'Specific locations'], ['departments', 'Specific departments'], ['users', 'Selected employees']];
+  return html`<div class="radio-row" data-audience>
+      ${choices.map(([v, l]) => html`<label class="check"><input type="radio" name="audience_type" value="${v}" ${type === v ? 'checked' : ''}> ${l}</label>`)}
+    </div>
+    <div class="aud-pick" data-for="locations">${field('Locations', html`<select name="locations" multiple size="3">${options(locs.map((l) => [l.id, l.name]), sel('location'))}</select>`)}</div>
+    <div class="aud-pick" data-for="departments">${field('Departments', html`<select name="departments" multiple size="6">${options(depts.map((d) => [d.id, d.name]), sel('department'))}</select>`)}</div>
+    <div class="aud-pick" data-for="users">${field('Employees', html`<select name="users" multiple size="8">${options(users.map((u) => [u.id, `${displayName(u)} (${u.employee_number})`]), sel('user'))}</select>`, 'Hold Ctrl (Windows) or ⌘ (Mac) to choose several.')}</div>`;
+}
+function readAudience(body, { allowNone = false } = {}) {
+  const { toArray } = require('./util');
+  const allowed = ['all', 'locations', 'departments', 'users', ...(allowNone ? ['none'] : [])];
+  const type = allowed.includes(body.audience_type) ? body.audience_type : (allowNone ? 'none' : 'all');
+  const refs = ({ locations: toArray(body.locations), departments: toArray(body.departments), users: toArray(body.users) }[type] || []).map(Number).filter(Boolean);
+  return { type, refs };
+}
+
+module.exports = { audienceFields, readAudience, csrfField, options, field, pill, priorityPill, statusPill, empty, avatar, confirmAttr };

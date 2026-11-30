@@ -21,6 +21,7 @@ const ICONS = {
   edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
   download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
   logout: '<path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l5-5-5-5M15 12H4"/>',
+  inbox: '<path d="M3 13l3-8h12l3 8v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M3 13h5l1 3h6l1-3h5"/>',
   roadmap: '<path d="M4 19V5M4 5h11l-2 3 2 3H4"/><circle cx="18" cy="18" r="2"/>',
 };
 const icon = (name, cls = 'ico') => raw(`<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`);
@@ -30,6 +31,9 @@ function navItems(user) {
   const main = [
     { href: '/', label: 'Home', icon: 'home' },
     { href: '/announcements', label: 'Announcements', icon: 'megaphone' },
+    { href: '/forms', label: 'Forms & Checklists', icon: 'check' },
+    { href: '/documents', label: 'Company Documents', icon: 'file' },
+    { href: '/requests', label: 'Requests', icon: 'inbox' },
     { href: '/directory', label: 'Directory', icon: 'users' },
     { href: '/profile', label: 'My Profile', icon: 'user' },
   ];
@@ -37,12 +41,15 @@ function navItems(user) {
   if (has('dashboard.admin')) admin.push({ href: '/admin', label: 'Admin Dashboard', icon: 'grid' });
   if (has('employees.view') || has('team.view')) admin.push({ href: '/admin/employees', label: has('employees.view') ? 'Employees' : 'My Team', icon: 'id' });
   if (has('announcements.manage')) admin.push({ href: '/admin/announcements', label: 'Manage Announcements', icon: 'megaphone' });
+  if (has('documents.manage') || has('documents.regulatory')) admin.push({ href: '/admin/documents', label: 'Document Library', icon: 'file' });
+  if (has('forms.manage')) admin.push({ href: '/admin/forms', label: 'Form Builder', icon: 'check' });
   if (has('corrections.review')) admin.push({ href: '/admin/corrections', label: 'Correction Requests', icon: 'edit' });
   if (has('org.manage')) admin.push({ href: '/admin/locations', label: 'Locations & Departments', icon: 'map' });
   if (has('roles.manage')) admin.push({ href: '/admin/roles', label: 'Roles & Permissions', icon: 'shield' });
   if (has('reports.view')) admin.push({ href: '/reports', label: 'Reports & Downloads', icon: 'download' });
   if (has('audit.view')) admin.push({ href: '/admin/audit-log', label: 'Audit Log', icon: 'log' });
   if (has('settings.manage')) admin.push({ href: '/admin/settings', label: 'Company Settings', icon: 'gear' });
+  if (has('retention.manage')) admin.push({ href: '/admin/retention', label: 'Record Retention', icon: 'log' });
   if (has('dashboard.admin')) admin.push({ href: '/admin/roadmap', label: 'Build Roadmap', icon: 'roadmap' });
   return { main, admin };
 }
@@ -84,9 +91,10 @@ function page(req, { title, body, wide = false }) {
 <nav class="bottomnav" aria-label="Quick navigation">
   <a class="${active('/')}" href="/">${icon('home')}<span>Home</span></a>
   <a class="${active('/announcements')}" href="/announcements">${icon('megaphone')}<span>News</span></a>
-  <a class="${active('/directory')}" href="/directory">${icon('users')}<span>Directory</span></a>
+  <a class="${active('/forms')}" href="/forms">${icon('check')}<span>Forms</span></a>
+  <a class="${active('/documents')}" href="/documents">${icon('file')}<span>Docs</span></a>
   ${user.permissions.has('dashboard.admin') || user.permissions.has('team.view')
-    ? html`<a class="${path.startsWith('/admin') || path.startsWith('/reports') ? 'active' : ''}" href="${user.permissions.has('dashboard.admin') ? '/admin' : '/admin/employees'}">${icon('grid')}<span>Manage</span></a>` : ''}
+    ? html`<a class="${path.startsWith('/admin') || path.startsWith('/reports') || path.startsWith('/requests') ? 'active' : ''}" href="${user.permissions.has('dashboard.admin') ? '/admin' : '/admin/employees'}">${icon('grid')}<span>Manage</span></a>` : ''}
   <a class="${active('/profile')}" href="/profile">${icon('user')}<span>Profile</span></a>
 </nav>`;
   })() : '';

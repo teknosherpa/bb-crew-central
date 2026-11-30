@@ -12,13 +12,18 @@ const PERMISSIONS = {
   'reports.view': 'Run and download operational reports within authorized scope',
   'reports.confidential': 'Download individual employee files, audit log exports and permission reports',
   'audit.view': 'View the administrative audit trail',
+  'documents.manage': 'Upload, version, assign and archive company documents; track document acknowledgments',
+  'documents.regulatory': 'View and manage restricted regulatory and compliance documents',
+  'forms.manage': 'Build forms and checklists, review all submissions, and record amendments',
+  'requests.review': 'Review, approve, deny, assign and resolve requests in the approval center',
+  'retention.manage': 'Set record retention policies (Owner only)',
   'settings.manage': 'Change company branding and application settings',
   'roles.manage': 'Create permission levels and assign administrative permissions (Owner only)',
   'data.export': 'Download the full company data export and backups (Owner only)',
 };
 
 // Permissions that can never be held by any role except Owner.
-const OWNER_ONLY = new Set(['roles.manage', 'data.export', 'settings.manage']);
+const OWNER_ONLY = new Set(['roles.manage', 'data.export', 'settings.manage', 'retention.manage']);
 
 const DEFAULT_ROLES = [
   { key: 'owner', name: 'Owner', rank: 100, description: 'Full authorized administrative access.', permissions: [] },
@@ -26,12 +31,12 @@ const DEFAULT_ROLES = [
     key: 'admin', name: 'Administrator', rank: 80,
     description: 'Access to tools authorized by ownership.',
     permissions: ['dashboard.admin', 'team.view', 'employees.view', 'employees.manage', 'corrections.review',
-      'announcements.manage', 'reports.view'],
+      'announcements.manage', 'reports.view', 'documents.manage', 'documents.regulatory', 'forms.manage', 'requests.review'],
   },
   {
     key: 'manager', name: 'Manager / Crew Lead', rank: 50,
     description: 'Limited capabilities for assigned crews.',
-    permissions: ['team.view'],
+    permissions: ['team.view', 'requests.review'],
   },
   { key: 'crew', name: 'Crew Member', rank: 10, description: 'Personal dashboard and employee tools.', permissions: [] },
 ];

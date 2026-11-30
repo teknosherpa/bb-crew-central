@@ -18,6 +18,22 @@ function canSee(req, f) {
       WHERE rc.announcement_id = ? AND rc.user_id = ? AND a.status IN ('published','archived')`).get(f.entity_id, u.id);
     return !!ok;
   }
+  if (f.purpose === 'document_version') {
+    const docs = require('./documents');
+    const d = db.prepare('SELECT * FROM documents WHERE id = ?').get(f.entity_id);
+    if (!d) return false;
+    if (docs.canManageDoc(u, d)) return true;
+    // Recipients see the current version of an active document only.
+    const cur = db.prepare('SELECT file_id FROM document_versions WHERE document_id = ? AND version = ?').get(d.id, d.current_version);
+    return d.status === 'active' && cur && cur.file_id === f.id && docs.isRecipient(db, d.id, u.id);
+  }
+  if (f.purpose === 'form_upload') {
+    const s = db.prepare('SELECT * FROM form_submissions WHERE id = ?').get(f.entity_id);
+    if (!s) return false;
+    if (s.user_id === u.id || u.permissions.has('forms.manage')) return true;
+    const rq = s.request_id && db.prepare('SELECT * FROM requests WHERE id = ?').get(s.request_id);
+    return !!rq && require('./requests').canSeeRequest(req, rq);
+  }
   return false;
 }
 

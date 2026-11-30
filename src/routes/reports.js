@@ -21,7 +21,9 @@ function parseFilters(def, q) {
     const v = q[k];
     if (v === undefined || v === '') continue;
     if (k === 'from' || k === 'to') { if (isYmd(v)) f[k] = v; continue; }
-    if (['location', 'department', 'employee', 'actor', 'announcement'].includes(k)) { const n = parseInt(v, 10); if (n > 0) f[k] = n; continue; }
+    if (['location', 'department', 'employee', 'actor', 'announcement', 'document', 'form'].includes(k)) { const n = parseInt(v, 10); if (n > 0) f[k] = n; continue; }
+    if (k === 'doccategory') { if (require('./documents').CATEGORIES.includes(v)) f[k] = v; continue; }
+    if (k === 'reqstatus') { if (v === 'open' || require('./requests').STATUSES.includes(v)) f[k] = v; continue; }
     if (k === 'category' && ANN_CATEGORIES.includes(v)) f[k] = v;
     else if (k === 'priority' && ANN_PRIORITIES.includes(v)) f[k] = v;
     else if (FILTER_DEFS[k].type === 'select' && FILTER_DEFS[k].options.some(([o]) => o === v)) f[k] = v;
@@ -33,7 +35,7 @@ function parseFilters(def, q) {
 
 function describeFilters(db, f) {
   const parts = [];
-  const name = (t, id) => { const row = db.prepare(`SELECT ${t === 'users' ? "legal_name || ' [' || employee_number || ']'" : t === 'announcements' ? 'number' : 'name'} n FROM ${t} WHERE id = ?`).get(id); return row ? row.n : `#${id}`; };
+  const name = (t, id) => { const row = db.prepare(`SELECT ${t === 'users' ? "legal_name || ' [' || employee_number || ']'" : ['announcements', 'documents', 'forms'].includes(t) ? "number || ' ' || " + (t === 'announcements' ? "''" : 'title') : 'name'} n FROM ${t} WHERE id = ?`).get(id); return row ? row.n : `#${id}`; };
   for (const [k, v] of Object.entries(f)) {
     if (k === 'from' || k === 'to') continue;
     const label = FILTER_DEFS[k].label;
@@ -42,6 +44,9 @@ function describeFilters(db, f) {
     else if (k === 'department') val = name('departments', v);
     else if (k === 'employee' || k === 'actor') val = name('users', v);
     else if (k === 'announcement') val = name('announcements', v);
+    else if (k === 'document') val = name('documents', v);
+    else if (k === 'form') val = name('forms', v);
+    else if (k === 'reqstatus') val = v === 'open' ? 'Open' : v;
     else if (FILTER_DEFS[k].type === 'select') val = (FILTER_DEFS[k].options.find(([o]) => o === v) || [, v])[1];
     parts.push(`${label}: ${val}`);
   }
@@ -49,16 +54,18 @@ function describeFilters(db, f) {
 }
 const periodText = (f) => (f.from || f.to ? `${f.from ? fmtDate(f.from) : 'Beginning of records'} – ${f.to ? fmtDate(f.to) : 'Today'} (Pacific)` : 'All dates');
 
+const canRun = (user, def) => [].concat(def.perm).some((p) => user.permissions.has(p));
+const REPORT_PERMS = ['reports.view', 'reports.confidential', 'documents.manage', 'documents.regulatory', 'forms.manage', 'retention.manage'];
 function findReport(req, key) {
   const def = REPORTS.find((x) => x.key === key);
   if (!def) throw new HttpError(404, 'Report not found.');
-  if (!req.user.permissions.has(def.perm)) throw new HttpError(403, 'You are not authorized to run this report.');
+  if (!canRun(req.user, def)) throw new HttpError(403, 'You are not authorized to run this report.');
   return def;
 }
 
 function runReport(req, def, f) {
   const { db } = req.app.locals;
-  return def.run({ db, f, user: req.user, PERMISSIONS });
+  return def.run({ db, f, user: req.user, PERMISSIONS, svc: req.app.locals.svc });
 }
 
 function recordRun(req, def, format, f, rowCount) {
@@ -85,8 +92,8 @@ function meta(req, def, f, number) {
 const fileBase = (title, number) => `BackBreakersNW_${title.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '')}_${number}`;
 
 // ---------- Index ----------
-r.get('/reports', (req, res, next) => req.app.locals.auth.requirePerm('reports.view', 'reports.confidential')(req, res, next), (req, res) => {
-  const mine = REPORTS.filter((x) => req.user.permissions.has(x.perm));
+r.get('/reports', (req, res, next) => req.app.locals.auth.requirePerm(...REPORT_PERMS)(req, res, next), (req, res) => {
+  const mine = REPORTS.filter((x) => canRun(req.user, x));
   const groups = [...new Set(mine.map((x) => x.group))];
   res.page({
     title: 'Reports & Downloads', wide: true,
@@ -112,6 +119,10 @@ function filterForm(req, def, f) {
       case 'category': return field(d.label, html`<select name="${k}">${options(ANN_CATEGORIES, v, { blank: 'All' })}</select>`);
       case 'priority': return field(d.label, html`<select name="${k}">${options(ANN_PRIORITIES, v, { blank: 'All' })}</select>`);
       case 'select': return field(d.label, html`<select name="${k}">${options(d.options, v, { blank: 'All' })}</select>`);
+      case 'document': { const D = require('./documents'); return field(d.label, html`<select name="${k}">${options(db.prepare('SELECT * FROM documents ORDER BY number DESC').all().filter((x) => D.canManageDoc(req.user, x)).map((x) => [x.id, `${x.number} · ${x.title}`]), v, { blank: 'All' })}</select>`); }
+      case 'form': return field(d.label, html`<select name="${k}">${options(db.prepare("SELECT id, number, title FROM forms WHERE status <> 'draft' ORDER BY title").all().map((x) => [x.id, `${x.number} · ${x.title}`]), v, { blank: 'All' })}</select>`);
+      case 'doccategory': { const D = require('./documents'); return field(d.label, html`<select name="${k}">${options(D.CATEGORIES.filter((c) => (D.REGULATORY.has(c) ? req.user.permissions.has('documents.regulatory') : req.user.permissions.has('documents.manage'))), v, { blank: 'All' })}</select>`); }
+      case 'reqstatus': return field(d.label, html`<select name="${k}">${options([['open', 'Open'], ...require('./requests').STATUSES], v, { blank: 'All' })}</select>`);
       default: return field(d.label, html`<input name="${k}" value="${v}" maxlength="60">`);
     }
   };

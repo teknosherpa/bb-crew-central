@@ -9,6 +9,8 @@ const { open } = require('./db');
 const { makeAudit } = require('./audit');
 const { makeAuth } = require('./auth');
 const { makeServices } = require('./services');
+const { makeEmail } = require('./email');
+const { checkExpirations } = require('./expirations');
 const { page } = require('./layout');
 const { html, HttpError, nowIso, TZ, pacificToday } = require('./util');
 const { runBackup } = require('./backup');
@@ -25,14 +27,15 @@ function createApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..'
   const db = open(dataDir);
   const audit = makeAudit(db);
   const auth = makeAuth(db);
-  const svc = makeServices(db, audit);
+  const email = makeEmail(db);
+  const svc = makeServices(db, audit, email);
   const uploadDir = path.join(dataDir, 'uploads');
 
   const app = express();
   app.disable('x-powered-by');
   app.get('/healthz', (req, res) => { try { db.prepare('SELECT 1').get(); res.type('text').send('ok'); } catch { res.status(500).type('text').send('database unavailable'); } });
   if (process.env.TRUST_PROXY) app.set('trust proxy', 1);
-  Object.assign(app.locals, { db, audit, auth, svc, dataDir, uploadDir, settings: svc.settings, unreadCount: svc.unreadCount, hasDemoData: svc.hasDemoData });
+  Object.assign(app.locals, { db, audit, auth, svc, email, dataDir, uploadDir, settings: svc.settings, unreadCount: svc.unreadCount, hasDemoData: svc.hasDemoData });
 
   app.use((req, res, next) => {
     res.set({
@@ -57,12 +60,12 @@ function createApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..'
       filename: (req, file, cb) => cb(null, crypto.randomBytes(16).toString('hex') + (ALLOWED_UPLOADS[file.mimetype] || '')),
     }),
     limits: { fileSize: 50 * 1024 * 1024, files: 10 },
-    fileFilter: (req, file, cb) => cb(null, !!ALLOWED_UPLOADS[file.mimetype]),
+    fileFilter: (req, file, cb) => cb(null, !!ALLOWED_UPLOADS[file.mimetype] && /^(files|file_f\d{1,4})$/.test(file.fieldname)),
   });
   app.use((req, res, next) => {
     if (req.method === 'POST' && req.is('multipart/form-data')) {
       if (!req.user) return next(new HttpError(401, 'Please sign in.'));
-      return upload.array('files', 10)(req, res, (err) => next(err && new HttpError(400, err.message)));
+      return upload.any()(req, res, (err) => next(err && new HttpError(400, err.message)));
     }
     next();
   });
@@ -101,6 +104,9 @@ function createApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..'
   app.use(require('./routes/employees'));
   app.use(require('./routes/admin'));
   app.use(require('./routes/reports'));
+  app.use(require('./routes/documents'));
+  app.use(require('./routes/forms'));
+  app.use(require('./routes/requests'));
 
   app.use((req, res, next) => next(new HttpError(404, 'That page does not exist.')));
   // eslint-disable-next-line no-unused-vars
@@ -116,8 +122,14 @@ function createApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..'
     res.send(String(page(req, { title: 'Problem', body: html`<section class="card narrow"><h1>${status === 403 ? 'Not allowed' : status === 404 ? 'Not found' : 'Something went wrong'}</h1><p>${message}</p><p><a class="btn" href="/">Back to home</a></p></section>` })));
   });
 
-  // Scheduled announcements publish automatically.
-  const timer = setInterval(() => { try { svc.publishDue(); } catch (e) { console.error('publishDue failed', e); } }, 60 * 1000);
+  // Every minute: publish scheduled announcements and send queued email.
+  // Every hour: expiration and renewal reminders.
+  let tick = 0;
+  const timer = setInterval(() => {
+    try { svc.publishDue(); } catch (e) { console.error('publishDue failed', e); }
+    email.processOutbox().catch((e) => console.error('email outbox failed', e));
+    if (tick++ % 60 === 0) { try { checkExpirations(app.locals); } catch (e) { console.error('expiration check failed', e); } }
+  }, 60 * 1000);
   timer.unref();
 
   // Automatic nightly backup (Pacific time). BACKUP_HOUR=off disables it.

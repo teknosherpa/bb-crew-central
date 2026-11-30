@@ -398,4 +398,9 @@ const FILTER_DEFS = {
   action: { label: 'Action starts with', type: 'text' },
 };
 
+// Phase 2 report definitions live in their own file and share the same engine.
+const phase2 = require('./phase2');
+REPORTS.push(...phase2.REPORTS);
+Object.assign(FILTER_DEFS, phase2.FILTERS);
+
 module.exports = { REPORTS, FILTER_DEFS, ackRows, ackStatus, STATUS_LABEL, EMP_SELECT, empRow };

@@ -196,10 +196,37 @@ function showLink(req, res, id, kind, token) {
       <p>Send this one-time link to <b>${displayName(u)}</b> by text message or email. It works once and expires in ${kind === 'invite' ? '14 days' : '24 hours'}.</p>
       <div class="copy-box"><input readonly value="${url}" id="link" aria-label="Link"><button class="btn" type="button" data-copy="#link">Copy</button></div>
       <p class="muted small">For security this link is shown only now. If it is lost, create a new one from the employee's page; the old link stops working.</p>
-      <p class="muted small">Automatic email delivery is not set up yet.</p>
+      ${req.app.locals.email.configured() && u.email ? html`<form method="post" action="/admin/employees/${u.id}/send-link" class="inline">${csrfField(req)}<input type="hidden" name="token" value="${token}"><input type="hidden" name="kind" value="${kind}">
+        <button class="btn">Email it to ${u.email}</button></form>` : html`<p class="muted small">Email is not connected, so send the link yourself.</p>`}
       <p><a class="btn btn-primary" href="/admin/employees/${u.id}">Go to ${u.preferred_name || u.legal_name.split(' ')[0]}'s record</a></p></section>`,
   });
 }
+
+r.post('/admin/employees/:id/send-link', perm('employees.manage'), async (req, res, next) => {
+  const { db, auth, audit, email, settings } = req.app.locals;
+  const u = db.prepare('SELECT * FROM users WHERE id = ?').get(Number(req.params.id));
+  const kind = req.body.kind === 'invite' ? 'invite' : 'reset';
+  const t = auth.peekToken(str(req.body.token, 100));
+  if (!u || !t || t.user_id !== u.id || t.kind !== kind) return next(new HttpError(400, 'That link is no longer valid. Create a new one.'));
+  const base = (process.env.APP_URL || settings().app_url || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
+  const url = `${base}/${kind}/${req.body.token}`;
+  const company = settings().company_name;
+  try {
+    await email.sendNow({
+      to: u.email,
+      subject: kind === 'invite' ? `Your ${company} Crew Central invitation` : 'Reset your Crew Central password',
+      body: kind === 'invite'
+        ? `Hi ${displayName(u)},\n\nYou've been invited to Crew Central, ${company}'s employee app. Open this link to set your password:\n\n${url}\n\nThe link works once and expires in 14 days. If you weren't expecting this, you can ignore it.`
+        : `Hi ${displayName(u)},\n\nUse this link to set a new Crew Central password:\n\n${url}\n\nThe link works once and expires in 24 hours. If you didn't ask for this, tell your manager.`,
+    });
+  } catch (e) {
+    res.flash('error', `The email could not be sent: ${String(e.message).slice(0, 200)}. Create a new link and send it by text instead.`);
+    return res.redirect(`/admin/employees/${u.id}`);
+  }
+  audit.log(req, kind === 'invite' ? 'employee.invite_emailed' : 'employee.reset_emailed', { entityType: 'user', entityId: u.id, after: { to: u.email } });
+  res.flash('ok', `Link emailed to ${u.email}.`);
+  res.redirect(`/admin/employees/${u.id}`);
+});
 
 // ---------- Profile ----------
 r.get('/admin/employees/:id', perm('employees.view', 'team.view'), (req, res, next) => {

@@ -83,6 +83,29 @@ You'll need a domain name managed by Cloudflare (for example `backbreakersnw.com
 
 **Alternative: Tailscale.** This is a private network app that works well for you and your office staff. It's less practical for a whole crew, because every phone must install Tailscale and stay signed in.
 
+## Email notifications (optional)
+
+Crew Central can email people about things they need to act on: new documents to acknowledge, forms due, request decisions, expiring documents, and invitation links. Without email, everything still shows up inside the app.
+
+Email goes out through your company email account. Add these variables to the `crew-central` container (**Edit**, then **Add another Path, Port, Variable…**, then **Variable**) and apply:
+
+| Variable | Example | Notes |
+|---|---|---|
+| `APP_URL` | `https://crew.yourcompany.com` | The address crews use (your Cloudflare Tunnel hostname). Makes links in emails work. |
+| `SMTP_HOST` | `smtp.gmail.com` | Google Workspace. For Microsoft 365 use `smtp.office365.com`. |
+| `SMTP_PORT` | `587` | |
+| `SMTP_USER` | `crew@yourcompany.com` | The mailbox that sends. |
+| `SMTP_PASS` | (app password) | For Google Workspace, create an **app password** for that mailbox (it needs 2-Step Verification on). Don't use the normal password. |
+| `SMTP_FROM` | `Crew Central <crew@yourcompany.com>` | Must be the same mailbox, or an alias it may send as. |
+
+The password stays in the container settings only. It's never stored in the app's database, shown on screen, or included in exports. After restarting, open **Company Settings**: the **Email and reminders** box should say **Connected**. Use **Send me a test email** to check it.
+
+Also in that box:
+- **Quiet hours** (default 8 PM to 6 AM Pacific). Non-urgent email waits until morning. Urgent safety alerts go out immediately.
+- **Default reminder schedule** for expiring documents (default 90, 60, 30, 14, 7, 0 days before, and 7 days after).
+
+Each employee chooses how much email they get on their **My Profile** page: everything, only things they need to act on (the default), or urgent safety alerts only.
+
 ## Backups: how they work and what you should do
 
 - **Automatic:** every night at 2 AM Pacific the app saves a verified copy of the database and all uploaded files into the backups folder. The newest 30 are kept. You can see them, and run one on demand, under **Company Settings, then Backups**. If a nightly backup fails, Owners get an urgent notification.

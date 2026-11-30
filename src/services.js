@@ -1,7 +1,7 @@
 'use strict';
 const { nowIso, pad } = require('./util');
 
-function makeServices(db, audit) {
+function makeServices(db, audit, email = null) {
   const getSettingsStmt = db.prepare('SELECT key, value FROM settings');
   function settings() {
     const o = {};
@@ -10,9 +10,29 @@ function makeServices(db, audit) {
   }
 
   const insNotif = db.prepare('INSERT INTO notifications (user_id, kind, title, body, link, priority, created_at) VALUES (?,?,?,?,?,?,?)');
+  const IMPORTANT_KINDS = new Set(['reminder', 'request', 'document', 'expiration', 'backup', 'form']);
+  function wantsEmail(level, kind, priority, body) {
+    if (priority === 'urgent') return true;
+    if (level === 'urgent_only') return false;
+    if (level === 'all') return true;
+    return IMPORTANT_KINDS.has(kind) || /acknowledgment is required/i.test(body || '');
+  }
   function notify(userIds, { kind, title, body = null, link = null, priority = 'normal' }) {
     const at = nowIso();
-    const tx = db.transaction((ids) => { for (const id of ids) insNotif.run(id, kind, title, body, link, priority, at); });
+    const appUrl = (process.env.APP_URL || settings().app_url || '').replace(/\/$/, '');
+    const tx = db.transaction((ids) => {
+      for (const id of ids) {
+        const nid = insNotif.run(id, kind, title, body, link, priority, at).lastInsertRowid;
+        if (!email || !email.configured()) continue;
+        const u = db.prepare(`SELECT u.email, u.status, COALESCE(p.email_level, 'important') level FROM users u
+          LEFT JOIN notification_prefs p ON p.user_id = u.id WHERE u.id = ?`).get(id);
+        if (!u || u.status !== 'active' || !wantsEmail(u.level, kind, priority, body)) continue;
+        const text = [title, body, link && appUrl ? `Open in Crew Central: ${appUrl}${link}` : 'Open Crew Central to see the details.', '',
+          '— BackBreakersNW Crew Central. This is an automated message; please do not reply.',
+          'You are not expected to read or respond to routine work messages outside your working hours.'].filter((x) => x !== null).join('\n');
+        email.enqueue({ notificationId: Number(nid), userId: id, to: u.email, subject: `${priority === 'urgent' ? 'URGENT: ' : ''}${title}`, body: text, priority });
+      }
+    });
     tx([...new Set(userIds)]);
   }
   const unreadStmt = db.prepare('SELECT COUNT(*) c FROM notifications WHERE user_id = ? AND read_at IS NULL');
@@ -37,10 +57,17 @@ function makeServices(db, audit) {
     return `EMP-${pad(n)}`;
   }
 
-  // ----- Announcement audience -----
-  function resolveAudience(annId) {
-    const a = db.prepare('SELECT audience_type FROM announcements WHERE id = ?').get(annId);
-    const refs = db.prepare('SELECT kind, ref_id FROM announcement_audience WHERE announcement_id = ?').all(annId);
+  // ----- Audience resolution (announcements, documents, forms) -----
+  const AUD = {
+    announcement: ['announcements', 'announcement_audience', 'announcement_id'],
+    document: ['documents', 'document_audience', 'document_id'],
+    form: ['forms', 'form_audience', 'form_id'],
+  };
+  function resolveAudience(annId, entity = 'announcement') {
+    const [table, audTable, col] = AUD[entity];
+    const a = db.prepare(`SELECT audience_type FROM ${table} WHERE id = ?`).get(annId);
+    if (!a || a.audience_type === 'none') return [];
+    const refs = db.prepare(`SELECT kind, ref_id FROM ${audTable} WHERE ${col} = ?`).all(annId);
     const ids = (k) => refs.filter((r) => r.kind === k).map((r) => r.ref_id);
     let rows;
     if (a.audience_type === 'all') {
@@ -70,6 +97,16 @@ function makeServices(db, audit) {
     return added;
   }
 
+  // Generic recipient snapshot for documents (recipients only ever grow).
+  function addRecipientsFor(entity, id, userIds) {
+    if (entity === 'announcement') return addRecipients(id, userIds);
+    const [table, col] = { document: ['document_recipients', 'document_id'] }[entity];
+    const ins = db.prepare(`INSERT OR IGNORE INTO ${table} (${col}, user_id, added_at) VALUES (?,?,?)`);
+    const at = nowIso(); const added = [];
+    db.transaction(() => { for (const u of userIds) if (ins.run(id, u, at).changes) added.push(u); })();
+    return added;
+  }
+
   function publishNow(annId, req) {
     const at = nowIso();
     db.prepare("UPDATE announcements SET status = 'published', published_at = ?, updated_at = ? WHERE id = ?").run(at, at, annId);
@@ -94,7 +131,22 @@ function makeServices(db, audit) {
     return due.length;
   }
 
-  return { settings, notify, unreadCount, usersWithPermission, hasDemoData, nextNumber, nextEmployeeNumber, resolveAudience, addRecipients, publishNow, publishDue };
+  function saveAudience(entity, id, type, refs) {
+    const [, audTable, col] = AUD[entity];
+    db.prepare(`DELETE FROM ${audTable} WHERE ${col} = ?`).run(id);
+    const kind = { locations: 'location', departments: 'department', users: 'user' }[type];
+    if (kind) { const ins = db.prepare(`INSERT INTO ${audTable} (${col}, kind, ref_id) VALUES (?,?,?)`); refs.forEach((x) => ins.run(id, kind, x)); }
+  }
+  function audienceText(entity, id, type) {
+    if (type === 'all') return 'Everyone';
+    if (type === 'none') return 'Management only (not assigned)';
+    const [, audTable, col] = AUD[entity];
+    return db.prepare(`SELECT COALESCE(l.name, d.name, u.legal_name) name FROM ${audTable} x
+      LEFT JOIN locations l ON x.kind = 'location' AND l.id = x.ref_id LEFT JOIN departments d ON x.kind = 'department' AND d.id = x.ref_id
+      LEFT JOIN users u ON x.kind = 'user' AND u.id = x.ref_id WHERE x.${col} = ?`).all(id).map((r) => r.name).join(', ');
+  }
+
+  return { settings, notify, unreadCount, usersWithPermission, hasDemoData, nextNumber, nextEmployeeNumber, resolveAudience, saveAudience, audienceText, addRecipients, addRecipientsFor, publishNow, publishDue };
 }
 
 const ANN_CATEGORIES = ['General Company News', 'Operational Updates', 'Safety Alerts', 'Policy Updates', 'Regulatory Updates',

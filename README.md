@@ -44,3 +44,9 @@ The full master specification is in [`docs/SPEC.md`](docs/SPEC.md). Build status
 | `BACKUP_HOUR` | `2` | Hour (Pacific) for the nightly backup; `off` disables |
 | `BACKUP_KEEP` | `30` | Number of backups kept |
 | `TRUST_PROXY` | unset | Set to `1` behind Cloudflare Tunnel or another HTTPS proxy |
+| `APP_URL` | unset | Public address (e.g. `https://crew.example.com`), used for links in emails |
+| `SMTP_HOST` | unset | Outgoing mail server. Email is off until this and `SMTP_FROM` are set |
+| `SMTP_PORT` | `587` | `465` for implicit TLS |
+| `SMTP_SECURE` | auto | `true` for port 465, otherwise STARTTLS |
+| `SMTP_USER` / `SMTP_PASS` | unset | Mail account login (an app password for Google Workspace) |
+| `SMTP_FROM` | unset | Sender, e.g. `Crew Central <crew@backbreakersnw.com>` |

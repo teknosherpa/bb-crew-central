@@ -11,6 +11,13 @@ services:
       TRUST_PROXY: "1"         # required when reached through Cloudflare Tunnel or another HTTPS proxy
       BACKUP_HOUR: "2"         # nightly backup at 2 AM Pacific; set to "off" to disable
       BACKUP_KEEP: "30"        # how many nightly backups to keep
+      # Email (optional). Leave SMTP_HOST empty and notifications stay in the app only.
+      # APP_URL: "https://crew.example.com"     # the address crews use; makes links in emails work
+      # SMTP_HOST: "smtp.gmail.com"
+      # SMTP_PORT: "587"
+      # SMTP_USER: "crew@yourcompany.com"
+      # SMTP_PASS: "app-password-here"           # stays in the container settings, never in the app
+      # SMTP_FROM: "Crew Central <crew@yourcompany.com>"
     volumes:
       - /mnt/user/appdata/crew-central:/data        # database + uploaded files (THE company records)
       - /mnt/user/backups/crew-central:/backups     # nightly backups (put this on a different share/disk if you can)

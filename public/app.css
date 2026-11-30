@@ -226,7 +226,22 @@ article.announcement { border-left: 6px solid var(--border); }
 details summary { cursor: pointer; color: var(--blue); font-size: .9rem; }
 
 /* Print */
-@media print {
+/* Phase 2 */
+.timeline { list-style: none; padding: 0; margin: 0; border-left: 3px solid var(--border); }
+.timeline li { padding: 6px 0 10px 14px; position: relative; }
+.timeline li::before { content: ''; position: absolute; left: -7px; top: 12px; width: 11px; height: 11px; border-radius: 50%; background: var(--blue); }
+.pre { white-space: pre-wrap; margin-top: 4px; }
+.row-between { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.field-edit { border-left: 4px solid var(--blue); }
+.form-fill .ff { margin: 6px 0; }
+.form-fill .ff[hidden] { display: none; }
+.form-fill .instructions { background: var(--surface-2, rgba(127,127,127,.08)); border-radius: 8px; padding: 10px 14px; }
+.form-fill .instructions h3 { margin: 0 0 4px; }
+.choice-row { display: flex; gap: 18px; flex-wrap: wrap; }
+fieldset.plain { border: 0; padding: 0; margin: 0; min-width: 0; }
+.req { color: var(--red, #c62828); }
+.banner.warn { border-left: 4px solid #e0a100; }
+ {
   .sidebar, .topbar, .bottomnav, .no-print, .demo-banner, .flash { display: none !important; }
   .content, .content.wide { margin: 0 !important; padding: 0 !important; max-width: none; }
   body { background: #fff; color: #000; font-size: 11pt; }

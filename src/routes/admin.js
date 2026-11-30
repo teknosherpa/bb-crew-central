@@ -47,7 +47,29 @@ r.get('/admin', perm('dashboard.admin'), (req, res) => {
   const noMfaAdmins = db.prepare("SELECT COUNT(*) c FROM users u JOIN roles r ON r.id = u.role_id WHERE r.rank >= 80 AND u.status = 'active' AND u.mfa_enabled = 0").get().c;
   const locs = db.prepare("SELECT id, name FROM locations WHERE status = 'active' ORDER BY name").all();
 
+  // Phase 2: requests, documents, forms
+  const docsLib = require('./documents');
+  docsLib.syncAllRecipients(req.app);
+  const openReqs = require('./requests').OPEN;
+  const reqsOpen = req.user.permissions.has('requests.review') ? db.prepare(`SELECT * FROM requests WHERE status IN (${openReqs.map(() => '?').join(',')})${loc ? ' AND location_id = ?' : ''}`).all(...openReqs, ...(loc ? [loc] : []))
+    .filter((q) => require('./requests').canSeeRequest(req, q)) : [];
+  const reqsWaiting = reqsOpen.filter((q) => ['Submitted', 'Pending Review'].includes(q.status));
+  const canDocs = (d) => docsLib.canManageDoc(req.user, d);
+  const docsActive = db.prepare("SELECT * FROM documents WHERE status = 'active'").all().filter(canDocs);
+  const docsExpired = docsActive.filter((d) => docsLib.expiryStatus(d) === 'Expired');
+  const docsExpiring = docsActive.filter((d) => docsLib.expiryStatus(d) === 'Expiring Soon');
+  const docsReview = docsActive.filter((d) => docsLib.reviewStatus(d));
+  const docsUnverified = docsActive.filter((d) => d.is_regulatory && d.verification_status === 'pending');
+  const docAcks = docsActive.length ? docsLib.docAckRows(db, loc ? { location: loc } : {}).filter((x) => x.user_status !== 'deactivated' && x.ack_status !== 'Acknowledged' && docsActive.some((d) => d.id === x.doc_id)) : [];
+
   const pending = [];
+  if (docsExpired.length) pending.push({ level: 'critical', text: `${docsExpired.length} document${docsExpired.length > 1 ? 's have' : ' has'} expired`, href: '/reports/expiring-documents' });
+  if (reqsOpen.some((q) => q.escalated)) pending.push({ level: 'critical', text: `${reqsOpen.filter((q) => q.escalated).length} escalated request${reqsOpen.filter((q) => q.escalated).length > 1 ? 's' : ''}`, href: '/requests?escalated=1' });
+  if (reqsWaiting.length) pending.push({ level: 'attention', text: `${reqsWaiting.length} request${reqsWaiting.length > 1 ? 's' : ''} waiting for review`, href: '/requests' });
+  if (docsExpiring.length) pending.push({ level: 'attention', text: `${docsExpiring.length} document${docsExpiring.length > 1 ? 's expire' : ' expires'} within 30 days`, href: '/reports/expiring-documents' });
+  if (docsReview.length) pending.push({ level: 'attention', text: `${docsReview.length} document${docsReview.length > 1 ? 's are' : ' is'} past the review date`, href: '/reports/document-inventory' });
+  if (docAcks.length) pending.push({ level: 'attention', text: `${docAcks.length} document acknowledgment${docAcks.length > 1 ? 's' : ''} outstanding`, href: '/reports/outstanding-document-acks' });
+  if (docsUnverified.length) pending.push({ level: 'routine', text: `${docsUnverified.length} regulatory document${docsUnverified.length > 1 ? 's' : ''} pending verification`, href: '/admin/documents?library=regulatory' });
   if (overdue.length) pending.push({ level: 'critical', text: `${overdue.length} overdue acknowledgment${overdue.length > 1 ? 's' : ''}`, href: '/reports/outstanding-acks' });
   if (pendingCorr) pending.push({ level: 'attention', text: `${pendingCorr} employee correction request${pendingCorr > 1 ? 's' : ''} to review`, href: '/admin/corrections' });
   if (invited) pending.push({ level: 'attention', text: `${invited} invited employee${invited > 1 ? 's have' : ' has'} not signed in yet`, href: '/admin/employees?status=invited' });
@@ -72,6 +94,9 @@ r.get('/admin', perm('dashboard.admin'), (req, res) => {
       ${tile('Acknowledgments outstanding', outstanding.length, '/reports/outstanding-acks', outstanding.length ? 'attention' : '')}
       ${tile('Overdue acknowledgments', overdue.length, '/reports/outstanding-acks', overdue.length ? 'critical' : '')}
       ${tile('Correction requests', pendingCorr, '/admin/corrections', pendingCorr ? 'attention' : '')}
+      ${req.user.permissions.has('requests.review') ? tile('Requests waiting', reqsWaiting.length, '/requests', reqsWaiting.length ? 'attention' : '') : ''}
+      ${docsActive.length || req.user.permissions.has('documents.manage') ? tile('Document acknowledgments outstanding', docAcks.length, '/reports/outstanding-document-acks', docAcks.length ? 'attention' : '') : ''}
+      ${docsActive.length || req.user.permissions.has('documents.manage') ? tile('Documents expired or expiring', docsExpired.length + docsExpiring.length, '/reports/expiring-documents', docsExpired.length ? 'critical' : docsExpiring.length ? 'attention' : '') : ''}
     </section>
     <div class="cols">
       <section class="card"><h2>Needs attention</h2>
@@ -299,6 +324,20 @@ r.get('/admin/settings', perm('settings.manage'), (req, res) => {
       </fieldset>
       ${field('Reason for change (optional)', html`<input name="reason" maxlength="300">`)}
       <button class="btn btn-primary">Save settings</button></form>
+    ${(() => { const em = req.app.locals.email; const st = Object.fromEntries(req.app.locals.db.prepare("SELECT status, COUNT(*) c FROM email_outbox WHERE created_at > ? GROUP BY status").all(new Date(Date.now() - 7 * 864e5).toISOString()).map((x) => [x.status, x.c]));
+      return html`<section class="card stack"><h2>Email and reminders</h2>
+      ${em.configured() ? html`<p><span class="pill ok">Connected</span> Sending through ${em.describe()}.</p>
+        <p class="small muted">Last 7 days: ${st.sent || 0} sent, ${st.queued || 0} waiting, ${st.failed || 0} failed.</p>
+        <form method="post" action="/admin/settings/test-email" class="inline">${csrfField(req)}<button class="btn">Send me a test email</button></form>`
+      : html`<p><span class="pill muted">Not connected</span> Notifications appear in the app only. To send email, add the SMTP settings to the container (see the Unraid guide). Passwords are never stored in the app.</p>`}
+      <form method="post" action="/admin/settings/notifications" class="stack">${csrfField(req)}
+        ${field('Web address people use to open Crew Central', html`<input name="app_url" type="url" maxlength="200" value="${process.env.APP_URL || s.app_url}" ${process.env.APP_URL ? 'disabled' : ''} placeholder="https://crew.example.com">`, process.env.APP_URL ? 'Set by the APP_URL container setting.' : 'Used for links in emails.')}
+        <div class="grid-2">${field('Quiet hours start (Pacific, 0–23)', html`<input type="number" min="0" max="23" name="quiet_hours_start" value="${s.quiet_hours_start}">`)}
+          ${field('Quiet hours end (Pacific, 0–23)', html`<input type="number" min="0" max="23" name="quiet_hours_end" value="${s.quiet_hours_end}">`)}</div>
+        <p class="small muted">Non-urgent email waits until quiet hours end. Urgent safety alerts are sent right away.</p>
+        ${field('Default document reminder schedule (days before expiration)', html`<input name="default_reminder_days" maxlength="60" value="${s.default_reminder_days}">`, '0 means on the day it expires; negative numbers mean after it expires.')}
+        <div><button class="btn">Save email and reminder settings</button></div></form></section>`; })()}
+    ${req.user.permissions.has('retention.manage') ? html`<section class="card"><h2>Record retention</h2><p class="small">Record how long each kind of record must be kept. <a href="/admin/retention">Retention settings</a></p></section>` : ''}
     <section class="card"><h2>Data ownership</h2>
       <p class="small">Download a complete copy of Crew Central's records: a database snapshot, every uploaded file, and a readable JSON and spreadsheet export of every table. Passwords, sign-in secrets and session tokens are excluded. This is also a backup you can restore from.</p>
       ${req.user.permissions.has('data.export') ? html`<form method="post" action="/admin/data-export">${csrfField(req)}<button class="btn" ${confirmAttr('Generate a full company data export? This download is recorded in the audit log.')}>Download full company data export</button></form>` : ''}
@@ -329,6 +368,84 @@ r.post('/admin/settings', perm('settings.manage'), (req, res, next) => {
   }
   res.flash('ok', Object.keys(changes).length ? 'Settings saved.' : 'No changes.');
   res.redirect('/admin/settings');
+});
+
+r.post('/admin/settings/notifications', perm('settings.manage'), (req, res, next) => {
+  const { db, audit, settings } = req.app.locals;
+  if (!req.user.isOwner) return next(new HttpError(403, 'Owner only.'));
+  const before = settings(); const changes = {};
+  const hour = (v) => { const n = parseInt(v, 10); return Number.isInteger(n) && n >= 0 && n <= 23 ? String(n) : null; };
+  const vals = {
+    quiet_hours_start: hour(req.body.quiet_hours_start), quiet_hours_end: hour(req.body.quiet_hours_end),
+    default_reminder_days: str(req.body.default_reminder_days, 60).replace(/[^\d,-]/g, '') || null,
+  };
+  if (!process.env.APP_URL && req.body.app_url !== undefined) {
+    const u = str(req.body.app_url, 200).replace(/\/$/, '');
+    if (u && !/^https?:\/\/[^\s]+$/.test(u)) return next(new HttpError(400, 'Enter a full web address starting with https://'));
+    vals.app_url = u;
+  }
+  const up = db.prepare('UPDATE settings SET value = ?, updated_at = ?, updated_by = ? WHERE key = ?');
+  for (const [k, v] of Object.entries(vals)) if (v !== null && v !== before[k]) { changes[k] = v; up.run(v, nowIso(), req.user.id, k); }
+  if (Object.keys(changes).length) audit.log(req, 'settings.changed', { entityType: 'settings', before: Object.fromEntries(Object.keys(changes).map((k) => [k, before[k]])), after: changes });
+  res.flash('ok', Object.keys(changes).length ? 'Saved.' : 'No changes.');
+  res.redirect('/admin/settings');
+});
+r.post('/admin/settings/test-email', perm('settings.manage'), async (req, res) => {
+  const { email, audit } = req.app.locals;
+  try {
+    await email.sendNow({ to: req.user.email, subject: 'Crew Central test email', body: 'This is a test from BackBreakersNW Crew Central. Email delivery is working.' });
+    audit.log(req, 'email.test_sent', { entityType: 'settings', after: { to: req.user.email } });
+    res.flash('ok', `Test email sent to ${req.user.email}. Check your inbox (and spam folder).`);
+  } catch (e) {
+    res.flash('error', `The test email could not be sent: ${String(e.message).slice(0, 200)}`);
+  }
+  res.redirect('/admin/settings');
+});
+
+// Record retention: ownership records the periods; the app never deletes records automatically.
+r.get('/admin/retention', perm('retention.manage'), (req, res) => {
+  const { db } = req.app.locals;
+  const rows = db.prepare('SELECT p.*, u.legal_name FROM retention_policies p LEFT JOIN users u ON u.id = p.updated_by ORDER BY p.rowid').all();
+  res.page({
+    title: 'Record retention', wide: true,
+    body: html`<h1>Record retention</h1>
+    <div class="banner warn"><b>Nothing is ever deleted automatically.</b> These settings record how long ownership has decided each kind of record must be kept, so reports can show it. Periods are not filled in for you: confirm them with your attorney, accountant or the Washington UTC before entering them.</div>
+    <form method="post" action="/admin/retention" class="card stack">${csrfField(req)}
+      <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Record type</th><th>Keep for</th><th>Counted from</th><th>Source or reference</th><th>Last changed</th></tr></thead><tbody>
+      ${rows.map((p) => html`<tr><td><b>${p.label}</b></td>
+        <td><div class="row-form"><input type="number" min="1" max="100" name="v_${p.category}" value="${p.period_value || ''}" style="width:5em" aria-label="${p.label} period">
+          <select name="u_${p.category}" aria-label="${p.label} unit">${options([['', 'Not set'], ['years', 'years'], ['months', 'months'], ['indefinite', 'Keep indefinitely']], p.period_unit || '')}</select></div></td>
+        <td><input name="b_${p.category}" maxlength="200" value="${p.basis || ''}" placeholder="e.g. separation date" aria-label="${p.label} counted from"></td>
+        <td><input name="r_${p.category}" maxlength="300" value="${p.reference || ''}" placeholder="e.g. WAC section or advisor" aria-label="${p.label} reference"></td>
+        <td class="small muted">${p.updated_at ? html`${fmtDateTime(p.updated_at)}<br>${p.legal_name || ''}` : 'Never'}</td></tr>`)}</tbody></table></div>
+      ${field('Reason for change (required)', html`<input name="reason" maxlength="300" required>`)}
+      <div class="btn-row"><button class="btn btn-primary">Save retention settings</button><a class="btn" href="/reports/retention-summary">Retention summary report</a></div></form>`,
+  });
+});
+r.post('/admin/retention', perm('retention.manage'), (req, res, next) => {
+  const { db, audit } = req.app.locals;
+  if (!req.user.isOwner) return next(new HttpError(403, 'Owner only.'));
+  const reason = str(req.body.reason, 300);
+  if (!reason) return next(new HttpError(400, 'Give a reason for the change.'));
+  const rows = db.prepare('SELECT * FROM retention_policies').all();
+  const up = db.prepare('UPDATE retention_policies SET period_value = ?, period_unit = ?, basis = ?, reference = ?, updated_by = ?, updated_at = ? WHERE category = ?');
+  const before = {}; const after = {};
+  for (const p of rows) {
+    const k = p.category;
+    const unit = ['years', 'months', 'indefinite'].includes(req.body[`u_${k}`]) ? req.body[`u_${k}`] : null;
+    const n = parseInt(req.body[`v_${k}`], 10);
+    const value = unit && unit !== 'indefinite' && n >= 1 && n <= 100 ? n : null;
+    if (unit && unit !== 'indefinite' && !value) return next(new HttpError(400, `Enter how many ${unit} for ${p.label}.`));
+    const v = { period_value: value, period_unit: unit, basis: str(req.body[`b_${k}`], 200) || null, reference: str(req.body[`r_${k}`], 300) || null };
+    if (Object.keys(v).some((x) => (v[x] ?? null) !== (p[x] ?? null))) {
+      before[p.label] = { period_value: p.period_value, period_unit: p.period_unit, basis: p.basis, reference: p.reference };
+      after[p.label] = v;
+      up.run(v.period_value, v.period_unit, v.basis, v.reference, req.user.id, nowIso(), k);
+    }
+  }
+  if (Object.keys(after).length) audit.log(req, 'retention.changed', { entityType: 'retention', before, after, reason });
+  res.flash('ok', Object.keys(after).length ? `Saved ${Object.keys(after).length} change${Object.keys(after).length === 1 ? '' : 's'}.` : 'No changes.');
+  res.redirect('/admin/retention');
 });
 
 // Full data portability export (Owner): DB snapshot + uploads + JSON/CSV of every table, secrets stripped.
@@ -393,8 +510,8 @@ const ROADMAP = [
   ['Phase 1 · Company Foundation', 'live', ['Secure sign-in with invitations, password reset links and optional two-step sign-in', 'Owner, Administrator, Manager/Crew Lead and Crew Member levels plus custom levels, enforced on the server',
     'Locations and departments', 'Employee records, directory and correction requests', 'Owner/Admin dashboard and personal employee dashboard', 'Announcements with targeting, scheduling, versions and acknowledgments',
     'Tamper-evident audit log', 'Reports & Downloads (PDF, Excel, CSV) and employee file packages (ZIP)', 'Full company data export', 'Installable on phones (home-screen app)']],
-  ['Phase 2 · Administrative Infrastructure', 'next', ['Custom form & checklist builder', 'Company document library with versions and acknowledgments', 'Notification & approval center', 'Email notifications', 'Record retention settings', 'Regulatory document library']],
-  ['Phase 3 · Fleet & Equipment', 'planned', ['Vehicle profiles and QR codes', 'Pre-trip and post-trip inspections with out-of-service workflow', 'Equipment inventories and discrepancies', 'Maintenance requests and preventative reminders', 'Complete vehicle file downloads']],
+  ['Phase 2 · Administrative Infrastructure', 'live', ['Custom form & checklist builder with versions, repeating checklists, approvals and amendments', 'Company document library with versions, acknowledgments, review and expiration reminders', 'Requests & approval center', 'Email notifications through the company email account, with quiet hours and personal preferences', 'Record retention settings (no automatic deletion)', 'Regulatory document library with verification status']],
+  ['Phase 3 · Fleet & Equipment', 'next', ['Vehicle profiles and QR codes', 'Pre-trip and post-trip inspections with out-of-service workflow', 'Equipment inventories and discrepancies', 'Maintenance requests and preventative reminders', 'Complete vehicle file downloads']],
   ['Phase 4 · Daily Moving Operations', 'planned', ['Time-off requests', 'Crew schedules and job assignments (manual entry until SmartMoving is connected)', 'Incident, damage and injury reporting', 'Scope change and revised estimate authorization']],
   ['Phase 5 · Training & Culture', 'planned', ['Training Academy and onboarding', 'Certifications', 'Messaging and group chat', 'Crew Rewards, badges and customer service recognition']],
   ['Phase 6 · UTC Audit & Compliance Center', 'planned', ['Compliance dashboard and gap reports', 'Driver qualification files', 'Expiration and renewal monitoring', 'Corrective actions', 'Audit case management and one-click audit packages', 'Preservation holds']],

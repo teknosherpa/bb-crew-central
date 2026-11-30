@@ -49,7 +49,16 @@ r.get('/', login, (req, res) => {
   const annivs = db.prepare("SELECT id, legal_name, preferred_name, photo_file_id, hire_date FROM users WHERE status = 'active' AND share_anniversary = 1 AND hire_date IS NOT NULL AND substr(hire_date, 6, 2) = ? AND substr(hire_date,1,4) < ?").all(monthPrefix, today.slice(0, 4));
   const pendingCorr = db.prepare("SELECT COUNT(*) c FROM correction_requests WHERE user_id = ? AND status = 'pending'").get(u.id).c;
 
+  // Phase 2 items for this person
+  require('./documents').syncAllRecipients(req.app);
+  const docsToAck = db.prepare(`SELECT d.id, d.title, d.ack_version FROM documents d JOIN document_recipients rc ON rc.document_id = d.id AND rc.user_id = ?
+    WHERE d.status = 'active' AND d.requires_ack = 1 AND NOT EXISTS (SELECT 1 FROM document_acks k WHERE k.document_id = d.id AND k.user_id = ? AND k.version = d.ack_version) ORDER BY d.title`).all(u.id, u.id);
+  const formsDue = require('./forms').myForms(req).filter((f) => f.doneThisPeriod === false);
+  const needInfo = db.prepare("SELECT id, number, title FROM requests WHERE submitted_by = ? AND status = 'Awaiting Information'").all(u.id);
   const quick = [
+    ['/forms', 'check', 'Forms & Checklists'],
+    ['/documents', 'file', 'Company Documents'],
+    ['/requests/new', 'edit', 'Make a Request'],
     ['/announcements', 'megaphone', 'Announcements'],
     ['/directory', 'users', 'Employee Directory'],
     ['/profile#correction', 'edit', 'Request a Correction'],
@@ -81,8 +90,13 @@ ${alerts.length ? html`<section class="alerts">${alerts.map((a) => html`<a class
 
 <div class="cols">
   <section class="card">
-    <h2>Needs your acknowledgment ${needAck.length ? html`<span class="count">${needAck.length}</span>` : ''}</h2>
-    ${needAck.length ? html`<div class="stack-sm">${needAck.map((a) => annCard(a, { compact: true }))}</div>` : empty('You are all caught up. Nothing needs your acknowledgment.')}
+    ${(() => { const n = needAck.length + docsToAck.length + formsDue.length + needInfo.length; return html`
+    <h2>Needs your attention ${n ? html`<span class="count">${n}</span>` : ''}</h2>
+    ${n ? html`<div class="stack-sm">${needInfo.map((q) => html`<a class="ann-card prio-urgent" href="/requests/${q.id}"><div class="ann-title">Reply needed: ${q.title}</div><div class="muted small">${q.number} · management asked for more information</div></a>`)}
+      ${needAck.map((a) => annCard(a, { compact: true }))}
+      ${docsToAck.map((d) => html`<a class="ann-card prio-important" href="/documents/${d.id}"><div class="ann-title">${d.title}</div><div class="muted small">Company document · acknowledgment required</div></a>`)}
+      ${formsDue.map((f) => html`<a class="ann-card" href="/forms/${f.id}"><div class="ann-title">${f.title}</div><div class="muted small">${f.recurrence === 'daily' ? 'Due today' : f.recurrence === 'weekly' ? 'Due this week' : 'Due this month'}</div></a>`)}</div>`
+      : empty('You are all caught up.')}`; })()}
     ${pendingCorr ? html`<p class="small muted">You have ${pendingCorr} correction request${pendingCorr > 1 ? 's' : ''} waiting for review.</p>` : ''}
   </section>
   <section class="card">
@@ -249,6 +263,18 @@ r.get('/profile', login, (req, res) => {
   </form>
 </section>
 <section class="card">
+  <h2>Email notifications</h2>
+  ${(() => { const lvl = (req.app.locals.db.prepare('SELECT email_level FROM notification_prefs WHERE user_id = ?').get(u.id) || {}).email_level || 'important'; return html`
+  <form method="post" action="/profile/notifications" class="stack">
+    ${csrfField(req)}
+    <label class="check"><input type="radio" name="email_level" value="all" ${lvl === 'all' ? 'checked' : ''}> Email me about everything</label>
+    <label class="check"><input type="radio" name="email_level" value="important" ${lvl === 'important' ? 'checked' : ''}> Only things I need to act on (recommended)</label>
+    <label class="check"><input type="radio" name="email_level" value="urgent_only" ${lvl === 'urgent_only' ? 'checked' : ''}> Only urgent safety alerts</label>
+    <p class="small muted">Everything still appears in the app. Urgent safety alerts are always emailed. ${req.app.locals.email.configured() ? '' : 'Company email is not connected yet, so nothing is emailed right now.'} You are not expected to read work messages outside your working hours.</p>
+    <button class="btn">Save</button>
+  </form>`; })()}
+</section>
+<section class="card">
   <h2>Sign-in security</h2>
   <form method="post" action="/profile/password" class="stack">
     ${csrfField(req)}
@@ -304,6 +330,15 @@ r.post('/profile/privacy', login, (req, res) => {
     share_birthday=@share_birthday, birth_month_day=@birth_month_day, updated_at=@at WHERE id=@id`).run({ ...vals, at: nowIso(), id: req.user.id });
   audit.log(req, 'employee.privacy_updated', { entityType: 'user', entityId: req.user.id, after: { ...vals, birth_month_day: vals.birth_month_day ? 'set' : null } });
   res.flash('ok', 'Privacy choices saved.');
+  res.redirect('/profile');
+});
+
+r.post('/profile/notifications', login, (req, res) => {
+  const { db, audit } = req.app.locals;
+  const lvl = ['all', 'important', 'urgent_only'].includes(req.body.email_level) ? req.body.email_level : 'important';
+  db.prepare('INSERT INTO notification_prefs (user_id, email_level, updated_at) VALUES (?,?,?) ON CONFLICT(user_id) DO UPDATE SET email_level = excluded.email_level, updated_at = excluded.updated_at').run(req.user.id, lvl, nowIso());
+  audit.log(req, 'employee.notification_prefs_updated', { entityType: 'user', entityId: req.user.id, after: { email_level: lvl } });
+  res.flash('ok', 'Notification choices saved.');
   res.redirect('/profile');
 });
 
