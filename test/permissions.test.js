@@ -97,7 +97,11 @@ test('managers see only their own team, with limited fields', async () => {
   assert.equal(mine.status, 200);
   assert.ok(!mine.text.includes('Confidential management notes'));
   assert.ok(!mine.text.includes('Status history'));
-  assert.equal((await c.get('/reports')).status, 403, 'no company-wide exports for managers');
+  // Managers reach Reports only for fleet reports limited to their own locations; no company-wide exports.
+  const idx = await c.get('/reports');
+  assert.equal(idx.status, 200);
+  assert.ok(idx.text.includes('/reports/inspection-log') && !idx.text.includes('/reports/company-summary') && !idx.text.includes('/reports/employee-roster'));
+  for (const key of ['company-summary', 'employee-roster', 'vehicle-expenses']) assert.ok([403, 404].includes((await c.get(`/reports/${key}`)).status), key);
 });
 
 test('forms without the CSRF token are rejected', async () => {

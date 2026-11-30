@@ -220,7 +220,8 @@ function docForm(req, d, aud) {
       ${field('Issuing organization', html`<input name="issuing_org" maxlength="200" value="${v('issuing_org')}" placeholder="e.g. Washington UTC">`)}
       ${field('Document reference number', html`<input name="reference_number" maxlength="100" value="${v('reference_number')}">`)}
       ${field('Applies to location', html`<select name="location_id">${options(locs.map((l) => [l.id, l.name]), v('location_id'), { blank: 'Company-wide' })}</select>`)}
-      ${field('Applies to employee', html`<select name="subject_user_id">${options(users.map((u) => [u.id, `${displayName(u)} (${u.employee_number})${u.status === 'deactivated' ? ' – former' : ''}`]), v('subject_user_id'), { blank: '—' })}</select>`, 'Vehicles can be linked once fleet management is added in Phase 3.')}
+      ${field('Applies to employee', html`<select name="subject_user_id">${options(users.map((u) => [u.id, `${displayName(u)} (${u.employee_number})${u.status === 'deactivated' ? ' – former' : ''}`]), v('subject_user_id'), { blank: '—' })}</select>`)}
+      ${field('Applies to vehicle', html`<select name="vehicle_id">${options(db.prepare('SELECT id, unit_number, name, status FROM vehicles ORDER BY unit_number').all().map((x) => [x.id, `Unit ${x.unit_number} · ${x.name}${x.status === 'retired' ? ' (retired)' : ''}`]), d ? v('vehicle_id') : Number(req.query.vehicle) || null, { blank: '—' })}</select>`)}
     </div></fieldset>
     <fieldset class="box"><legend>Review, expiration and renewal</legend><div class="grid-3">
       ${field('Review date', html`<input type="date" name="review_date" value="${v('review_date')}">`)}
@@ -238,12 +239,12 @@ function docForm(req, d, aud) {
   </form>`;
 }
 
-const DOC_FIELDS = ['title', 'category', 'description', 'issuing_org', 'reference_number', 'location_id', 'subject_user_id', 'effective_date', 'review_date', 'expiration_date', 'reminder_days', 'renewal_owner_id', 'requires_ack', 'ack_due_days', 'audience_type'];
+const DOC_FIELDS = ['title', 'category', 'description', 'issuing_org', 'reference_number', 'location_id', 'subject_user_id', 'vehicle_id', 'effective_date', 'review_date', 'expiration_date', 'reminder_days', 'renewal_owner_id', 'requires_ack', 'ack_due_days', 'audience_type'];
 function readDoc(req) {
   const b = req.body;
   const f = {
     title: str(b.title, 200), category: str(b.category, 80), description: str(b.description, 400) || null, issuing_org: str(b.issuing_org, 200) || null,
-    reference_number: str(b.reference_number, 100) || null, location_id: Number(b.location_id) || null, subject_user_id: Number(b.subject_user_id) || null,
+    reference_number: str(b.reference_number, 100) || null, location_id: Number(b.location_id) || null, subject_user_id: Number(b.subject_user_id) || null, vehicle_id: Number(b.vehicle_id) || null,
     effective_date: str(b.effective_date, 10) || null, review_date: str(b.review_date, 10) || null, expiration_date: str(b.expiration_date, 10) || null,
     reminder_days: str(b.reminder_days, 60).replace(/[^\d,-]/g, '') || null, renewal_owner_id: Number(b.renewal_owner_id) || null,
     requires_ack: b.requires_ack ? 1 : 0, ack_due_days: Math.min(365, Number(b.ack_due_days) || 0) || null,
@@ -304,6 +305,7 @@ r.get('/admin/documents/:id', manage, (req, res, next) => {
   const owner = d.renewal_owner_id && db.prepare('SELECT legal_name, preferred_name FROM users WHERE id = ?').get(d.renewal_owner_id);
   const loc = d.location_id && db.prepare('SELECT name FROM locations WHERE id = ?').get(d.location_id);
   const subj = d.subject_user_id && db.prepare('SELECT legal_name, employee_number FROM users WHERE id = ?').get(d.subject_user_id);
+  const veh = d.vehicle_id && db.prepare('SELECT unit_number, name FROM vehicles WHERE id = ?').get(d.vehicle_id);
   const verifier = d.verified_by && db.prepare('SELECT legal_name FROM users WHERE id = ?').get(d.verified_by);
   const outstanding = acks.filter((x) => x.ack_status !== 'Acknowledged' && x.user_status !== 'deactivated').length;
   const active = d.status === 'active';
@@ -325,8 +327,8 @@ r.get('/admin/documents/:id', manage, (req, res, next) => {
         <dt>Renewal responsibility</dt><dd>${owner ? displayName(owner) : 'Document managers'}</dd>
         <dt>Assigned to</dt><dd>${svc.audienceText('document', d.id, d.audience_type)}</dd>
         <dt>Acknowledgment</dt><dd>${d.requires_ack ? `Required (version ${d.ack_version})${d.ack_due_days ? `, within ${d.ack_due_days} days` : ''}` : 'Not required'}</dd>
-        ${d.issuing_org || d.reference_number || loc || subj ? html`<dt>Issuing organization</dt><dd>${d.issuing_org || ''}</dd><dt>Reference number</dt><dd>${d.reference_number || ''}</dd>
-          <dt>Applies to</dt><dd>${[loc && loc.name, subj && `${subj.legal_name} (${subj.employee_number})`].filter(Boolean).join(' · ') || 'Company-wide'}</dd>` : ''}
+        ${d.issuing_org || d.reference_number || loc || subj || veh ? html`<dt>Issuing organization</dt><dd>${d.issuing_org || ''}</dd><dt>Reference number</dt><dd>${d.reference_number || ''}</dd>
+          <dt>Applies to</dt><dd>${[loc && loc.name, subj && `${subj.legal_name} (${subj.employee_number})`].filter(Boolean).join(' · ') || 'Company-wide'}${veh ? html` · <a href="/admin/fleet/${d.vehicle_id}">Unit ${veh.unit_number} ${veh.name}</a>` : ''}</dd>` : ''}
         ${d.is_regulatory ? html`<dt>Verification</dt><dd>${(VERIFY.find((x) => x[0] === d.verification_status) || [])[1]}${verifier ? ` by ${verifier.legal_name}, ${fmtDateTime(d.verified_at)}` : ''}</dd>` : ''}
       </dl>
       ${d.is_regulatory && active ? html`<form method="post" action="/admin/documents/${d.id}/verify" class="row-form">${csrfField(req)}

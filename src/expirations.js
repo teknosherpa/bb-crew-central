@@ -43,6 +43,8 @@ function checkExpirations(locals, today = pacificToday()) {
       sent++;
     }
   }
+  // Vehicles: registration, annual inspection and preventative maintenance
+  sent += require('./routes/maintenance').fleetReminders(locals, today);
   return sent;
 }
 

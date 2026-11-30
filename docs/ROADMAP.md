@@ -8,8 +8,8 @@ This follows Part Nine of the [master specification](SPEC.md). The spec stays th
 |---|---|
 | 1. Company Foundation | **Built** |
 | 2. Administrative Infrastructure | **Built** |
-| 3. Fleet & Equipment Accountability | Next |
-| 4. Daily Moving Operations | Planned |
+| 3. Fleet & Equipment Accountability | **Built** |
+| 4. Daily Moving Operations | Next |
 | 5. Training & Company Culture | Planned |
 | 6. UTC Audit & Compliance Center | Planned |
 | 7. Employee Experience & Launch | Planned |
@@ -60,8 +60,22 @@ This follows Part Nine of the [master specification](SPEC.md). The spec stays th
 8. **Hosting is self-managed.** The app runs on the company Unraid server, so availability depends on that server's power and internet. Off-server backup copies are the owner's responsibility (see the [Unraid guide](UNRAID.md)).
 9. **Hours of service and ELD:** Crew Central will never present itself as a certified ELD or hours-of-service system (spec Part Four §21).
 10. **Checklist completion uses today's assignment.** The missing-submission report compares each period against the people *currently* assigned to a form (starting from when the form was first published). If you change who a form is assigned to, earlier periods are judged against the new list.
-11. **Vehicles aren't linked to documents yet.** Registration and inspection documents can be linked to a location or employee now. Linking to a specific vehicle arrives with the fleet module in Phase 3.
+11. **Vehicle documents.** Registration, insurance, inspection and other vehicle papers are uploaded in the Document Library with "Applies to vehicle" set, so they get the same versions, verification and expiration reminders as every other document.
 12. **Retention periods aren't filled in for you.** Ownership enters them after checking with an attorney, accountant or the UTC. The app never deletes records on its own.
 
-## Next up (Phase 3)
-Fleet and equipment accountability: vehicle profiles and QR codes, pre-trip and post-trip inspections with an out-of-service workflow, equipment inventories, maintenance requests and reminders, and complete vehicle file downloads.
+13. **Inspection checklists need ownership review.** The pre-trip and post-trip checklists start from the spec's list. Items marked critical (brakes, tires, steering, lights and similar) put a vehicle out of service automatically when a defect is reported. Ownership should confirm which items are critical, and can edit the lists under Inspections → Checklists (each change is a new version; old inspections keep the version they used).
+14. **"Prevent dispatch" until Phase 4.** There is no job dispatch yet. An out-of-service vehicle shows a red banner to drivers, can't be assigned to a driver, and can only be cleared by someone with the return-to-service permission. Phase 4 scheduling will refuse to put it on a job.
+15. **Which days need inspections.** By default Monday to Saturday (Company Settings, `default_inspection_days`), overridable per vehicle. The missing-inspection report compares these days against the records and the vehicle's status history; out-of-service and retired days are skipped. It reports gaps, and never creates or fills in inspections.
+16. **Equipment checklists don't charge employees.** Missing or damaged equipment creates a discrepancy for management and, for consumables, a restocking request. Nothing assigns cost or responsibility to an employee.
+17. **QR labels need APP_URL.** Labels encode `APP_URL/v/<code>`. Set `APP_URL` to the Cloudflare Tunnel address before printing labels; scanning always requires sign-in. A label can be reissued from the vehicle page if one is lost.
+
+## What Phase 3 includes
+- Vehicle profiles (VIN, plate, classification, registration and annual inspection dates, photo, instructions), statuses with a permanent history, mileage history that can't go backwards, and expenses.
+- QR codes per vehicle and printable label sheets.
+- Pre-trip and post-trip inspections with photos per item, defects, critical defects that put the vehicle out of service, management review, PDF copies, and a return-to-service authorization.
+- Maintenance requests from anyone, a maintenance queue with status, priority, vendor, cost, estimates and invoices, service records, and preventative maintenance schedules by date and mileage with reminders.
+- Equipment catalogue (starting from the spec's list), standard lists by vehicle type, inventories for vehicles and locations, equipment checklists, discrepancies, transfers and restocking.
+- 19 fleet reports and a one-click "Download Complete Vehicle File" ZIP.
+
+## Next up (Phase 4)
+Daily moving operations: time-off requests, crew schedules and job assignments (manual until SmartMoving is connected), incident, damage and injury reporting, and scope change authorization.

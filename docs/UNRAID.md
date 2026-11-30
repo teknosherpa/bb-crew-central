@@ -91,7 +91,7 @@ Email goes out through your company email account. Add these variables to the `c
 
 | Variable | Example | Notes |
 |---|---|---|
-| `APP_URL` | `https://crew.yourcompany.com` | The address crews use (your Cloudflare Tunnel hostname). Makes links in emails work. |
+| `APP_URL` | `https://crew.yourcompany.com` | The address crews use (your Cloudflare Tunnel hostname). Makes links in emails and vehicle QR labels work. Set it before printing QR labels. |
 | `SMTP_HOST` | `smtp.gmail.com` | Google Workspace. For Microsoft 365 use `smtp.office365.com`. |
 | `SMTP_PORT` | `587` | |
 | `SMTP_USER` | `crew@yourcompany.com` | The mailbox that sends. |

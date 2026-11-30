@@ -62,7 +62,25 @@ r.get('/admin', perm('dashboard.admin'), (req, res) => {
   const docsUnverified = docsActive.filter((d) => d.is_regulatory && d.verification_status === 'pending');
   const docAcks = docsActive.length ? docsLib.docAckRows(db, loc ? { location: loc } : {}).filter((x) => x.user_status !== 'deactivated' && x.ack_status !== 'Acknowledged' && docsActive.some((d) => d.id === x.doc_id)) : [];
 
+  // Phase 3: fleet
+  const fl = req.app.locals.fleet; const seeFleet = ['fleet.view', 'fleet.manage', 'maintenance.manage'].some((p) => req.user.permissions.has(p));
+  const fv = seeFleet ? db.prepare("SELECT * FROM vehicles WHERE status <> 'retired'").all().filter((v) => fl.inScope(req.user, v.location_id) && (!loc || v.location_id === loc)) : [];
+  const fvIds = fv.map((v) => v.id).join(',') || '0';
+  const vOos = fv.filter((v) => v.status === 'out_of_service'); const vMaint = fv.filter((v) => v.status === 'maintenance_required');
+  const mOpen = seeFleet ? db.prepare(`SELECT COUNT(*) c FROM maintenance_requests WHERE status NOT IN ('Completed','Verified','Closed') AND (vehicle_id IN (${fvIds}) OR (vehicle_id IS NULL${loc ? ' AND location_id = ' + Number(loc) : ''}))`).get().c : 0;
+  const pmOver = seeFleet ? db.prepare(`SELECT COUNT(*) c FROM pm_schedules s JOIN vehicles v ON v.id = s.vehicle_id WHERE s.status = 'active' AND s.vehicle_id IN (${fvIds}) AND ((s.next_date IS NOT NULL AND s.next_date < ?) OR (s.next_mileage IS NOT NULL AND v.mileage >= s.next_mileage))`).get(today).c : 0;
+  const discOpen = seeFleet ? db.prepare(`SELECT COUNT(*) c FROM equipment_discrepancies WHERE status = 'open' AND vehicle_id IN (${fvIds})`).get().c : 0;
+  const unrevDefects = seeFleet ? db.prepare(`SELECT COUNT(*) c FROM inspections WHERE defect_count > 0 AND reviewed_at IS NULL AND vehicle_id IN (${fvIds})`).get().c : 0;
+  const in30d = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
+  const regSoon = fv.filter((v) => (v.registration_exp && v.registration_exp <= in30d) || (v.annual_inspection_exp && v.annual_inspection_exp <= in30d));
+
   const pending = [];
+  if (vOos.length) pending.push({ level: 'critical', text: `${vOos.length} vehicle${vOos.length > 1 ? 's are' : ' is'} out of service: ${vOos.map((v) => `Unit ${v.unit_number}`).join(', ')}`, href: '/admin/fleet' });
+  if (vMaint.length) pending.push({ level: 'attention', text: `${vMaint.length} vehicle${vMaint.length > 1 ? 's need' : ' needs'} maintenance`, href: '/admin/maintenance' });
+  if (unrevDefects) pending.push({ level: 'attention', text: `${unrevDefects} inspection${unrevDefects > 1 ? 's' : ''} with defects not yet reviewed`, href: '/admin/inspections?unreviewed=1' });
+  if (pmOver) pending.push({ level: 'attention', text: `${pmOver} preventative maintenance item${pmOver > 1 ? 's' : ''} overdue`, href: '/reports/pm-schedule?pmstate=overdue' });
+  if (regSoon.length) pending.push({ level: regSoon.some((v) => (v.registration_exp && v.registration_exp < today) || (v.annual_inspection_exp && v.annual_inspection_exp < today)) ? 'critical' : 'attention', text: `${regSoon.length} vehicle registration or annual inspection${regSoon.length > 1 ? 's' : ''} expired or due within 30 days`, href: '/reports/vehicle-compliance' });
+  if (discOpen) pending.push({ level: 'routine', text: `${discOpen} open equipment discrepanc${discOpen > 1 ? 'ies' : 'y'}`, href: '/admin/equipment' });
   if (docsExpired.length) pending.push({ level: 'critical', text: `${docsExpired.length} document${docsExpired.length > 1 ? 's have' : ' has'} expired`, href: '/reports/expiring-documents' });
   if (reqsOpen.some((q) => q.escalated)) pending.push({ level: 'critical', text: `${reqsOpen.filter((q) => q.escalated).length} escalated request${reqsOpen.filter((q) => q.escalated).length > 1 ? 's' : ''}`, href: '/requests?escalated=1' });
   if (reqsWaiting.length) pending.push({ level: 'attention', text: `${reqsWaiting.length} request${reqsWaiting.length > 1 ? 's' : ''} waiting for review`, href: '/requests' });
@@ -96,6 +114,10 @@ r.get('/admin', perm('dashboard.admin'), (req, res) => {
       ${tile('Correction requests', pendingCorr, '/admin/corrections', pendingCorr ? 'attention' : '')}
       ${req.user.permissions.has('requests.review') ? tile('Requests waiting', reqsWaiting.length, '/requests', reqsWaiting.length ? 'attention' : '') : ''}
       ${docsActive.length || req.user.permissions.has('documents.manage') ? tile('Document acknowledgments outstanding', docAcks.length, '/reports/outstanding-document-acks', docAcks.length ? 'attention' : '') : ''}
+      ${seeFleet ? tile('Vehicles out of service', vOos.length, '/admin/fleet', vOos.length ? 'critical' : '') : ''}
+      ${seeFleet ? tile('Open maintenance requests', mOpen, '/admin/maintenance', mOpen ? 'attention' : '') : ''}
+      ${seeFleet ? tile('PM overdue', pmOver, '/reports/pm-schedule?pmstate=overdue', pmOver ? 'attention' : '') : ''}
+      ${seeFleet ? tile('Equipment discrepancies', discOpen, '/admin/equipment', discOpen ? 'attention' : '') : ''}
       ${docsActive.length || req.user.permissions.has('documents.manage') ? tile('Documents expired or expiring', docsExpired.length + docsExpiring.length, '/reports/expiring-documents', docsExpired.length ? 'critical' : docsExpiring.length ? 'attention' : '') : ''}
     </section>
     <div class="cols">
@@ -120,7 +142,7 @@ r.get('/admin', perm('dashboard.admin'), (req, res) => {
     ${recent ? html`<section class="card"><h2>Recent administrative activity</h2><ul class="plain">${recent.map((e) => html`<li><span class="muted small">${fmtDateTime(e.at)}</span> · ${e.actor_name} · <code>${e.action}</code>${e.entity_type ? ` · ${e.entity_type} ${e.entity_id}` : ''}</li>`)}</ul>
       <a href="/admin/audit-log">Full audit log →</a></section>` : ''}
     <section class="card muted-card"><h2>Coming in later phases</h2>
-      <p class="small">Inspections, fleet, maintenance, incidents, scope changes, time off, training, Crew Rewards and the UTC Audit & Compliance Center are not built yet, so this dashboard shows no numbers for them. See the <a href="/admin/roadmap">build roadmap</a>.</p></section>`,
+      <p class="small">Incidents, scope changes, time off, training, Crew Rewards and the UTC Audit & Compliance Center are not built yet, so this dashboard shows no numbers for them. See the <a href="/admin/roadmap">build roadmap</a>.</p></section>`,
   });
 });
 
@@ -511,8 +533,8 @@ const ROADMAP = [
     'Locations and departments', 'Employee records, directory and correction requests', 'Owner/Admin dashboard and personal employee dashboard', 'Announcements with targeting, scheduling, versions and acknowledgments',
     'Tamper-evident audit log', 'Reports & Downloads (PDF, Excel, CSV) and employee file packages (ZIP)', 'Full company data export', 'Installable on phones (home-screen app)']],
   ['Phase 2 · Administrative Infrastructure', 'live', ['Custom form & checklist builder with versions, repeating checklists, approvals and amendments', 'Company document library with versions, acknowledgments, review and expiration reminders', 'Requests & approval center', 'Email notifications through the company email account, with quiet hours and personal preferences', 'Record retention settings (no automatic deletion)', 'Regulatory document library with verification status']],
-  ['Phase 3 · Fleet & Equipment', 'next', ['Vehicle profiles and QR codes', 'Pre-trip and post-trip inspections with out-of-service workflow', 'Equipment inventories and discrepancies', 'Maintenance requests and preventative reminders', 'Complete vehicle file downloads']],
-  ['Phase 4 · Daily Moving Operations', 'planned', ['Time-off requests', 'Crew schedules and job assignments (manual entry until SmartMoving is connected)', 'Incident, damage and injury reporting', 'Scope change and revised estimate authorization']],
+  ['Phase 3 · Fleet & Equipment', 'live', ['Vehicle profiles and QR codes', 'Pre-trip and post-trip inspections with out-of-service workflow', 'Equipment inventories and discrepancies', 'Maintenance requests and preventative reminders', 'Complete vehicle file downloads']],
+  ['Phase 4 · Daily Moving Operations', 'next', ['Time-off requests', 'Crew schedules and job assignments (manual entry until SmartMoving is connected)', 'Incident, damage and injury reporting', 'Scope change and revised estimate authorization']],
   ['Phase 5 · Training & Culture', 'planned', ['Training Academy and onboarding', 'Certifications', 'Messaging and group chat', 'Crew Rewards, badges and customer service recognition']],
   ['Phase 6 · UTC Audit & Compliance Center', 'planned', ['Compliance dashboard and gap reports', 'Driver qualification files', 'Expiration and renewal monitoring', 'Corrective actions', 'Audit case management and one-click audit packages', 'Preservation holds']],
   ['Phase 7 · Employee Experience & Launch', 'planned', ['Suggestions and confidential feedback', 'Full emergency procedures (offline)', 'Security testing, backups and launch training']],

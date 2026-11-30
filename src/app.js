@@ -11,6 +11,7 @@ const { makeAuth } = require('./auth');
 const { makeServices } = require('./services');
 const { makeEmail } = require('./email');
 const { checkExpirations } = require('./expirations');
+const { makeFleet } = require('./fleet');
 const { page } = require('./layout');
 const { html, HttpError, nowIso, TZ, pacificToday } = require('./util');
 const { runBackup } = require('./backup');
@@ -35,7 +36,7 @@ function createApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..'
   app.disable('x-powered-by');
   app.get('/healthz', (req, res) => { try { db.prepare('SELECT 1').get(); res.type('text').send('ok'); } catch { res.status(500).type('text').send('database unavailable'); } });
   if (process.env.TRUST_PROXY) app.set('trust proxy', 1);
-  Object.assign(app.locals, { db, audit, auth, svc, email, dataDir, uploadDir, settings: svc.settings, unreadCount: svc.unreadCount, hasDemoData: svc.hasDemoData });
+  Object.assign(app.locals, { db, audit, auth, svc, email, fleet: makeFleet(db, audit), dataDir, uploadDir, settings: svc.settings, unreadCount: svc.unreadCount, hasDemoData: svc.hasDemoData });
 
   app.use((req, res, next) => {
     res.set({
@@ -107,6 +108,10 @@ function createApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..'
   app.use(require('./routes/documents'));
   app.use(require('./routes/forms'));
   app.use(require('./routes/requests'));
+  app.use(require('./routes/fleet'));
+  app.use(require('./routes/inspections'));
+  app.use(require('./routes/equipment'));
+  app.use(require('./routes/maintenance'));
 
   app.use((req, res, next) => next(new HttpError(404, 'That page does not exist.')));
   // eslint-disable-next-line no-unused-vars

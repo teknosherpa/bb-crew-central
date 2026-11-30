@@ -402,5 +402,8 @@ const FILTER_DEFS = {
 const phase2 = require('./phase2');
 REPORTS.push(...phase2.REPORTS);
 Object.assign(FILTER_DEFS, phase2.FILTERS);
+const phase3 = require('./phase3');
+REPORTS.push(...phase3.REPORTS);
+Object.assign(FILTER_DEFS, phase3.FILTERS);
 
 module.exports = { REPORTS, FILTER_DEFS, ackRows, ackStatus, STATUS_LABEL, EMP_SELECT, empRow };

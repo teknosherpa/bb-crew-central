@@ -34,6 +34,30 @@ function canSee(req, f) {
     const rq = s.request_id && db.prepare('SELECT * FROM requests WHERE id = ?').get(s.request_id);
     return !!rq && require('./requests').canSeeRequest(req, rq);
   }
+  // Fleet: fleet viewers in scope; drivers see their own inspection/checklist photos; requesters see their own maintenance request files.
+  const { fleet } = req.app.locals;
+  const fleetView = (locId) => (u.permissions.has('fleet.view') || u.permissions.has('fleet.manage') || u.permissions.has('maintenance.manage')) && fleet.inScope(u, locId);
+  const vLoc = (vid) => (db.prepare('SELECT location_id FROM vehicles WHERE id = ?').get(vid) || {}).location_id;
+  if (f.purpose === 'vehicle_photo') return true; // shown to drivers on the vehicle page
+  if (f.purpose === 'vehicle_expense') return (u.permissions.has('fleet.manage') || u.permissions.has('maintenance.manage')) && fleet.inScope(u, vLoc(f.entity_id));
+  if (f.purpose === 'inspection_photo') {
+    const i = db.prepare('SELECT user_id, vehicle_id FROM inspections WHERE id = ?').get(f.entity_id);
+    return !!i && (i.user_id === u.id || fleetView(vLoc(i.vehicle_id)));
+  }
+  if (f.purpose === 'equipment_photo') {
+    const c = db.prepare('SELECT user_id, vehicle_id FROM equipment_checks WHERE id = ?').get(f.entity_id);
+    return !!c && (c.user_id === u.id || fleetView(vLoc(c.vehicle_id)));
+  }
+  if (/^maintenance_(photo|estimate|invoice|tech)$/.test(f.purpose)) {
+    if (f.entity_type === 'maintenance_record') {
+      const rec = db.prepare('SELECT vehicle_id FROM maintenance_records WHERE id = ?').get(f.entity_id);
+      return !!rec && fleetView(vLoc(rec.vehicle_id));
+    }
+    const m = db.prepare('SELECT submitted_by, vehicle_id, location_id FROM maintenance_requests WHERE id = ?').get(f.entity_id);
+    if (!m) return false;
+    if (u.permissions.has('maintenance.manage') || fleetView(m.vehicle_id ? vLoc(m.vehicle_id) : m.location_id)) return true;
+    return m.submitted_by === u.id && f.purpose === 'maintenance_photo';
+  }
   return false;
 }
 

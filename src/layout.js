@@ -22,6 +22,9 @@ const ICONS = {
   download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
   logout: '<path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l5-5-5-5M15 12H4"/>',
   inbox: '<path d="M3 13l3-8h12l3 8v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M3 13h5l1 3h6l1-3h5"/>',
+  truck: '<path d="M2 6h11v10H2zM13 9h4l4 4v3h-8z"/><circle cx="6" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>',
+  wrench: '<path d="M14.5 4a4.5 4.5 0 0 0-4.2 6.1L4 16.4 7.6 20l6.3-6.3A4.5 4.5 0 0 0 20 9.5l-2.8 2.8-3-.5-.5-3L16.5 6A4.5 4.5 0 0 0 14.5 4z"/>',
+  box: '<path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/>',
   roadmap: '<path d="M4 19V5M4 5h11l-2 3 2 3H4"/><circle cx="18" cy="18" r="2"/>',
 };
 const icon = (name, cls = 'ico') => raw(`<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`);
@@ -34,6 +37,8 @@ function navItems(user) {
     { href: '/forms', label: 'Forms & Checklists', icon: 'check' },
     { href: '/documents', label: 'Company Documents', icon: 'file' },
     { href: '/requests', label: 'Requests', icon: 'inbox' },
+    { href: '/fleet', label: 'Vehicles', icon: 'truck' },
+    { href: '/maintenance', label: 'Maintenance', icon: 'wrench' },
     { href: '/directory', label: 'Directory', icon: 'users' },
     { href: '/profile', label: 'My Profile', icon: 'user' },
   ];
@@ -43,10 +48,14 @@ function navItems(user) {
   if (has('announcements.manage')) admin.push({ href: '/admin/announcements', label: 'Manage Announcements', icon: 'megaphone' });
   if (has('documents.manage') || has('documents.regulatory')) admin.push({ href: '/admin/documents', label: 'Document Library', icon: 'file' });
   if (has('forms.manage')) admin.push({ href: '/admin/forms', label: 'Form Builder', icon: 'check' });
+  if (has('fleet.view') || has('fleet.manage')) admin.push({ href: '/admin/fleet', label: 'Fleet', icon: 'truck' });
+  if (has('fleet.view') || has('fleet.manage')) admin.push({ href: '/admin/inspections', label: 'Inspections', icon: 'check' });
+  if (has('maintenance.manage') || has('fleet.view')) admin.push({ href: '/admin/maintenance', label: 'Maintenance Queue', icon: 'wrench' });
+  if (has('fleet.view') || has('fleet.manage')) admin.push({ href: '/admin/equipment', label: 'Equipment', icon: 'box' });
   if (has('corrections.review')) admin.push({ href: '/admin/corrections', label: 'Correction Requests', icon: 'edit' });
   if (has('org.manage')) admin.push({ href: '/admin/locations', label: 'Locations & Departments', icon: 'map' });
   if (has('roles.manage')) admin.push({ href: '/admin/roles', label: 'Roles & Permissions', icon: 'shield' });
-  if (has('reports.view')) admin.push({ href: '/reports', label: 'Reports & Downloads', icon: 'download' });
+  if (['reports.view', 'fleet.view', 'fleet.manage', 'maintenance.manage', 'documents.manage', 'forms.manage'].some(has)) admin.push({ href: '/reports', label: 'Reports & Downloads', icon: 'download' });
   if (has('audit.view')) admin.push({ href: '/admin/audit-log', label: 'Audit Log', icon: 'log' });
   if (has('settings.manage')) admin.push({ href: '/admin/settings', label: 'Company Settings', icon: 'gear' });
   if (has('retention.manage')) admin.push({ href: '/admin/retention', label: 'Record Retention', icon: 'log' });
@@ -92,7 +101,7 @@ function page(req, { title, body, wide = false }) {
   <a class="${active('/')}" href="/">${icon('home')}<span>Home</span></a>
   <a class="${active('/announcements')}" href="/announcements">${icon('megaphone')}<span>News</span></a>
   <a class="${active('/forms')}" href="/forms">${icon('check')}<span>Forms</span></a>
-  <a class="${active('/documents')}" href="/documents">${icon('file')}<span>Docs</span></a>
+  <a class="${active('/fleet')}" href="/fleet">${icon('truck')}<span>Vehicles</span></a>
   ${user.permissions.has('dashboard.admin') || user.permissions.has('team.view')
     ? html`<a class="${path.startsWith('/admin') || path.startsWith('/reports') || path.startsWith('/requests') ? 'active' : ''}" href="${user.permissions.has('dashboard.admin') ? '/admin' : '/admin/employees'}">${icon('grid')}<span>Manage</span></a>` : ''}
   <a class="${active('/profile')}" href="/profile">${icon('user')}<span>Profile</span></a>
@@ -109,7 +118,7 @@ function page(req, { title, body, wide = false }) {
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-192.png">
-<link rel="stylesheet" href="/app.css?v=1">
+<link rel="stylesheet" href="/app.css?v=3">
 <script src="/app.js?v=1" defer></script>
 </head>
 <body class="${user ? 'authed' : 'anon'}">

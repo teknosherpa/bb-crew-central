@@ -256,6 +256,7 @@ CREATE TABLE IF NOT EXISTS documents (
   issuing_org TEXT, reference_number TEXT,
   location_id INTEGER REFERENCES locations(id),
   subject_user_id INTEGER REFERENCES users(id),
+  vehicle_id INTEGER,
   verification_status TEXT NOT NULL DEFAULT 'pending' CHECK (verification_status IN ('pending','verified','not_applicable')),
   verified_by INTEGER, verified_at TEXT,
   requires_ack INTEGER NOT NULL DEFAULT 0,
@@ -408,7 +409,253 @@ CREATE INDEX IF NOT EXISTS idx_docs_cat ON documents(category);
 CREATE INDEX IF NOT EXISTS idx_sub_form ON form_submissions(form_id, user_id);
 CREATE INDEX IF NOT EXISTS idx_req_status ON requests(status);
 CREATE INDEX IF NOT EXISTS idx_outbox ON email_outbox(status, send_after);
+-- ================= Phase 3: fleet and equipment =================
+CREATE TABLE IF NOT EXISTS vehicles (
+  id INTEGER PRIMARY KEY,
+  unit_number TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'Truck',
+  year INTEGER, make TEXT, model TEXT, vin TEXT, plate TEXT,
+  classification TEXT, gvwr INTEGER,
+  mileage INTEGER,
+  location_id INTEGER REFERENCES locations(id),
+  assigned_user_id INTEGER REFERENCES users(id),
+  registration_exp TEXT, annual_inspection_exp TEXT,
+  insurance_info TEXT, instructions TEXT,
+  status TEXT NOT NULL DEFAULT 'available' CHECK (status IN ('available','assigned','in_service','maintenance_required','out_of_service','retired')),
+  photo_file_id INTEGER REFERENCES files(id),
+  equipment_profile_id INTEGER,
+  inspection_days TEXT,
+  maint_owner_id INTEGER REFERENCES users(id),
+  acquired_date TEXT, retired_date TEXT,
+  qr_token TEXT NOT NULL UNIQUE,
+  is_demo INTEGER NOT NULL DEFAULT 0,
+  created_by INTEGER, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS vehicle_status_history (
+  id INTEGER PRIMARY KEY,
+  vehicle_id INTEGER NOT NULL REFERENCES vehicles(id),
+  kind TEXT NOT NULL,
+  from_status TEXT, to_status TEXT,
+  detail TEXT, reason TEXT,
+  source_type TEXT, source_id INTEGER,
+  changed_by INTEGER, changed_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS vehicle_mileage (
+  id INTEGER PRIMARY KEY,
+  vehicle_id INTEGER NOT NULL REFERENCES vehicles(id),
+  mileage INTEGER NOT NULL,
+  source TEXT NOT NULL, source_id INTEGER,
+  recorded_by INTEGER, recorded_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS vehicle_expenses (
+  id INTEGER PRIMARY KEY,
+  vehicle_id INTEGER NOT NULL REFERENCES vehicles(id),
+  expense_date TEXT NOT NULL, category TEXT NOT NULL,
+  amount_cents INTEGER NOT NULL, vendor TEXT, note TEXT,
+  file_id INTEGER REFERENCES files(id),
+  maintenance_request_id INTEGER,
+  recorded_by INTEGER NOT NULL, recorded_at TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS veh_hist_no_update BEFORE UPDATE ON vehicle_status_history BEGIN SELECT RAISE(ABORT, 'vehicle history is immutable'); END;
+CREATE TRIGGER IF NOT EXISTS veh_hist_no_delete BEFORE DELETE ON vehicle_status_history BEGIN SELECT RAISE(ABORT, 'vehicle history is immutable'); END;
+CREATE TRIGGER IF NOT EXISTS veh_miles_no_update BEFORE UPDATE ON vehicle_mileage BEGIN SELECT RAISE(ABORT, 'mileage history is immutable'); END;
+CREATE TRIGGER IF NOT EXISTS veh_miles_no_delete BEFORE DELETE ON vehicle_mileage BEGIN SELECT RAISE(ABORT, 'mileage history is immutable'); END;
+CREATE TRIGGER IF NOT EXISTS veh_exp_no_update BEFORE UPDATE ON vehicle_expenses BEGIN SELECT RAISE(ABORT, 'expense records are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS veh_exp_no_delete BEFORE DELETE ON vehicle_expenses BEGIN SELECT RAISE(ABORT, 'expense records are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS vehicles_no_delete BEFORE DELETE ON vehicles BEGIN SELECT RAISE(ABORT, 'vehicles cannot be deleted; retire instead'); END;
+
+CREATE TABLE IF NOT EXISTS inspection_checklists (
+  id INTEGER PRIMARY KEY,
+  kind TEXT NOT NULL CHECK (kind IN ('pre','post')),
+  classification TEXT NOT NULL DEFAULT '',
+  current_version INTEGER NOT NULL DEFAULT 1,
+  updated_at TEXT NOT NULL,
+  UNIQUE (kind, classification)
+);
+CREATE TABLE IF NOT EXISTS inspection_checklist_versions (
+  id INTEGER PRIMARY KEY,
+  checklist_id INTEGER NOT NULL REFERENCES inspection_checklists(id),
+  version INTEGER NOT NULL,
+  items_json TEXT NOT NULL,
+  change_note TEXT, created_by INTEGER, created_at TEXT NOT NULL,
+  UNIQUE (checklist_id, version)
+);
+CREATE TABLE IF NOT EXISTS inspections (
+  id INTEGER PRIMARY KEY,
+  number TEXT NOT NULL UNIQUE,
+  vehicle_id INTEGER NOT NULL REFERENCES vehicles(id),
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  location_id INTEGER REFERENCES locations(id),
+  kind TEXT NOT NULL CHECK (kind IN ('pre','post')),
+  checklist_version_id INTEGER NOT NULL REFERENCES inspection_checklist_versions(id),
+  mileage INTEGER,
+  results_json TEXT NOT NULL,
+  extra_json TEXT NOT NULL DEFAULT '{}',
+  defect_count INTEGER NOT NULL DEFAULT 0,
+  critical INTEGER NOT NULL DEFAULT 0,
+  vehicle_status_at TEXT,
+  ack_statement TEXT NOT NULL,
+  client_token TEXT UNIQUE,
+  inspection_date TEXT NOT NULL,
+  submitted_at TEXT NOT NULL,
+  reviewed_by INTEGER, reviewed_at TEXT, review_note TEXT
+);
+CREATE TABLE IF NOT EXISTS inspection_defects (
+  id INTEGER PRIMARY KEY,
+  inspection_id INTEGER NOT NULL REFERENCES inspections(id),
+  vehicle_id INTEGER NOT NULL REFERENCES vehicles(id),
+  item TEXT NOT NULL, description TEXT NOT NULL,
+  critical INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','corrected','no_repair_needed')),
+  maintenance_request_id INTEGER,
+  resolved_by INTEGER, resolved_at TEXT, resolution TEXT, certification TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS insp_versions_no_update BEFORE UPDATE ON inspection_checklist_versions BEGIN SELECT RAISE(ABORT, 'checklist versions are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS insp_versions_no_delete BEFORE DELETE ON inspection_checklist_versions BEGIN SELECT RAISE(ABORT, 'checklist versions are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS insp_no_change BEFORE UPDATE OF number, vehicle_id, user_id, kind, checklist_version_id, mileage, results_json, extra_json, defect_count, critical, ack_statement, inspection_date, submitted_at ON inspections BEGIN SELECT RAISE(ABORT, 'inspection records are preserved as submitted'); END;
+CREATE TRIGGER IF NOT EXISTS insp_no_delete BEFORE DELETE ON inspections BEGIN SELECT RAISE(ABORT, 'inspection records cannot be deleted'); END;
+CREATE TRIGGER IF NOT EXISTS defect_no_delete BEFORE DELETE ON inspection_defects BEGIN SELECT RAISE(ABORT, 'defect records cannot be deleted'); END;
+CREATE TRIGGER IF NOT EXISTS defect_core_no_update BEFORE UPDATE OF inspection_id, vehicle_id, item, description, critical, created_at ON inspection_defects BEGIN SELECT RAISE(ABORT, 'defect records are preserved as reported'); END;
+
+CREATE TABLE IF NOT EXISTS equipment_items (
+  id INTEGER PRIMARY KEY,
+  category TEXT NOT NULL, name TEXT NOT NULL,
+  consumable INTEGER NOT NULL DEFAULT 0,
+  safety INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','archived')),
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+  UNIQUE (category, name)
+);
+CREATE TABLE IF NOT EXISTS equipment_profiles (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, status TEXT NOT NULL DEFAULT 'active', created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS equipment_profile_items (profile_id INTEGER NOT NULL REFERENCES equipment_profiles(id), item_id INTEGER NOT NULL REFERENCES equipment_items(id), required_qty INTEGER NOT NULL, PRIMARY KEY (profile_id, item_id));
+-- Current stock held by a vehicle or a location (holder_type 'vehicle' | 'location')
+CREATE TABLE IF NOT EXISTS equipment_stock (
+  holder_type TEXT NOT NULL, holder_id INTEGER NOT NULL, item_id INTEGER NOT NULL REFERENCES equipment_items(id),
+  required_qty INTEGER NOT NULL DEFAULT 0, on_hand INTEGER NOT NULL DEFAULT 0, damaged INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (holder_type, holder_id, item_id)
+);
+CREATE TABLE IF NOT EXISTS equipment_checks (
+  id INTEGER PRIMARY KEY,
+  number TEXT NOT NULL UNIQUE,
+  vehicle_id INTEGER NOT NULL REFERENCES vehicles(id),
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  lines_json TEXT NOT NULL,
+  discrepancy_count INTEGER NOT NULL DEFAULT 0,
+  comments TEXT, client_token TEXT UNIQUE,
+  submitted_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS equipment_discrepancies (
+  id INTEGER PRIMARY KEY,
+  check_id INTEGER REFERENCES equipment_checks(id),
+  vehicle_id INTEGER NOT NULL REFERENCES vehicles(id),
+  item_id INTEGER NOT NULL REFERENCES equipment_items(id),
+  missing INTEGER NOT NULL DEFAULT 0, damaged INTEGER NOT NULL DEFAULT 0,
+  replacement_required INTEGER NOT NULL DEFAULT 0, comment TEXT,
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','resolved')),
+  resolved_by INTEGER, resolved_at TEXT, resolution TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS equipment_transfers (
+  id INTEGER PRIMARY KEY,
+  item_id INTEGER NOT NULL REFERENCES equipment_items(id), qty INTEGER NOT NULL,
+  from_type TEXT, from_id INTEGER, to_type TEXT, to_id INTEGER,
+  kind TEXT NOT NULL DEFAULT 'transfer',
+  reason TEXT, transferred_by INTEGER NOT NULL, transferred_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS restock_requests (
+  id INTEGER PRIMARY KEY,
+  number TEXT NOT NULL UNIQUE,
+  vehicle_id INTEGER REFERENCES vehicles(id), location_id INTEGER REFERENCES locations(id),
+  lines_json TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'Submitted' CHECK (status IN ('Submitted','Ordered','Fulfilled','Cancelled')),
+  source_check_id INTEGER, note TEXT,
+  requested_by INTEGER, requested_at TEXT NOT NULL,
+  handled_by INTEGER, handled_at TEXT, handled_note TEXT
+);
+CREATE TRIGGER IF NOT EXISTS eq_checks_no_update BEFORE UPDATE ON equipment_checks BEGIN SELECT RAISE(ABORT, 'equipment checklists are preserved as submitted'); END;
+CREATE TRIGGER IF NOT EXISTS eq_checks_no_delete BEFORE DELETE ON equipment_checks BEGIN SELECT RAISE(ABORT, 'equipment checklists are preserved as submitted'); END;
+CREATE TRIGGER IF NOT EXISTS eq_transfers_no_update BEFORE UPDATE ON equipment_transfers BEGIN SELECT RAISE(ABORT, 'transfer history is immutable'); END;
+CREATE TRIGGER IF NOT EXISTS eq_transfers_no_delete BEFORE DELETE ON equipment_transfers BEGIN SELECT RAISE(ABORT, 'transfer history is immutable'); END;
+CREATE TRIGGER IF NOT EXISTS eq_disc_no_delete BEFORE DELETE ON equipment_discrepancies BEGIN SELECT RAISE(ABORT, 'discrepancy records cannot be deleted'); END;
+
+CREATE TABLE IF NOT EXISTS maintenance_requests (
+  id INTEGER PRIMARY KEY,
+  number TEXT NOT NULL UNIQUE,
+  subject_type TEXT NOT NULL CHECK (subject_type IN ('vehicle','equipment','facility','property')),
+  vehicle_id INTEGER REFERENCES vehicles(id),
+  subject_text TEXT,
+  location_id INTEGER REFERENCES locations(id),
+  category TEXT NOT NULL, description TEXT NOT NULL,
+  discovered_date TEXT, safety_concern INTEGER NOT NULL DEFAULT 0,
+  priority TEXT NOT NULL DEFAULT 'Routine',
+  status TEXT NOT NULL DEFAULT 'Submitted',
+  submitted_by INTEGER REFERENCES users(id),
+  assigned_to INTEGER REFERENCES users(id),
+  scheduled_date TEXT, vendor TEXT,
+  parts_cents INTEGER, labor_cents INTEGER,
+  source_type TEXT, source_id INTEGER,
+  client_token TEXT UNIQUE,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, completed_at TEXT, closed_at TEXT
+);
+CREATE TABLE IF NOT EXISTS maintenance_events (
+  id INTEGER PRIMARY KEY,
+  request_id INTEGER NOT NULL REFERENCES maintenance_requests(id),
+  actor_id INTEGER, at TEXT NOT NULL, kind TEXT NOT NULL,
+  from_status TEXT, to_status TEXT, comment TEXT
+);
+CREATE TABLE IF NOT EXISTS maintenance_records (
+  id INTEGER PRIMARY KEY,
+  number TEXT NOT NULL UNIQUE,
+  vehicle_id INTEGER REFERENCES vehicles(id),
+  request_id INTEGER REFERENCES maintenance_requests(id),
+  schedule_id INTEGER,
+  performed_date TEXT NOT NULL, mileage INTEGER,
+  work TEXT NOT NULL, parts TEXT, vendor TEXT,
+  parts_cents INTEGER, labor_cents INTEGER,
+  verification TEXT, next_due_date TEXT, next_due_mileage INTEGER,
+  recorded_by INTEGER NOT NULL, recorded_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS pm_schedules (
+  id INTEGER PRIMARY KEY,
+  vehicle_id INTEGER NOT NULL REFERENCES vehicles(id),
+  name TEXT NOT NULL, basis TEXT,
+  interval_days INTEGER, interval_miles INTEGER,
+  last_date TEXT, last_mileage INTEGER,
+  next_date TEXT, next_mileage INTEGER,
+  responsible_id INTEGER REFERENCES users(id),
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','archived')),
+  created_by INTEGER, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS maint_events_no_update BEFORE UPDATE ON maintenance_events BEGIN SELECT RAISE(ABORT, 'maintenance history is immutable'); END;
+CREATE TRIGGER IF NOT EXISTS maint_events_no_delete BEFORE DELETE ON maintenance_events BEGIN SELECT RAISE(ABORT, 'maintenance history is immutable'); END;
+CREATE TRIGGER IF NOT EXISTS maint_records_no_update BEFORE UPDATE ON maintenance_records BEGIN SELECT RAISE(ABORT, 'maintenance records are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS maint_records_no_delete BEFORE DELETE ON maintenance_records BEGIN SELECT RAISE(ABORT, 'maintenance records are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS maint_req_no_delete BEFORE DELETE ON maintenance_requests BEGIN SELECT RAISE(ABORT, 'maintenance requests cannot be deleted'); END;
+CREATE INDEX IF NOT EXISTS idx_insp_vehicle ON inspections(vehicle_id, inspection_date);
+CREATE INDEX IF NOT EXISTS idx_insp_user ON inspections(user_id);
+CREATE INDEX IF NOT EXISTS idx_maint_status ON maintenance_requests(status);
 `;
+
+// Starting equipment catalogue and inspection items listed in the specification (Part Three §17-18).
+// Ownership can rename, archive or add to them; they are operational lists, not regulatory requirements.
+const STARTING_EQUIPMENT = [
+  ['Moving Equipment', ['Furniture dollies', 'Appliance dollies', 'Hand trucks', 'Four-wheel dollies', 'Moving blankets', 'Furniture pads', 'Ratchet straps', 'Cargo straps', 'Moving bands', 'Floor protection', 'Door jamb protection', 'Mattress protection', 'Loading ramps', 'Toolkits'], 0, 0],
+  ['Packing Materials', ['Small moving boxes', 'Medium moving boxes', 'Large moving boxes', 'Wardrobe boxes', 'Packing paper', 'Stretch wrap', 'Packing tape', 'Mattress bags', 'Specialty packing materials'], 1, 0],
+  ['Safety Equipment', ['First-aid kits', 'Fire extinguishers', 'Safety vests', 'Work gloves', 'Emergency triangles', 'Protective equipment'], 0, 1],
+  ['Junk Removal Equipment', ['Brooms', 'Shovels', 'Tarps', 'Rakes', 'Cleanup supplies', 'Protective equipment (junk removal)'], 0, 0],
+];
+const PRE_ITEMS = ['Tires', 'Wheels', 'Brakes', 'Steering', 'Headlights', 'Brake lights', 'Turn signals', 'Hazard lights', 'Mirrors', 'Windshield', 'Windshield wipers', 'Horn', 'Seat belts',
+  'Fluid levels', 'Visible leaks', 'Battery condition', 'Dashboard warning lights', 'Fire extinguisher', 'Emergency warning triangles', 'First-aid kit', 'Cargo doors', 'Liftgate', 'Loading ramp',
+  'Cargo securement equipment', 'Overall vehicle condition'];
+// Items flagged "critical" put the vehicle out of service when a defect is reported. Ownership should review this list.
+const PRE_CRITICAL = new Set(['Tires', 'Wheels', 'Brakes', 'Steering', 'Headlights', 'Brake lights', 'Turn signals', 'Windshield', 'Seat belts', 'Visible leaks']);
+const STARTING_CHECKLISTS = {
+  pre: PRE_ITEMS.map((n) => ({ name: n, critical: PRE_CRITICAL.has(n) })),
+  post: ['Cab cleanliness', 'Cargo area cleanliness', 'Equipment returned', 'Moving blankets organized', 'Cargo straps organized', 'Trash removed', 'Vehicle secured', 'Keys returned'].map((n) => ({ name: n, critical: false })),
+};
 
 const INITIAL_LOCATIONS = ['Freeland, Washington', 'Oak Harbor, Washington'];
 // Departments requested by ownership (2026-11-29). The spec's original eight are archived, not deleted.
@@ -433,6 +680,9 @@ const DEFAULT_SETTINGS = {
   quiet_hours_end: '6',
   default_reminder_days: '90,60,30,14,7,0,-7',
   app_url: '',
+  default_inspection_days: '1,2,3,4,5,6',
+  pm_reminder_days: '14,7,0',
+  pm_reminder_miles: '500',
 };
 
 // Record categories for retention settings (spec Part Seven §40). Periods start unset on purpose:
@@ -514,6 +764,25 @@ function seedSystem(db) {
       insPerm.run(mgr.id, 'requests.review');
       db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (3, ?)').run(now);
     }
+    // Migration 4 (Phase 3): fleet permissions, vehicle link on documents, starting equipment list and inspection checklists.
+    if (!db.prepare('SELECT 1 FROM schema_migrations WHERE version = 4').get()) {
+      if (!db.prepare('PRAGMA table_info(documents)').all().some((c) => c.name === 'vehicle_id')) db.exec('ALTER TABLE documents ADD COLUMN vehicle_id INTEGER');
+      const admin = db.prepare("SELECT id FROM roles WHERE key = 'admin'").get();
+      ['fleet.view', 'fleet.manage', 'fleet.return_to_service', 'maintenance.manage'].forEach((p) => insPerm.run(admin.id, p));
+      const mgr = db.prepare("SELECT id FROM roles WHERE key = 'manager'").get();
+      insPerm.run(mgr.id, 'fleet.view');
+      const insItem = db.prepare('INSERT OR IGNORE INTO equipment_items (category, name, consumable, safety, created_at, updated_at) VALUES (?,?,?,?,?,?)');
+      for (const [cat, names, consumable, safety] of STARTING_EQUIPMENT) names.forEach((n) => insItem.run(cat, n, consumable, safety, now, now));
+      const insList = db.prepare("INSERT OR IGNORE INTO inspection_checklists (kind, classification, current_version, updated_at) VALUES (?, '', 1, ?)");
+      const insVer = db.prepare('INSERT OR IGNORE INTO inspection_checklist_versions (checklist_id, version, items_json, change_note, created_at) VALUES (?, 1, ?, ?, ?)');
+      for (const [kind, items] of Object.entries(STARTING_CHECKLISTS)) {
+        insList.run(kind, now);
+        const id = db.prepare("SELECT id FROM inspection_checklists WHERE kind = ? AND classification = ''").get(kind).id;
+        insVer.run(id, JSON.stringify(items), 'Starting list from the Crew Central specification. Review it against your vehicles and regulatory obligations.', now);
+      }
+      db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (4, ?)').run(now);
+    }
+    db.exec('CREATE INDEX IF NOT EXISTS idx_docs_vehicle ON documents(vehicle_id)');
     const insRet = db.prepare('INSERT OR IGNORE INTO retention_policies (category, label) VALUES (?, ?)');
     RETENTION_CATEGORIES.forEach(([k, l]) => insRet.run(k, l));
     // Owners always hold every permission, including ones added in later releases.

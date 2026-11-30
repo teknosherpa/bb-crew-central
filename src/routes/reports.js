@@ -21,7 +21,7 @@ function parseFilters(def, q) {
     const v = q[k];
     if (v === undefined || v === '') continue;
     if (k === 'from' || k === 'to') { if (isYmd(v)) f[k] = v; continue; }
-    if (['location', 'department', 'employee', 'actor', 'announcement', 'document', 'form'].includes(k)) { const n = parseInt(v, 10); if (n > 0) f[k] = n; continue; }
+    if (['location', 'department', 'employee', 'actor', 'announcement', 'document', 'form', 'vehicle'].includes(k)) { const n = parseInt(v, 10); if (n > 0) f[k] = n; continue; }
     if (k === 'doccategory') { if (require('./documents').CATEGORIES.includes(v)) f[k] = v; continue; }
     if (k === 'reqstatus') { if (v === 'open' || require('./requests').STATUSES.includes(v)) f[k] = v; continue; }
     if (k === 'category' && ANN_CATEGORIES.includes(v)) f[k] = v;
@@ -46,6 +46,7 @@ function describeFilters(db, f) {
     else if (k === 'announcement') val = name('announcements', v);
     else if (k === 'document') val = name('documents', v);
     else if (k === 'form') val = name('forms', v);
+    else if (k === 'vehicle') { const x = db.prepare('SELECT unit_number, name FROM vehicles WHERE id = ?').get(v); val = x ? `Unit ${x.unit_number} · ${x.name}` : `#${v}`; }
     else if (k === 'reqstatus') val = v === 'open' ? 'Open' : v;
     else if (FILTER_DEFS[k].type === 'select') val = (FILTER_DEFS[k].options.find(([o]) => o === v) || [, v])[1];
     parts.push(`${label}: ${val}`);
@@ -55,7 +56,7 @@ function describeFilters(db, f) {
 const periodText = (f) => (f.from || f.to ? `${f.from ? fmtDate(f.from) : 'Beginning of records'} – ${f.to ? fmtDate(f.to) : 'Today'} (Pacific)` : 'All dates');
 
 const canRun = (user, def) => [].concat(def.perm).some((p) => user.permissions.has(p));
-const REPORT_PERMS = ['reports.view', 'reports.confidential', 'documents.manage', 'documents.regulatory', 'forms.manage', 'retention.manage'];
+const REPORT_PERMS = ['reports.view', 'reports.confidential', 'documents.manage', 'documents.regulatory', 'forms.manage', 'retention.manage', 'fleet.view', 'fleet.manage', 'maintenance.manage'];
 function findReport(req, key) {
   const def = REPORTS.find((x) => x.key === key);
   if (!def) throw new HttpError(404, 'Report not found.');
@@ -122,6 +123,7 @@ function filterForm(req, def, f) {
       case 'document': { const D = require('./documents'); return field(d.label, html`<select name="${k}">${options(db.prepare('SELECT * FROM documents ORDER BY number DESC').all().filter((x) => D.canManageDoc(req.user, x)).map((x) => [x.id, `${x.number} · ${x.title}`]), v, { blank: 'All' })}</select>`); }
       case 'form': return field(d.label, html`<select name="${k}">${options(db.prepare("SELECT id, number, title FROM forms WHERE status <> 'draft' ORDER BY title").all().map((x) => [x.id, `${x.number} · ${x.title}`]), v, { blank: 'All' })}</select>`);
       case 'doccategory': { const D = require('./documents'); return field(d.label, html`<select name="${k}">${options(D.CATEGORIES.filter((c) => (D.REGULATORY.has(c) ? req.user.permissions.has('documents.regulatory') : req.user.permissions.has('documents.manage'))), v, { blank: 'All' })}</select>`); }
+      case 'vehicle': { const fl = req.app.locals.fleet; return field(d.label, html`<select name="${k}">${options(db.prepare('SELECT id, unit_number, name, location_id, status FROM vehicles ORDER BY unit_number').all().filter((x) => fl.inScope(req.user, x.location_id)).map((x) => [x.id, `Unit ${x.unit_number} · ${x.name}${x.status === 'retired' ? ' (retired)' : ''}`]), v, { blank: 'All' })}</select>`); }
       case 'reqstatus': return field(d.label, html`<select name="${k}">${options([['open', 'Open'], ...require('./requests').STATUSES], v, { blank: 'All' })}</select>`);
       default: return field(d.label, html`<input name="${k}" value="${v}" maxlength="60">`);
     }
@@ -288,4 +290,14 @@ r.post('/admin/employees/:id/package', confidential, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-module.exports = r;
+// Build one report as a file (used by packaged downloads such as the vehicle file). Recorded like any download.
+async function reportFile(req, key, f, format = 'pdf') {
+  const def = findReport(req, key);
+  const result = runReport(req, def, f);
+  const number = recordRun(req, def, format, f, result.rows.length);
+  const m = meta(req, def, f, number);
+  const buf = format === 'csv' ? Buffer.from(toCsv(result)) : format === 'xlsx' ? Buffer.from(await toXlsx(result, m)) : await toPdf(result, m);
+  return { buf, number, title: def.title, rows: result.rows.length };
+}
+
+module.exports = Object.assign(r, { reportFile, canRun });

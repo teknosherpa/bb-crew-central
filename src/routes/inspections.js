@@ -1,0 +1,328 @@
+'use strict';
+// Pre-trip and post-trip vehicle inspections, defects, corrections and management review.
+const express = require('express');
+const { html, str, nowIso, fmtDate, fmtDateTime, isYmd, pacificToday, displayName, randomToken, HttpError } = require('../util');
+const { csrfField, options, field, empty, pill } = require('../ui');
+const { STATUS, intOr } = require('../fleet');
+
+const r = express.Router();
+const login = (req, res, next) => req.app.locals.auth.requireLogin(req, res, next);
+const perm = (...p) => (req, res, next) => req.app.locals.auth.requirePerm(...p)(req, res, next);
+
+const KIND = { pre: 'Pre-trip', post: 'Post-trip' };
+const RESULTS = ['Pass', 'Defect Identified', 'Not Applicable'];
+const FUEL = ['Empty', '1/4', '1/2', '3/4', 'Full'];
+const PRE_SECTIONS = [['existing_damage', 'Existing damage (already known)'], ['new_damage', 'Newly discovered damage'], ['mechanical', 'Mechanical concerns'], ['safety', 'Safety concerns'], ['comments', 'Additional driver comments']];
+const POST_SECTIONS = [['new_damage', 'Newly discovered damage'], ['mechanical', 'Mechanical concerns'], ['comments', 'Additional comments']];
+const ACK = 'I completed this inspection personally and accurately, and the results above are true to the best of my knowledge.';
+
+function checklistFor(db, kind, classification) {
+  const c = db.prepare('SELECT * FROM inspection_checklists WHERE kind = ? AND classification = ?').get(kind, classification || '')
+    || db.prepare("SELECT * FROM inspection_checklists WHERE kind = ? AND classification = ''").get(kind);
+  const v = db.prepare('SELECT * FROM inspection_checklist_versions WHERE checklist_id = ? AND version = ?').get(c.id, c.current_version);
+  return { checklist: c, version: v, items: JSON.parse(v.items_json) };
+}
+
+function canSee(req, i) {
+  if (i.user_id === req.user.id) return true;
+  return req.user.permissions.has('fleet.view') && req.app.locals.fleet.inScope(req.user, i.location_id);
+}
+
+// ---------- Employee: start and submit ----------
+r.get('/inspections/new', login, (req, res) => {
+  const { db, fleet } = req.app.locals;
+  const kind = KIND[req.query.kind] ? req.query.kind : 'pre';
+  const v = req.query.vehicle && fleet.get(req.query.vehicle);
+  if (!v || v.status === 'retired') {
+    const vs = db.prepare("SELECT v.*, l.name location_name FROM vehicles v LEFT JOIN locations l ON l.id = v.location_id WHERE v.status <> 'retired' ORDER BY (v.location_id = ?) DESC, v.unit_number").all(req.user.primary_location_id || 0);
+    return res.page({
+      title: `${KIND[kind]} inspection`,
+      body: html`<h1>${KIND[kind]} inspection</h1><p>Which vehicle? You can also scan the QR code inside the truck.</p>
+      ${vs.length ? html`<div class="stack-sm">${vs.map((x) => html`<a class="ann-card" href="/inspections/new?vehicle=${x.id}&kind=${kind}"><div class="ann-title">Unit ${x.unit_number} · ${x.name}</div><div class="muted small">${x.location_name || ''} · ${STATUS[x.status]}</div></a>`)}</div>` : empty('No vehicles have been added yet.')}`,
+    });
+  }
+  const { version, items } = checklistFor(db, kind, v.classification);
+  const sections = kind === 'pre' ? PRE_SECTIONS : POST_SECTIONS;
+  const name = `insp-${v.id}-${kind}-v${version.id}`;
+  res.page({
+    title: `${KIND[kind]}: Unit ${v.unit_number}`,
+    body: html`<p><a href="/fleet/${v.id}">← Unit ${v.unit_number}</a></p>${require('./fleet').banner(v)}
+    <form method="post" enctype="multipart/form-data" action="/inspections" class="card stack form-fill" data-autosave="${name}">${csrfField(req)}
+      <input type="hidden" name="vehicle_id" value="${v.id}"><input type="hidden" name="kind" value="${kind}"><input type="hidden" name="checklist_version_id" value="${version.id}"><input type="hidden" name="client_token" value="${randomToken(18)}">
+      <div class="muted small">${displayName(req.user)} · ${fmtDate(pacificToday())}</div><h1>${KIND[kind]} inspection: Unit ${v.unit_number}</h1>
+      ${field(kind === 'pre' ? 'Starting mileage (odometer)' : 'Ending mileage (odometer)', html`<input name="mileage" inputmode="numeric" maxlength="8" required>`, v.mileage !== null ? `Last recorded: ${v.mileage.toLocaleString()}` : null)}
+      ${kind === 'post' ? field('Fuel level', html`<select name="fuel" required>${options(FUEL, null, { blank: 'Choose…' })}</select>`) : ''}
+      <h2>Checklist</h2><p class="small muted">Mark each item. Items marked <span class="pill critical">Critical</span> put the vehicle out of service if a defect is found.</p>
+      ${items.map((it, i) => html`<fieldset class="plain insp-item"><legend class="lbl">${it.name} ${it.critical ? pill('Critical', 'critical') : ''}</legend>
+        <div class="choice-row">${RESULTS.map((o) => html`<label class="check big"><input type="radio" name="r_${i}" value="${o}" required> ${o === 'Defect Identified' ? 'Defect' : o === 'Not Applicable' ? 'N/A' : o}</label>`)}</div>
+        <div class="ff" data-show-field="r_${i}" data-show-value="Defect Identified">
+          ${field('Describe the defect', html`<textarea name="d_${i}" rows="2" maxlength="1000"></textarea>`)}
+          ${field('Photo (if safe)', html`<input type="file" name="file_f${i}" accept="image/*" capture="environment">`)}</div></fieldset>`)}
+      <h2>Notes</h2>${sections.map(([k, l]) => field(l, html`<textarea name="x_${k}" rows="2" maxlength="2000"></textarea>`))}
+      ${field('Photos of damage or concerns (optional)', html`<input type="file" name="files" accept="image/*,video/mp4,video/quicktime" multiple>`)}
+      <label class="check big danger-check"><input type="checkbox" name="unsafe" value="1"> This vehicle is NOT safe to drive</label>
+      <label class="check big"><input type="checkbox" name="ack" value="1" required> ${ACK}</label>
+      <button class="btn btn-primary btn-lg" data-once>Submit inspection</button></form>`,
+  });
+});
+
+r.post('/inspections', login, (req, res, next) => {
+  const { db, fleet, svc, audit, saveUploads } = req.app.locals;
+  const v = fleet.get(req.body.vehicle_id);
+  const kind = KIND[req.body.kind] ? req.body.kind : null;
+  if (!v || !kind || v.status === 'retired') return next(new HttpError(400, 'Choose a vehicle in use.'));
+  const token = str(req.body.client_token, 40) || null;
+  const dup = token && db.prepare('SELECT id FROM inspections WHERE client_token = ?').get(token);
+  if (dup) return res.redirect(`/inspections/${dup.id}?done=1`);
+  const cv = db.prepare('SELECT * FROM inspection_checklist_versions WHERE id = ?').get(Number(req.body.checklist_version_id));
+  if (!cv || cv.id !== checklistFor(db, kind, v.classification).version.id) { res.flash('error', 'The checklist was updated while you were filling it in. Please check the items and submit again.'); return res.redirect(`/inspections/new?vehicle=${v.id}&kind=${kind}`); }
+  const items = JSON.parse(cv.items_json);
+  const errs = [];
+  const results = items.map((it, i) => {
+    const res1 = RESULTS.includes(req.body[`r_${i}`]) ? req.body[`r_${i}`] : null;
+    const desc = str(req.body[`d_${i}`], 1000);
+    if (!res1) errs.push(`Mark “${it.name}”.`);
+    if (res1 === 'Defect Identified' && !desc) errs.push(`Describe the defect for “${it.name}”.`);
+    return { item: it.name, critical: !!it.critical, result: res1, note: res1 === 'Defect Identified' ? desc : null, idx: i };
+  });
+  const miles = intOr(req.body.mileage);
+  if (miles === null) errs.push('Enter the odometer reading.');
+  if (!req.body.ack) errs.push('Confirm the inspection statement.');
+  if (kind === 'post' && !FUEL.includes(req.body.fuel)) errs.push('Choose the fuel level.');
+  if (!errs.length && v.mileage !== null && miles < v.mileage) errs.push(`Mileage ${miles.toLocaleString()} is lower than the last recorded ${v.mileage.toLocaleString()}. Check the odometer.`);
+  if (errs.length) {
+    (req.files || []).forEach((x) => { try { require('fs').unlinkSync(x.path); } catch { /* ignore */ } });
+    res.flash('error', errs.slice(0, 4).join(' '));
+    return res.redirect(`/inspections/new?vehicle=${v.id}&kind=${kind}`);
+  }
+  const extra = {};
+  for (const [k] of kind === 'pre' ? PRE_SECTIONS : POST_SECTIONS) { const t = str(req.body[`x_${k}`], 2000); if (t) extra[k] = t; }
+  if (kind === 'post') extra.fuel = req.body.fuel;
+  const unsafe = !!req.body.unsafe;
+  if (unsafe) extra.unsafe = true;
+  const defects = results.filter((x) => x.result === 'Defect Identified');
+  const critical = unsafe || defects.some((d) => d.critical);
+  const files = req.files || [];
+  const now = nowIso();
+  let id;
+  try {
+    id = db.transaction(() => {
+      const statusBefore = v.status;
+      const newId = Number(db.prepare(`INSERT INTO inspections (number, vehicle_id, user_id, location_id, kind, checklist_version_id, mileage, results_json, extra_json, defect_count, critical, vehicle_status_at, ack_statement, client_token, inspection_date, submitted_at)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(svc.nextNumber('inspections', 'INSP-', 6), v.id, req.user.id, v.location_id, kind, cv.id, miles, JSON.stringify(results.map(({ idx, ...x }) => x)),
+        JSON.stringify(extra), defects.length + (unsafe && !defects.length ? 1 : 0), critical ? 1 : 0, statusBefore, ACK, token, pacificToday(), now).lastInsertRowid);
+      fleet.recordMileage(req, v, miles, `${KIND[kind]} inspection`, newId);
+      const insD = db.prepare('INSERT INTO inspection_defects (inspection_id, vehicle_id, item, description, critical, created_at) VALUES (?,?,?,?,?,?)');
+      for (const d of defects) insD.run(newId, v.id, d.item, d.note, d.critical ? 1 : 0, now);
+      if (unsafe) insD.run(newId, v.id, 'Driver reported vehicle unsafe to drive', extra.safety || extra.mechanical || extra.comments || 'Driver marked the vehicle unsafe to drive.', 1, now);
+      return newId;
+    })();
+  } catch (e) { return next(e); }
+  // Photos: per-item photos are labeled with the item name, general photos as "general"
+  for (const it of results) {
+    req.files = files.filter((x) => x.fieldname === `file_f${it.idx}`);
+    if (req.files.length) saveUploads(req, 'inspection_photo', 'inspection', id);
+  }
+  req.files = files.filter((x) => x.fieldname === 'files').slice(0, 8);
+  saveUploads(req, 'inspection_photo', 'inspection', id);
+  req.files = files;
+  const insp = db.prepare('SELECT * FROM inspections WHERE id = ?').get(id);
+  audit.log(req, 'inspection.submitted', { entityType: 'inspection', entityId: id, after: { number: insp.number, vehicle: v.unit_number, kind, mileage: miles, defects: insp.defect_count, critical } });
+  if (defects.length || unsafe) {
+    const ids = db.prepare('SELECT id FROM inspection_defects WHERE inspection_id = ?').all(id).map((x) => x.id);
+    const mr = require('./maintenance').createMaintenance(req, {
+      subjectType: 'vehicle', vehicleId: v.id, locationId: v.location_id, category: 'Inspection defect',
+      description: db.prepare('SELECT item, description FROM inspection_defects WHERE inspection_id = ?').all(id).map((d) => `${d.item}: ${d.description}`).join('\n'),
+      safety: critical, priority: critical ? 'Critical Safety Issue' : 'Moderate', sourceType: 'inspection', sourceId: id, notify: false,
+    });
+    db.prepare(`UPDATE inspection_defects SET maintenance_request_id = ? WHERE id IN (${ids.map(() => '?').join(',')})`).run(mr, ...ids);
+    if (critical && v.status !== 'out_of_service') fleet.setStatus(req, v, 'out_of_service', { kind: 'out_of_service', reason: `Critical defect reported on ${insp.number}`, sourceType: 'inspection', sourceId: id });
+    else if (!critical && ['available', 'assigned', 'in_service'].includes(v.status)) fleet.setStatus(req, v, 'maintenance_required', { reason: `Defect reported on ${insp.number}`, sourceType: 'inspection', sourceId: id });
+    const managers = [...new Set([...svc.usersWithPermission('fleet.manage'), ...(v.maint_owner_id ? [v.maint_owner_id] : [])])].filter((x) => x !== req.user.id);
+    svc.notify(managers, {
+      kind: 'fleet', priority: critical ? 'urgent' : 'normal',
+      title: critical ? `CRITICAL defect: Unit ${v.unit_number} placed OUT OF SERVICE` : `Defect reported on Unit ${v.unit_number}`,
+      body: `${insp.number} by ${displayName(req.user)}: ${defects.map((d) => d.item).join(', ') || 'unsafe to drive'}`, link: `/inspections/${id}`,
+    });
+  }
+  res.flash(critical ? 'error' : 'ok', critical ? 'Inspection saved. A critical defect was reported, so this vehicle is now OUT OF SERVICE. Do not drive it. Management has been notified.' : defects.length ? 'Inspection saved. Management has been notified of the defects.' : 'Inspection saved. Thank you.');
+  res.redirect(`/inspections/${id}?done=1`);
+});
+
+// ---------- View, correct defects, review ----------
+function loadInspection(req, id) {
+  const { db } = req.app.locals;
+  const i = db.prepare(`SELECT i.*, v.unit_number, v.name vehicle_name, v.status vehicle_status, u.legal_name, u.preferred_name, u.employee_number, l.name location_name, cv.version checklist_version,
+      rv.legal_name reviewer FROM inspections i JOIN vehicles v ON v.id = i.vehicle_id JOIN users u ON u.id = i.user_id LEFT JOIN locations l ON l.id = i.location_id
+      JOIN inspection_checklist_versions cv ON cv.id = i.checklist_version_id LEFT JOIN users rv ON rv.id = i.reviewed_by WHERE i.id = ?`).get(Number(id));
+  if (!i || !canSee(req, i)) throw new HttpError(404, 'Inspection not found.');
+  return i;
+}
+
+r.get('/inspections/:id', login, (req, res, next) => {
+  if (!/^\d+$/.test(req.params.id)) return next('route');
+  const { db } = req.app.locals;
+  let i; try { i = loadInspection(req, req.params.id); } catch (e) { return next(e); }
+  const results = JSON.parse(i.results_json); const extra = JSON.parse(i.extra_json);
+  const defects = db.prepare('SELECT d.*, u.legal_name resolver FROM inspection_defects d LEFT JOIN users u ON u.id = d.resolved_by WHERE inspection_id = ? ORDER BY d.id').all(i.id);
+  const photos = db.prepare("SELECT id, original_name FROM files WHERE entity_type = 'inspection' AND entity_id = ?").all(i.id);
+  const canFix = req.user.permissions.has('maintenance.manage') || req.user.permissions.has('fleet.manage');
+  const labels = Object.fromEntries([...PRE_SECTIONS, ...POST_SECTIONS]);
+  res.page({
+    title: i.number,
+    body: html`<p class="no-print"><a href="/fleet/${i.vehicle_id}">← Unit ${i.unit_number}</a>${req.user.permissions.has('fleet.view') ? html` · <a href="/admin/inspections">All inspections</a>` : ''}</p>
+    ${req.query.done ? html`<div data-clear-draft="insp-${i.vehicle_id}-${i.kind}-v${i.checklist_version_id}"></div>` : ''}
+    <article class="card"><div class="muted small">${i.number} · checklist version ${i.checklist_version}</div><h1>${KIND[i.kind]} inspection: Unit ${i.unit_number}</h1>
+      <div class="btn-row no-print"><button class="btn btn-sm" type="button" data-print>Print</button><a class="btn btn-sm" href="/inspections/${i.id}/pdf">Download PDF</a></div>
+      <dl class="kv"><dt>Driver</dt><dd>${displayName(i)} (${i.employee_number})</dd><dt>Date and time</dt><dd>${fmtDateTime(i.submitted_at)}</dd><dt>Location</dt><dd>${i.location_name || ''}</dd>
+        <dt>${i.kind === 'pre' ? 'Starting' : 'Ending'} mileage</dt><dd>${i.mileage !== null ? i.mileage.toLocaleString() : ''}</dd>${extra.fuel ? html`<dt>Fuel level</dt><dd>${extra.fuel}</dd>` : ''}
+        <dt>Result</dt><dd>${i.critical ? pill('Critical defect', 'critical') : i.defect_count ? pill(`${i.defect_count} defect${i.defect_count > 1 ? 's' : ''}`, 'important') : pill('No defects', 'ok')}${extra.unsafe ? html` ${pill('Driver marked unsafe to drive', 'critical')}` : ''}</dd>
+        <dt>Driver statement</dt><dd>${i.ack_statement}</dd></dl>
+      <div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Item</th><th>Result</th><th>Details</th></tr></thead><tbody>
+        ${results.map((x) => html`<tr><td>${x.item}${x.critical ? ' *' : ''}</td><td>${x.result === 'Defect Identified' ? pill('Defect', x.critical ? 'critical' : 'important') : x.result}</td><td>${x.note || ''}</td></tr>`)}</tbody></table></div>
+      <p class="small muted">* Critical item</p>
+      ${Object.entries(extra).filter(([k]) => labels[k]).map(([k, t]) => html`<h3>${labels[k]}</h3><div class="pre">${t}</div>`)}
+      ${photos.length ? html`<h3>Photos</h3><div class="attach-row">${photos.map((p) => html`<a href="/files/${p.id}" target="_blank" rel="noopener"><img src="/files/${p.id}" alt="${p.original_name}" class="attach-img"></a>`)}</div>` : ''}
+    </article>
+    ${defects.length ? html`<section class="card" id="defects"><h2>Defects and corrections</h2>${defects.map((d) => html`<div class="box stack-sm">
+      <div>${d.critical ? pill('Critical', 'critical') : pill('Defect', 'important')} <b>${d.item}</b>: ${d.description}</div>
+      ${d.maintenance_request_id ? html`<div class="small"><a href="/maintenance/${d.maintenance_request_id}">Maintenance request</a></div>` : ''}
+      ${d.status === 'open' ? (canFix ? html`<form method="post" action="/inspections/defects/${d.id}/resolve" class="stack-sm">${csrfField(req)}
+          <div class="grid-2"><select name="status" aria-label="Outcome">${options([['corrected', 'Corrected'], ['no_repair_needed', 'Checked: no repair needed']], 'corrected')}</select><input name="resolution" required maxlength="1000" placeholder="What was done?" aria-label="Resolution"></div>
+          <input name="certification" maxlength="300" placeholder="Mechanic or driver certification, if applicable (name, date)" aria-label="Certification"><div><button class="btn btn-sm">Record correction</button></div></form>` : html`<div class="small">${pill('Open', 'important')} Waiting for correction.</div>`)
+        : html`<div class="small">${pill(d.status === 'corrected' ? 'Corrected' : 'No repair needed', 'ok')} ${fmtDateTime(d.resolved_at)} by ${d.resolver || ''}: ${d.resolution}${d.certification ? html`<div>Certification: ${d.certification}</div>` : ''}</div>`}
+      </div>`)}${i.vehicle_status === 'out_of_service' ? html`<p class="small">The vehicle stays out of service until someone authorized returns it to service from the <a href="/admin/fleet/${i.vehicle_id}">vehicle record</a>.</p>` : ''}</section>` : ''}
+    <section class="card"><h2>Management review</h2>${i.reviewed_at ? html`<p>Reviewed by ${i.reviewer} on ${fmtDateTime(i.reviewed_at)}${i.review_note ? html`: ${i.review_note}` : ''}</p>`
+      : req.user.permissions.has('fleet.manage') ? html`<form method="post" action="/inspections/${i.id}/review" class="row-form">${csrfField(req)}<input name="note" maxlength="500" placeholder="Review note (optional)" aria-label="Review note"><button class="btn">Mark reviewed</button></form>` : html`<p class="muted">Not reviewed yet.</p>`}</section>`,
+  });
+});
+
+r.post('/inspections/defects/:id/resolve', perm('maintenance.manage', 'fleet.manage'), (req, res, next) => {
+  const { db, audit } = req.app.locals;
+  const d = db.prepare('SELECT * FROM inspection_defects WHERE id = ?').get(Number(req.params.id));
+  if (!d) return next(new HttpError(404, 'Defect not found.'));
+  let i; try { i = loadInspection(req, d.inspection_id); } catch (e) { return next(e); }
+  if (d.status !== 'open') return next(new HttpError(400, 'Already resolved.'));
+  const st = ['corrected', 'no_repair_needed'].includes(req.body.status) ? req.body.status : null;
+  const resolution = str(req.body.resolution, 1000);
+  if (!st || !resolution) return next(new HttpError(400, 'Say what was done.'));
+  db.prepare('UPDATE inspection_defects SET status = ?, resolved_by = ?, resolved_at = ?, resolution = ?, certification = ? WHERE id = ?').run(st, req.user.id, nowIso(), resolution, str(req.body.certification, 300) || null, d.id);
+  audit.log(req, 'inspection.defect_resolved', { entityType: 'inspection', entityId: i.id, after: { defect: d.item, outcome: st, certification: str(req.body.certification, 300) || null }, reason: resolution });
+  res.flash('ok', i.vehicle_status === 'out_of_service' && d.critical ? 'Correction recorded. The vehicle is still out of service until someone authorized returns it to service.' : 'Correction recorded.');
+  res.redirect(`/inspections/${i.id}#defects`);
+});
+
+r.post('/inspections/:id/review', perm('fleet.manage'), (req, res, next) => {
+  const { db, audit } = req.app.locals;
+  let i; try { i = loadInspection(req, req.params.id); } catch (e) { return next(e); }
+  if (i.reviewed_at) return next(new HttpError(400, 'Already reviewed.'));
+  db.prepare('UPDATE inspections SET reviewed_by = ?, reviewed_at = ?, review_note = ? WHERE id = ?').run(req.user.id, nowIso(), str(req.body.note, 500) || null, i.id);
+  audit.log(req, 'inspection.reviewed', { entityType: 'inspection', entityId: i.id, after: { note: str(req.body.note, 500) || null } });
+  res.flash('ok', 'Marked reviewed.');
+  res.redirect(`/inspections/${i.id}`);
+});
+
+r.get('/inspections/:id/pdf', login, async (req, res, next) => {
+  const { db, settings, audit } = req.app.locals;
+  let i; try { i = loadInspection(req, req.params.id); } catch (e) { return next(e); }
+  const extra = JSON.parse(i.extra_json); const s = settings();
+  const labels = Object.fromEntries([...PRE_SECTIONS, ...POST_SECTIONS]);
+  const rows = JSON.parse(i.results_json).map((x) => ({ item: x.item + (x.critical ? ' *' : ''), result: x.result, note: x.note || '' }));
+  for (const [k, t] of Object.entries(extra)) if (labels[k]) rows.push({ item: labels[k], result: '', note: t });
+  for (const d of db.prepare('SELECT d.*, u.legal_name FROM inspection_defects d LEFT JOIN users u ON u.id = d.resolved_by WHERE inspection_id = ?').all(i.id)) {
+    rows.push({ item: `Correction: ${d.item}`, result: d.status === 'open' ? 'OPEN' : d.status === 'corrected' ? 'Corrected' : 'No repair needed', note: d.status === 'open' ? '' : `${fmtDateTime(d.resolved_at)} ${d.legal_name}: ${d.resolution}${d.certification ? ` (Certification: ${d.certification})` : ''}` });
+  }
+  const { toPdf } = require('../reports/render');
+  const pdf = await toPdf({
+    columns: [{ key: 'item', label: 'Item', w: 1.4 }, { key: 'result', label: 'Result', w: 0.9 }, { key: 'note', label: 'Details', w: 2.6 }], rows,
+    summary: [['Vehicle', `Unit ${i.unit_number} · ${i.vehicle_name}`], ['Driver', `${displayName(i)} [${i.employee_number}]`], ['Submitted', fmtDateTime(i.submitted_at)], ['Location', i.location_name || ''],
+      ['Mileage', i.mileage !== null ? i.mileage.toLocaleString() : ''], ...(extra.fuel ? [['Fuel level', extra.fuel]] : []), ['Checklist version', String(i.checklist_version)], ['Driver statement', i.ack_statement],
+      ['Management review', i.reviewed_at ? `${i.reviewer}, ${fmtDateTime(i.reviewed_at)}${i.review_note ? `: ${i.review_note}` : ''}` : 'Not reviewed']],
+  }, { companyName: s.company_name, title: `${KIND[i.kind]} Inspection ${i.number}`, number: i.number, period: fmtDate(i.inspection_date), filtersText: '* = critical item',
+    generatedAt: fmtDateTime(nowIso()), generatedBy: `${displayName(req.user)} [${req.user.employee_number}]`, confidentiality: s.report_confidentiality, confidentialityShort: 'CONFIDENTIAL', footer: s.report_footer, logoPath: null });
+  audit.log(req, 'inspection.downloaded', { entityType: 'inspection', entityId: i.id });
+  res.set('Cache-Control', 'private, no-store').type('application/pdf').attachment(`${i.number}_Unit_${i.unit_number}.pdf`).send(pdf);
+});
+
+// ---------- Management list and checklist settings ----------
+r.get('/admin/inspections', perm('fleet.view'), (req, res) => {
+  const { db, fleet } = req.app.locals;
+  const sc = fleet.scope(req.user);
+  const w = []; const p = [];
+  const veh = Number(req.query.vehicle) || null; const kind = KIND[req.query.kind] ? req.query.kind : null;
+  if (veh) { w.push('i.vehicle_id = ?'); p.push(veh); }
+  if (kind) { w.push('i.kind = ?'); p.push(kind); }
+  if (req.query.defects === '1') w.push('i.defect_count > 0');
+  if (req.query.unreviewed === '1') w.push('i.reviewed_at IS NULL');
+  if (sc) { w.push(`i.location_id IN (${sc.map(() => '?').join(',') || 0})`); p.push(...sc); }
+  const rows = db.prepare(`SELECT i.*, v.unit_number, u.legal_name, u.preferred_name FROM inspections i JOIN vehicles v ON v.id = i.vehicle_id JOIN users u ON u.id = i.user_id
+    ${w.length ? `WHERE ${w.join(' AND ')}` : ''} ORDER BY i.id DESC LIMIT 300`).all(...p);
+  const vs = db.prepare('SELECT id, unit_number, name FROM vehicles ORDER BY unit_number').all();
+  res.page({
+    title: 'Inspections', wide: true,
+    body: html`<p><a href="/admin/fleet">← Fleet</a></p><div class="page-head"><h1>Inspections</h1><div class="btn-row"><a class="btn" href="/reports/missing-inspections">Missing inspections</a><a class="btn" href="/reports/inspection-log">Reports</a>
+      ${req.user.permissions.has('fleet.manage') ? html`<a class="btn" href="/admin/inspection-checklists">Checklist items</a>` : ''}</div></div>
+    <form class="filters" method="get"><select name="vehicle" aria-label="Vehicle">${options(vs.map((x) => [x.id, `Unit ${x.unit_number} · ${x.name}`]), veh, { blank: 'All vehicles' })}</select>
+      <select name="kind" aria-label="Type">${options(Object.entries(KIND), kind, { blank: 'Pre and post' })}</select>
+      <label class="check"><input type="checkbox" name="defects" value="1" ${req.query.defects === '1' ? 'checked' : ''}> With defects</label>
+      <label class="check"><input type="checkbox" name="unreviewed" value="1" ${req.query.unreviewed === '1' ? 'checked' : ''}> Not reviewed</label><button class="btn">Filter</button></form>
+    ${rows.length ? html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Inspection</th><th>Vehicle</th><th>Type</th><th>Driver</th><th>Submitted</th><th>Mileage</th><th>Result</th><th>Reviewed</th></tr></thead><tbody>
+    ${rows.map((i) => html`<tr><td><a href="/inspections/${i.id}">${i.number}</a></td><td>Unit ${i.unit_number}</td><td>${KIND[i.kind]}</td><td>${displayName(i)}</td><td>${fmtDateTime(i.submitted_at)}</td><td>${i.mileage !== null ? i.mileage.toLocaleString() : ''}</td>
+      <td>${i.critical ? pill('Critical', 'critical') : i.defect_count ? pill(`${i.defect_count} defect${i.defect_count > 1 ? 's' : ''}`, 'important') : pill('Pass', 'ok')}</td><td>${i.reviewed_at ? '✓' : ''}</td></tr>`)}</tbody></table></div>` : empty('No inspections match.')}`,
+  });
+});
+
+r.get('/admin/inspection-checklists', perm('fleet.manage'), (req, res) => {
+  const { db } = req.app.locals;
+  const lists = db.prepare('SELECT c.*, v.items_json, v.created_at ver_at, v.change_note FROM inspection_checklists c JOIN inspection_checklist_versions v ON v.checklist_id = c.id AND v.version = c.current_version ORDER BY c.classification, c.kind').all();
+  const classes = db.prepare("SELECT DISTINCT classification FROM vehicles WHERE classification IS NOT NULL AND classification <> '' ORDER BY 1").all().map((x) => x.classification);
+  res.page({
+    title: 'Inspection checklists', wide: true,
+    body: html`<p><a href="/admin/inspections">← Inspections</a></p><h1>Inspection checklist items</h1>
+    <div class="banner warn">The starting items come from the Crew Central specification. Review them against your vehicles and your regulatory obligations. Put <b>*</b> in front of an item to make it <b>critical</b>: a defect on a critical item puts the vehicle out of service automatically.</div>
+    ${lists.map((c) => html`<form method="post" action="/admin/inspection-checklists/${c.id}" class="card stack">${csrfField(req)}
+      <h2>${KIND[c.kind]} ${c.classification ? html`for “${c.classification}”` : '(all vehicles)'} <span class="muted small">version ${c.current_version}</span></h2>
+      ${field('Items (one per line; * = critical)', html`<textarea name="items" rows="12" maxlength="6000">${JSON.parse(c.items_json).map((it) => `${it.critical ? '* ' : ''}${it.name}`).join('\n')}</textarea>`)}
+      ${field('What changed? (required)', html`<input name="change_note" required maxlength="300">`)}
+      <div><button class="btn">Publish new version</button></div><p class="small muted">Inspections already submitted keep the exact version they used.</p></form>`)}
+    ${classes.length ? html`<form method="post" action="/admin/inspection-checklists" class="card row-form">${csrfField(req)}<b>Separate checklist for a classification:</b>
+      <select name="kind" aria-label="Type">${options(Object.entries(KIND), 'pre')}</select><select name="classification" aria-label="Classification">${options(classes, null)}</select><button class="btn">Create (starts as a copy)</button></form>` : ''}`,
+  });
+});
+r.post('/admin/inspection-checklists', perm('fleet.manage'), (req, res, next) => {
+  const { db, audit } = req.app.locals;
+  const kind = KIND[req.body.kind] ? req.body.kind : null; const cls = str(req.body.classification, 80);
+  if (!kind || !cls) return next(new HttpError(400, 'Choose a type and classification.'));
+  if (db.prepare('SELECT 1 FROM inspection_checklists WHERE kind = ? AND classification = ?').get(kind, cls)) return next(new HttpError(400, 'That checklist already exists.'));
+  const base = checklistFor(db, kind, '');
+  const now = nowIso();
+  const id = db.transaction(() => {
+    const cid = Number(db.prepare('INSERT INTO inspection_checklists (kind, classification, current_version, updated_at) VALUES (?,?,1,?)').run(kind, cls, now).lastInsertRowid);
+    db.prepare('INSERT INTO inspection_checklist_versions (checklist_id, version, items_json, change_note, created_by, created_at) VALUES (?,1,?,?,?,?)').run(cid, base.version.items_json, `Copied from the all-vehicles ${KIND[kind]} list`, req.user.id, now);
+    return cid;
+  })();
+  audit.log(req, 'inspection_checklist.created', { entityType: 'inspection_checklist', entityId: id, after: { kind, classification: cls } });
+  res.redirect('/admin/inspection-checklists');
+});
+r.post('/admin/inspection-checklists/:id', perm('fleet.manage'), (req, res, next) => {
+  const { db, audit } = req.app.locals;
+  const c = db.prepare('SELECT * FROM inspection_checklists WHERE id = ?').get(Number(req.params.id));
+  if (!c) return next(new HttpError(404, 'Checklist not found.'));
+  const note = str(req.body.change_note, 300);
+  const items = [...new Map(str(req.body.items, 6000).split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => {
+    const critical = l.startsWith('*'); const name = l.replace(/^\*\s*/, '').slice(0, 120); return [name, { name, critical }];
+  })).values()];
+  if (!items.length || !note) return next(new HttpError(400, 'Enter at least one item and what changed.'));
+  if (items.length > 80) return next(new HttpError(400, 'Up to 80 items.'));
+  const before = JSON.parse(db.prepare('SELECT items_json FROM inspection_checklist_versions WHERE checklist_id = ? AND version = ?').get(c.id, c.current_version).items_json);
+  const v = c.current_version + 1;
+  db.transaction(() => {
+    db.prepare('INSERT INTO inspection_checklist_versions (checklist_id, version, items_json, change_note, created_by, created_at) VALUES (?,?,?,?,?,?)').run(c.id, v, JSON.stringify(items), note, req.user.id, nowIso());
+    db.prepare('UPDATE inspection_checklists SET current_version = ?, updated_at = ? WHERE id = ?').run(v, nowIso(), c.id);
+  })();
+  audit.log(req, 'inspection_checklist.revised', { entityType: 'inspection_checklist', entityId: c.id, before: { version: c.current_version, items: before.length, critical: before.filter((x) => x.critical).map((x) => x.name) }, after: { version: v, items: items.length, critical: items.filter((x) => x.critical).map((x) => x.name) }, reason: note });
+  res.flash('ok', `Version ${v} published.`);
+  res.redirect('/admin/inspection-checklists');
+});
+
+module.exports = Object.assign(r, { KIND, checklistFor });

@@ -56,6 +56,8 @@ r.get('/', login, (req, res) => {
   const formsDue = require('./forms').myForms(req).filter((f) => f.doneThisPeriod === false);
   const needInfo = db.prepare("SELECT id, number, title FROM requests WHERE submitted_by = ? AND status = 'Awaiting Information'").all(u.id);
   const quick = [
+    ['/inspections/new', 'truck', 'Vehicle Inspection'],
+    ['/maintenance/new', 'wrench', 'Report a Vehicle or Equipment Problem'],
     ['/forms', 'check', 'Forms & Checklists'],
     ['/documents', 'file', 'Company Documents'],
     ['/requests/new', 'edit', 'Make a Request'],
