@@ -21,7 +21,7 @@ function parseFilters(def, q) {
     const v = q[k];
     if (v === undefined || v === '') continue;
     if (k === 'from' || k === 'to') { if (isYmd(v)) f[k] = v; continue; }
-    if (['location', 'department', 'employee', 'actor', 'announcement', 'document', 'form', 'vehicle', 'job', 'incident', 'scope', 'course', 'channel', 'competition'].includes(k)) { const n = parseInt(v, 10); if (n > 0) f[k] = n; continue; }
+    if (['location', 'department', 'employee', 'actor', 'announcement', 'document', 'form', 'vehicle', 'job', 'incident', 'scope', 'course', 'channel', 'competition', 'snapshot', 'case'].includes(k)) { const n = parseInt(v, 10); if (n > 0) f[k] = n; continue; }
     if (k === 'doccategory') { if (require('./documents').CATEGORIES.includes(v)) f[k] = v; continue; }
     if (k === 'reqstatus') { if (v === 'open' || require('./requests').STATUSES.includes(v)) f[k] = v; continue; }
     if (k === 'category' && ANN_CATEGORIES.includes(v)) f[k] = v;
@@ -50,6 +50,8 @@ function describeFilters(db, f) {
     else if (k === 'course' || k === 'competition') { const x = db.prepare(`SELECT number, ${k === 'course' ? 'title' : 'name'} t FROM ${k === 'course' ? 'courses' : 'competitions'} WHERE id = ?`).get(v); val = x ? `${x.number} ${x.t}` : `#${v}`; }
     else if (k === 'channel') { const x = db.prepare('SELECT * FROM channels WHERE id = ?').get(v); val = x ? (x.kind === 'direct' ? `Private conversation: ${require('./messages').channelName(db, x, 0)}` : x.name) : `#${v}`; }
     else if (k === 'vehicle') { const x = db.prepare('SELECT unit_number, name FROM vehicles WHERE id = ?').get(v); val = x ? `Unit ${x.unit_number} · ${x.name}` : `#${v}`; }
+    else if (k === 'snapshot') { const x = db.prepare('SELECT number, created_at FROM gap_snapshots WHERE id = ?').get(v); val = x ? `${x.number} (${fmtDateTime(x.created_at)})` : `#${v}`; }
+    else if (k === 'case') { const x = db.prepare('SELECT number, name FROM audit_cases WHERE id = ?').get(v); val = x ? `${x.number} ${x.name}` : `#${v}`; }
     else if (k === 'reqstatus') val = v === 'open' ? 'Open' : v;
     else if (FILTER_DEFS[k].type === 'select') val = (FILTER_DEFS[k].options.find(([o]) => o === v) || [, v])[1];
     parts.push(`${label}: ${val}`);
@@ -59,7 +61,7 @@ function describeFilters(db, f) {
 const periodText = (f) => (f.from || f.to ? `${f.from ? fmtDate(f.from) : 'Beginning of records'} – ${f.to ? fmtDate(f.to) : 'Today'} (Pacific)` : 'All dates');
 
 const canRun = (user, def) => [].concat(def.perm).some((p) => user.permissions.has(p));
-const REPORT_PERMS = ['reports.view', 'reports.confidential', 'documents.manage', 'documents.regulatory', 'forms.manage', 'retention.manage', 'fleet.view', 'fleet.manage', 'maintenance.manage', 'timeoff.review', 'schedule.view', 'schedule.manage', 'incidents.manage', 'scope.manage', 'training.manage', 'training.verify', 'rewards.manage'];
+const REPORT_PERMS = ['reports.view', 'reports.confidential', 'documents.manage', 'documents.regulatory', 'forms.manage', 'retention.manage', 'fleet.view', 'fleet.manage', 'maintenance.manage', 'timeoff.review', 'schedule.view', 'schedule.manage', 'incidents.manage', 'scope.manage', 'training.manage', 'training.verify', 'rewards.manage', 'compliance.view', 'compliance.manage', 'audits.manage', 'drivers.view', 'drivers.manage', 'holds.manage'];
 function findReport(req, key, internal = false) {
   const def = REPORTS.find((x) => x.key === key);
   if (!def) throw new HttpError(404, 'Report not found.');
@@ -106,7 +108,7 @@ r.get('/reports', (req, res, next) => req.app.locals.auth.requirePerm(...REPORT_
     <p class="muted">Every report pulls directly from the live records, includes former employees and archived items, and can be viewed, printed, or downloaded as PDF, Excel or CSV. Every download is logged.</p>
     ${groups.map((g) => html`<section class="card" id="${g.toLowerCase().replace(/[^a-z]+/g, '-').replace(/-$/, '').replace('crew-rewards', 'rewards')}"><h2>${g}</h2><div class="report-list">${mine.filter((x) => x.group === g).map((x) => html`<a class="report-item" href="/reports/${x.key}"><b>${x.title}</b><span class="small muted">${x.description}</span></a>`)}</div></section>`)}
     ${req.user.permissions.has('reports.confidential') ? html`<section class="card"><h2>Individual employee files</h2><p class="small">Open any employee's record and choose <b>Download employee file</b> to build a ZIP package with only the record categories you select.</p><a class="btn" href="/admin/employees?all=1">Choose an employee</a></section>` : ''}
-    <section class="card muted-card"><h2>Coming with later phases</h2><p class="small">UTC audit packages and compliance gap reports will be added to this same page in Phase 6.</p></section>`,
+    ${req.user.permissions.has('audits.manage') ? html`<section class="card"><h2>Audit packages</h2><p class="small">Build a complete, indexed ZIP package for an audit or records request in the <a href="/compliance">UTC Audit &amp; Compliance Center</a>.</p><a class="btn" href="/compliance/packages/new">New audit package</a></section>` : ''}`,
   });
 });
 
@@ -134,6 +136,8 @@ function filterForm(req, def, f) {
       case 'course': return field(d.label, html`<select name="${k}">${options(db.prepare('SELECT id, number, title FROM courses ORDER BY title').all().map((x) => [x.id, `${x.title} (${x.number})`]), v, { blank: 'All' })}</select>`);
       case 'competition': return field(d.label, html`<select name="${k}">${options(db.prepare('SELECT id, number, name FROM competitions ORDER BY id DESC').all().map((x) => [x.id, `${x.number} · ${x.name}`]), v, { blank: 'All' })}</select>`);
       case 'channel': return field(d.label, html`<select name="${k}">${options(db.prepare("SELECT * FROM channels WHERE kind <> 'direct' ORDER BY name").all().map((x) => [x.id, x.name]), v, { blank: 'Choose…' })}</select>`);
+      case 'snapshot': return field(d.label, html`<select name="${k}">${options(db.prepare('SELECT id, number, created_at, open_count FROM gap_snapshots ORDER BY id DESC LIMIT 200').all().map((x) => [x.id, `${x.number} · ${fmtDateTime(x.created_at)} · ${x.open_count} open`]), v, { blank: 'Choose…' })}</select>`);
+      case 'case': return field(d.label, html`<select name="${k}">${options(db.prepare('SELECT id, number, name FROM audit_cases ORDER BY id DESC').all().map((x) => [x.id, `${x.number} · ${x.name}`]), v, { blank: 'All' })}</select>`);
       case 'reqstatus': return field(d.label, html`<select name="${k}">${options([['open', 'Open'], ...require('./requests').STATUSES], v, { blank: 'All' })}</select>`);
       default: return field(d.label, html`<input name="${k}" value="${v}" maxlength="60">`);
     }

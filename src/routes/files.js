@@ -88,6 +88,9 @@ function canSee(req, f) {
     if (db.prepare('SELECT 1 FROM channel_members WHERE channel_id = ? AND user_id = ? AND removed_at IS NULL').get(m.channel_id, u.id)) return true;
     return (u.permissions.has('messages.manage') && m.kind !== 'direct') || u.permissions.has('messages.export');
   }
+  if (f.purpose === 'dq_record') return u.permissions.has('drivers.view') || u.permissions.has('drivers.manage');
+  if (f.purpose === 'corrective_evidence') return u.permissions.has('compliance.view') || u.permissions.has('compliance.manage');
+  if (f.purpose === 'audit_case_doc' || f.purpose === 'audit_package') return u.permissions.has('audits.manage');
   if (f.purpose === 'reward_photo') return true;
   if (f.purpose === 'recognition_doc') {
     const rc = db.prepare('SELECT user_id FROM recognitions WHERE id = ?').get(f.entity_id);

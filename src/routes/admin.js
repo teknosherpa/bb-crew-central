@@ -103,7 +103,13 @@ r.get('/admin', perm('dashboard.admin'), (req, res) => {
   const fbWait = P('rewards.manage') ? db.prepare("SELECT COUNT(*) c FROM customer_feedback WHERE status = 'Pending verification'").get().c : 0;
   const regApproval = P('training.regulatory') ? db.prepare('SELECT COUNT(*) c FROM courses WHERE regulatory = 1 AND approval_requested_at IS NOT NULL').get().c : 0;
 
+  // Phase 6: UTC Audit & Compliance Center
+  const seeComp = P('compliance.view') || P('compliance.manage');
+  const cd = seeComp ? require('../compliance').dashboard(db) : null;
   const pending = [];
+  if (cd && cd.open.length) pending.push({ level: cd.open.some((g) => g.status === 'Expired' || g.status === 'Missing') ? 'critical' : 'attention', text: `${cd.open.length} compliance documentation gap${cd.open.length > 1 ? 's' : ''} to review`, href: '/compliance/gaps' });
+  if (cd && cd.correctiveOverdue) pending.push({ level: 'attention', text: `${cd.correctiveOverdue} corrective action${cd.correctiveOverdue > 1 ? 's are' : ' is'} past the target date`, href: '/compliance/corrective' });
+  if (cd && cd.pendingDrivers) pending.push({ level: 'attention', text: `${cd.pendingDrivers} driver file${cd.pendingDrivers > 1 ? 's need' : ' needs'} an authorization decision`, href: '/compliance/drivers' });
   if (trainExpired) pending.push({ level: 'critical', text: `${trainExpired} expired training record${trainExpired > 1 ? 's need' : ' needs'} a refresher`, href: '/reports/expiring-certifications' });
   if (certExp) pending.push({ level: 'attention', text: `${certExp} certification${certExp > 1 ? 's have' : ' has'} expired or expire within 30 days`, href: '/reports/expiring-certifications' });
   if (trainOver) pending.push({ level: 'attention', text: `${trainOver} overdue training assignment${trainOver > 1 ? 's' : ''}`, href: '/reports/outstanding-training' });
@@ -145,6 +151,7 @@ r.get('/admin', perm('dashboard.admin'), (req, res) => {
       <div class="btn-row">
         ${req.user.permissions.has('reports.view') ? html`<a class="btn btn-primary" href="/reports/company-summary">Generate Company Report</a><a class="btn" href="/reports">Reports & Downloads</a>` : ''}
         ${req.user.permissions.has('announcements.manage') ? html`<a class="btn" href="/admin/announcements/new">New announcement</a>` : ''}
+        ${seeComp || P('audits.manage') ? html`<a class="btn" href="/compliance">UTC Audit &amp; Compliance Center</a>` : ''}
       </div></div>
     <form class="filters" method="get"><select name="location" aria-label="Location" data-autosubmit>${options(locs.map((l) => [l.id, l.name]), loc, { blank: 'All locations' })}</select><noscript><button class="btn">Apply</button></noscript></form>
     <section class="tiles">
@@ -167,6 +174,8 @@ r.get('/admin', perm('dashboard.admin'), (req, res) => {
       ${seeFleet ? tile('Open maintenance requests', mOpen, '/admin/maintenance', mOpen ? 'attention' : '') : ''}
       ${seeFleet ? tile('PM overdue', pmOver, '/reports/pm-schedule?pmstate=overdue', pmOver ? 'attention' : '') : ''}
       ${seeFleet ? tile('Equipment discrepancies', discOpen, '/admin/equipment', discOpen ? 'attention' : '') : ''}
+      ${cd ? tile('Compliance gaps open', cd.open.length, '/compliance/gaps', cd.open.length ? 'attention' : '') : ''}
+      ${cd ? tile('Corrective actions open', cd.corrective, '/compliance/corrective', cd.correctiveOverdue ? 'critical' : cd.corrective ? 'attention' : '') : ''}
       ${docsActive.length || req.user.permissions.has('documents.manage') ? tile('Documents expired or expiring', docsExpired.length + docsExpiring.length, '/reports/expiring-documents', docsExpired.length ? 'critical' : docsExpiring.length ? 'attention' : '') : ''}
     </section>
     <div class="cols">
@@ -190,8 +199,8 @@ r.get('/admin', perm('dashboard.admin'), (req, res) => {
     </div>
     ${recent ? html`<section class="card"><h2>Recent administrative activity</h2><ul class="plain">${recent.map((e) => html`<li><span class="muted small">${fmtDateTime(e.at)}</span> · ${e.actor_name} · <code>${e.action}</code>${e.entity_type ? ` · ${e.entity_type} ${e.entity_id}` : ''}</li>`)}</ul>
       <a href="/admin/audit-log">Full audit log →</a></section>` : ''}
-    <section class="card muted-card"><h2>Coming in later phases</h2>
-      <p class="small">The UTC Audit & Compliance Center is not built yet, so this dashboard shows no numbers for it. See the <a href="/admin/roadmap">build roadmap</a>.</p></section>`,
+    <section class="card muted-card"><h2>Coming in the final phase</h2>
+      <p class="small">Suggestions and confidential feedback, offline emergency procedures, and launch preparation are planned for Phase 7. See the <a href="/admin/roadmap">build roadmap</a>.</p></section>`,
   });
 });
 
@@ -610,8 +619,8 @@ const ROADMAP = [
   ['Phase 3 · Fleet & Equipment', 'live', ['Vehicle profiles and QR codes', 'Pre-trip and post-trip inspections with out-of-service workflow', 'Equipment inventories and discrepancies', 'Maintenance requests and preventative reminders', 'Complete vehicle file downloads']],
   ['Phase 4 · Daily Moving Operations', 'live', ['Time-off requests with absence calendar and manually entered balances', 'Crew schedules and job, driver and vehicle assignments (manual entry or import until SmartMoving is connected)', 'Incident, damage and injury reporting with investigations', 'Scope change and revised estimate authorization', 'Complete job, incident and scope change file downloads']],
   ['Phase 5 · Training & Culture', 'live', ['Training Academy with versioned courses, quizzes, acknowledgments and supervisor verification', 'New employee onboarding checklists', 'Certifications with expiration reminders', 'Company messaging and group chats', 'Crew Rewards: points, badges, rewards catalog, nominations', 'Verified customer feedback leaderboard and competitions', 'Employee training file downloads']],
-  ['Phase 6 · UTC Audit & Compliance Center', 'next', ['Compliance dashboard and gap reports', 'Driver qualification files', 'Expiration and renewal monitoring', 'Corrective actions', 'Audit case management and one-click audit packages', 'Preservation holds']],
-  ['Phase 7 · Employee Experience & Launch', 'planned', ['Suggestions and confidential feedback', 'Full emergency procedures (offline)', 'Security testing, backups and launch training']],
+  ['Phase 6 · UTC Audit & Compliance Center', 'live', ['Compliance dashboard and gap reports', 'Driver qualification files', 'Expiration and renewal monitoring', 'Corrective actions', 'Audit case management and one-click audit packages', 'Preservation holds and disposal authorizations', 'Simulated internal (practice) audits']],
+  ['Phase 7 · Employee Experience & Launch', 'next', ['Suggestions and confidential feedback', 'Full emergency procedures (offline)', 'Security testing, backups and launch training']],
   ['Phase 8 · Integrations', 'planned', ['SmartMoving, Google Business Profile, Google Calendar, payroll and accounting, only after ownership authorizes each one']],
 ];
 r.get('/admin/roadmap', perm('dashboard.admin'), (req, res) => {

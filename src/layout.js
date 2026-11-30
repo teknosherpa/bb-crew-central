@@ -66,6 +66,7 @@ function navItems(user) {
   if (has('scope.manage')) admin.push({ href: '/admin/scope-changes', label: 'Scope Changes', icon: 'edit' });
   if (has('training.manage') || has('training.verify')) admin.push({ href: '/admin/training', label: 'Training & Onboarding', icon: 'book' });
   if (has('rewards.manage')) admin.push({ href: '/admin/rewards', label: 'Crew Rewards & Feedback', icon: 'award' });
+  if (['compliance.view', 'compliance.manage', 'audits.manage', 'drivers.view', 'drivers.manage', 'holds.manage'].some(has)) admin.push({ href: '/compliance', label: 'Audit & Compliance', icon: 'shield' });
   if (has('messages.manage')) admin.push({ href: '/admin/messages', label: 'Message Channels', icon: 'chat' });
   if (has('fleet.view') || has('fleet.manage')) admin.push({ href: '/admin/fleet', label: 'Fleet', icon: 'truck' });
   if (has('fleet.view') || has('fleet.manage')) admin.push({ href: '/admin/inspections', label: 'Inspections', icon: 'check' });
@@ -74,7 +75,7 @@ function navItems(user) {
   if (has('corrections.review')) admin.push({ href: '/admin/corrections', label: 'Correction Requests', icon: 'edit' });
   if (has('org.manage')) admin.push({ href: '/admin/locations', label: 'Locations & Departments', icon: 'map' });
   if (has('roles.manage')) admin.push({ href: '/admin/roles', label: 'Roles & Permissions', icon: 'shield' });
-  if (['reports.view', 'fleet.view', 'fleet.manage', 'maintenance.manage', 'documents.manage', 'forms.manage', 'timeoff.review', 'schedule.view', 'schedule.manage', 'incidents.manage', 'scope.manage', 'training.manage', 'training.verify', 'rewards.manage'].some(has)) admin.push({ href: '/reports', label: 'Reports & Downloads', icon: 'download' });
+  if (['reports.view', 'fleet.view', 'fleet.manage', 'maintenance.manage', 'documents.manage', 'forms.manage', 'timeoff.review', 'schedule.view', 'schedule.manage', 'incidents.manage', 'scope.manage', 'training.manage', 'training.verify', 'rewards.manage', 'compliance.view', 'audits.manage', 'drivers.view'].some(has)) admin.push({ href: '/reports', label: 'Reports & Downloads', icon: 'download' });
   if (has('audit.view')) admin.push({ href: '/admin/audit-log', label: 'Audit Log', icon: 'log' });
   if (has('settings.manage')) admin.push({ href: '/admin/settings', label: 'Company Settings', icon: 'gear' });
   if (has('retention.manage')) admin.push({ href: '/admin/retention', label: 'Record Retention', icon: 'log' });
@@ -138,7 +139,7 @@ function page(req, { title, body, wide = false }) {
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-192.png">
-<link rel="stylesheet" href="/app.css?v=6">
+<link rel="stylesheet" href="/app.css?v=7">
 <script src="/app.js?v=1" defer></script>
 </head>
 <body class="${user ? 'authed' : 'anon'}">

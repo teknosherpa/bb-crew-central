@@ -105,5 +105,19 @@ This follows Part Nine of the [master specification](SPEC.md). The spec stays th
 - Customer service leaderboard with verified feedback, fair per-job comparison, countdown, past winners and competitions with locked results.
 - 26 training, rewards and feedback reports and a one-click employee training file ZIP.
 
-## Next up (Phase 6)
-UTC Audit & Compliance Center, per Part Nine of the spec.
+## What Phase 6 includes
+- UTC Audit & Compliance Center dashboard with record status counts (Current, Expiring Soon, Expired, Missing, Incomplete, Pending Verification, Verified, Not Applicable), deadlines and open audit cases. It always states that it is an internal documentation tool, never that the company is legally compliant.
+- Configurable compliance requirements. Internal checks start switched on; regulatory ones (permit, USDOT, insurance, tariff, medical certificate, MVR, annual inspection, etc.) start switched off as suggestions until ownership confirms they apply and records the basis.
+- Compliance gap reports: what is missing, expired, incomplete or unverified, why, who is responsible and the corrective action needed. Documented exceptions and "kept in another system" notes are recorded and revocable, never used to hide a gap. Gap snapshots are saved permanently.
+- Driver qualification files: qualification records with copies, verification, supersession on renewal, and authorization decisions (open concerns must be reviewed explicitly). Existing employees with vehicle classifications get a file awaiting review; nobody is authorized automatically.
+- Renewal calendar across documents, vehicles, driver records, certifications, refresher training and custom items, with responsible people, reminders and renewal history.
+- Corrective actions from identification to verification by a different person and closure.
+- Regulatory audit cases with requested records, correspondence, deadlines and submission records; practice (simulated) audits are permanently labeled and can never be marked submitted.
+- One-click UTC audit packages: preview, untick with a recorded reason, then a ZIP with folders 00 to 18, cover page, master index (PDF, Excel, CSV), original uploads with checksums, missing-documentation folder, exclusions and any export failures. Generated packages are locked; corrections become a new version. Medical details, confidential notes and private messages are never included automatically. Nothing is sent to a regulator by the app.
+- Preservation holds (Owner only) that block disposal authorizations until released with a recorded reason; archived record inventory.
+- 21 compliance, driver, renewal, corrective action, audit and retention reports.
+
+Limitations: the app does not know which regulations apply to BackBreakersNW. Ownership must confirm each suggested requirement against current UTC/FMCSA rules. It is not an ELD and does not replace official records kept elsewhere.
+
+## Next up (Phase 7)
+Employee experience and launch: suggestions and confidential feedback, offline emergency procedures, security testing, backups and launch training.

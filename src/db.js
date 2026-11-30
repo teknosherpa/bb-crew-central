@@ -1066,6 +1066,234 @@ CREATE TABLE IF NOT EXISTS competitions (
 );
 CREATE TRIGGER IF NOT EXISTS competitions_results_locked BEFORE UPDATE ON competitions WHEN OLD.status = 'closed' BEGIN SELECT RAISE(ABORT, 'closed competition results are preserved'); END;
 CREATE TRIGGER IF NOT EXISTS competitions_no_delete BEFORE DELETE ON competitions BEGIN SELECT RAISE(ABORT, 'competitions cannot be deleted; cancel instead'); END;
+
+-- ================= Phase 6: UTC Audit and Compliance Center =================
+-- Driver qualification: one profile per employee who drives, configurable qualification items, and dated records.
+CREATE TABLE IF NOT EXISTS driver_profiles (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id),
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','authorized','restricted','suspended','not_authorized')),
+  restrictions TEXT, notes TEXT,
+  updated_by INTEGER, updated_at TEXT NOT NULL, created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS driver_status_history (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  from_status TEXT, to_status TEXT NOT NULL, restrictions TEXT, reason TEXT NOT NULL,
+  changed_by INTEGER, changed_at TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS driver_hist_no_update BEFORE UPDATE ON driver_status_history BEGIN SELECT RAISE(ABORT, 'driver authorization history is immutable'); END;
+CREATE TRIGGER IF NOT EXISTS driver_hist_no_delete BEFORE DELETE ON driver_status_history BEGIN SELECT RAISE(ABORT, 'driver authorization history is immutable'); END;
+CREATE TABLE IF NOT EXISTS dq_item_types (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE, description TEXT,
+  has_expiry INTEGER NOT NULL DEFAULT 1, sort INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','archived')),
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS dq_records (
+  id INTEGER PRIMARY KEY,
+  number TEXT NOT NULL UNIQUE,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  item_type_id INTEGER NOT NULL REFERENCES dq_item_types(id),
+  reference TEXT, issuer TEXT, issued_date TEXT, expires_date TEXT, notes TEXT,
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','superseded','revoked')),
+  status_reason TEXT, superseded_by INTEGER,
+  verification_status TEXT NOT NULL DEFAULT 'pending' CHECK (verification_status IN ('pending','verified','rejected')),
+  verified_by INTEGER, verified_at TEXT, verification_note TEXT,
+  is_demo INTEGER NOT NULL DEFAULT 0,
+  created_by INTEGER NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS dq_no_delete BEFORE DELETE ON dq_records BEGIN SELECT RAISE(ABORT, 'driver qualification records cannot be deleted'); END;
+CREATE TRIGGER IF NOT EXISTS dq_core_locked BEFORE UPDATE OF number, user_id, item_type_id, reference, issuer, issued_date, expires_date, created_by, created_at ON dq_records
+  BEGIN SELECT RAISE(ABORT, 'driver qualification details are preserved; add a new record for a renewal or correction'); END;
+
+-- Compliance requirements configured by management, exceptions to individual gaps, and saved gap snapshots.
+CREATE TABLE IF NOT EXISTS compliance_requirements (
+  id INTEGER PRIMARY KEY,
+  number TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  check_type TEXT NOT NULL,
+  params_json TEXT NOT NULL DEFAULT '{}',
+  basis TEXT, corrective_text TEXT,
+  responsible_id INTEGER REFERENCES users(id),
+  status TEXT NOT NULL DEFAULT 'inactive' CHECK (status IN ('active','inactive')),
+  is_suggested INTEGER NOT NULL DEFAULT 0,
+  confirmed_by INTEGER, confirmed_at TEXT,
+  created_by INTEGER, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS compliance_exceptions (
+  id INTEGER PRIMARY KEY,
+  gap_key TEXT NOT NULL,
+  requirement_id INTEGER REFERENCES compliance_requirements(id),
+  kind TEXT NOT NULL CHECK (kind IN ('exception','not_applicable','external')),
+  reason TEXT NOT NULL, external_system TEXT, external_location TEXT,
+  expires_on TEXT,
+  recorded_by INTEGER NOT NULL, recorded_at TEXT NOT NULL,
+  revoked_by INTEGER, revoked_at TEXT, revoke_reason TEXT
+);
+CREATE TRIGGER IF NOT EXISTS exc_core_locked BEFORE UPDATE OF gap_key, requirement_id, kind, reason, external_system, external_location, expires_on, recorded_by, recorded_at ON compliance_exceptions
+  BEGIN SELECT RAISE(ABORT, 'exceptions are preserved as recorded; revoke and record a new one'); END;
+CREATE TRIGGER IF NOT EXISTS exc_no_delete BEFORE DELETE ON compliance_exceptions BEGIN SELECT RAISE(ABORT, 'exceptions cannot be deleted; revoke instead'); END;
+CREATE TABLE IF NOT EXISTS gap_snapshots (
+  id INTEGER PRIMARY KEY,
+  number TEXT NOT NULL UNIQUE,
+  note TEXT, rows_json TEXT NOT NULL, open_count INTEGER NOT NULL, total_count INTEGER NOT NULL,
+  created_by INTEGER NOT NULL, created_at TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS gapsnap_no_update BEFORE UPDATE ON gap_snapshots BEGIN SELECT RAISE(ABORT, 'gap snapshots are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS gapsnap_no_delete BEFORE DELETE ON gap_snapshots BEGIN SELECT RAISE(ABORT, 'gap snapshots are immutable'); END;
+
+-- Renewal calendar: custom renewal items, responsibility assignments and the completion history.
+CREATE TABLE IF NOT EXISTS renewal_items (
+  id INTEGER PRIMARY KEY,
+  number TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL, category TEXT NOT NULL, description TEXT,
+  due_date TEXT NOT NULL, reminder_days TEXT,
+  responsible_id INTEGER REFERENCES users(id),
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','archived')),
+  is_demo INTEGER NOT NULL DEFAULT 0,
+  created_by INTEGER, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS renewal_assignments (
+  entity_type TEXT NOT NULL, entity_id INTEGER NOT NULL, kind TEXT NOT NULL,
+  user_id INTEGER NOT NULL REFERENCES users(id), assigned_by INTEGER, assigned_at TEXT NOT NULL,
+  PRIMARY KEY (entity_type, entity_id, kind)
+);
+CREATE TABLE IF NOT EXISTS renewal_completions (
+  id INTEGER PRIMARY KEY,
+  entity_type TEXT NOT NULL, entity_id INTEGER NOT NULL, kind TEXT NOT NULL, label TEXT NOT NULL,
+  old_due TEXT, new_due TEXT, note TEXT,
+  completed_by INTEGER, completed_at TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS renewal_done_no_update BEFORE UPDATE ON renewal_completions BEGIN SELECT RAISE(ABORT, 'renewal history is immutable'); END;
+CREATE TRIGGER IF NOT EXISTS renewal_done_no_delete BEFORE DELETE ON renewal_completions BEGIN SELECT RAISE(ABORT, 'renewal history is immutable'); END;
+
+-- Corrective actions
+CREATE TABLE IF NOT EXISTS corrective_actions (
+  id INTEGER PRIMARY KEY,
+  number TEXT NOT NULL UNIQUE,
+  issue TEXT NOT NULL, source TEXT NOT NULL, source_ref TEXT,
+  identified_date TEXT NOT NULL,
+  user_id INTEGER REFERENCES users(id), vehicle_id INTEGER REFERENCES vehicles(id), job_id INTEGER REFERENCES jobs(id),
+  audit_case_id INTEGER,
+  responsible_id INTEGER REFERENCES users(id),
+  required_action TEXT NOT NULL, target_date TEXT,
+  status TEXT NOT NULL DEFAULT 'Identified' CHECK (status IN ('Identified','Assigned','In Progress','Awaiting Verification','Completed','Verified','Closed')),
+  completed_at TEXT, completed_by INTEGER, completion_note TEXT,
+  verified_at TEXT, verified_by INTEGER, verification_note TEXT,
+  closed_at TEXT, closed_by INTEGER,
+  is_demo INTEGER NOT NULL DEFAULT 0,
+  created_by INTEGER NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS ca_no_delete BEFORE DELETE ON corrective_actions BEGIN SELECT RAISE(ABORT, 'corrective actions cannot be deleted'); END;
+CREATE TRIGGER IF NOT EXISTS ca_core_locked BEFORE UPDATE OF number, issue, source, identified_date, created_by, created_at ON corrective_actions
+  BEGIN SELECT RAISE(ABORT, 'the identified issue is preserved as recorded'); END;
+CREATE TABLE IF NOT EXISTS corrective_events (
+  id INTEGER PRIMARY KEY,
+  action_id INTEGER NOT NULL REFERENCES corrective_actions(id),
+  actor_id INTEGER, at TEXT NOT NULL, kind TEXT NOT NULL,
+  from_status TEXT, to_status TEXT, comment TEXT
+);
+CREATE TRIGGER IF NOT EXISTS ca_events_no_update BEFORE UPDATE ON corrective_events BEGIN SELECT RAISE(ABORT, 'corrective action history is immutable'); END;
+CREATE TRIGGER IF NOT EXISTS ca_events_no_delete BEFORE DELETE ON corrective_events BEGIN SELECT RAISE(ABORT, 'corrective action history is immutable'); END;
+
+-- Regulatory audit cases
+CREATE TABLE IF NOT EXISTS audit_cases (
+  id INTEGER PRIMARY KEY,
+  number TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL, authority TEXT NOT NULL, contact TEXT, reference TEXT,
+  received_date TEXT NOT NULL, deadline TEXT,
+  period_from TEXT, period_to TEXT,
+  assigned_to INTEGER REFERENCES users(id),
+  requested_docs TEXT, notes TEXT,
+  status TEXT NOT NULL DEFAULT 'Request Received',
+  practice INTEGER NOT NULL DEFAULT 0,
+  submitted_at TEXT, submitted_by INTEGER, submission_method TEXT, submission_note TEXT,
+  closed_at TEXT,
+  created_by INTEGER NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS audit_cases_no_delete BEFORE DELETE ON audit_cases BEGIN SELECT RAISE(ABORT, 'audit cases cannot be deleted'); END;
+CREATE TRIGGER IF NOT EXISTS audit_cases_practice_locked BEFORE UPDATE OF practice ON audit_cases BEGIN SELECT RAISE(ABORT, 'a practice audit cannot be turned into a real one (or the reverse)'); END;
+CREATE TABLE IF NOT EXISTS audit_case_events (
+  id INTEGER PRIMARY KEY,
+  case_id INTEGER NOT NULL REFERENCES audit_cases(id),
+  actor_id INTEGER, at TEXT NOT NULL, kind TEXT NOT NULL,
+  from_status TEXT, to_status TEXT, comment TEXT,
+  direction TEXT, corr_date TEXT
+);
+CREATE TRIGGER IF NOT EXISTS audit_events_no_update BEFORE UPDATE ON audit_case_events BEGIN SELECT RAISE(ABORT, 'audit case history is immutable'); END;
+CREATE TRIGGER IF NOT EXISTS audit_events_no_delete BEFORE DELETE ON audit_case_events BEGIN SELECT RAISE(ABORT, 'audit case history is immutable'); END;
+CREATE TABLE IF NOT EXISTS audit_case_tasks (
+  id INTEGER PRIMARY KEY,
+  case_id INTEGER NOT NULL REFERENCES audit_cases(id),
+  description TEXT NOT NULL,
+  assigned_to INTEGER REFERENCES users(id), due_date TEXT,
+  status TEXT NOT NULL DEFAULT 'Requested' CHECK (status IN ('Requested','Located','Verified','Included','External records','Not available')),
+  note TEXT,
+  located_by INTEGER, located_at TEXT, verified_by INTEGER, verified_at TEXT, included_package_id INTEGER,
+  created_by INTEGER, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS audit_tasks_no_delete BEFORE DELETE ON audit_case_tasks BEGIN SELECT RAISE(ABORT, 'audit tasks cannot be deleted'); END;
+
+-- Audit packages. Once generated, the stored ZIP and its index are never changed; a change makes a new version.
+CREATE TABLE IF NOT EXISTS audit_packages (
+  id INTEGER PRIMARY KEY,
+  number TEXT NOT NULL UNIQUE,
+  case_id INTEGER REFERENCES audit_cases(id),
+  version INTEGER NOT NULL DEFAULT 1, parent_id INTEGER REFERENCES audit_packages(id),
+  name TEXT NOT NULL, authority TEXT, reference TEXT,
+  period_from TEXT, period_to TEXT,
+  config_json TEXT NOT NULL DEFAULT '{}',
+  exclusions_json TEXT NOT NULL DEFAULT '{}',
+  practice INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'Draft' CHECK (status IN ('Draft','Generated','Finalized','Submitted','Superseded')),
+  generated_at TEXT, generated_by INTEGER,
+  file_id INTEGER REFERENCES files(id), zip_sha256 TEXT, zip_bytes INTEGER,
+  counts_json TEXT, failures_json TEXT, missing_json TEXT, excluded_json TEXT,
+  finalized_at TEXT, finalized_by INTEGER,
+  submitted_at TEXT, submitted_by INTEGER, submission_note TEXT,
+  created_by INTEGER NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS pkg_no_delete BEFORE DELETE ON audit_packages BEGIN SELECT RAISE(ABORT, 'audit packages cannot be deleted'); END;
+CREATE TRIGGER IF NOT EXISTS pkg_locked BEFORE UPDATE OF number, case_id, version, parent_id, name, authority, reference, period_from, period_to, config_json, exclusions_json, practice, generated_at, generated_by, file_id, zip_sha256, zip_bytes, counts_json, failures_json, missing_json, excluded_json ON audit_packages
+  WHEN OLD.status <> 'Draft' BEGIN SELECT RAISE(ABORT, 'a generated audit package is preserved exactly; create a new version instead'); END;
+CREATE TABLE IF NOT EXISTS audit_package_items (
+  id INTEGER PRIMARY KEY,
+  package_id INTEGER NOT NULL REFERENCES audit_packages(id),
+  doc_number TEXT NOT NULL, title TEXT NOT NULL, category TEXT NOT NULL,
+  related TEXT, record_date TEXT, filename TEXT NOT NULL, folder TEXT NOT NULL,
+  record_status TEXT, source TEXT NOT NULL, source_file_id INTEGER, report_number TEXT,
+  sha256 TEXT, bytes INTEGER, refs TEXT
+);
+CREATE TRIGGER IF NOT EXISTS pkg_items_no_update BEFORE UPDATE ON audit_package_items BEGIN SELECT RAISE(ABORT, 'audit package contents are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS pkg_items_no_delete BEFORE DELETE ON audit_package_items BEGIN SELECT RAISE(ABORT, 'audit package contents are immutable'); END;
+
+-- Preservation holds and disposal authorizations
+CREATE TABLE IF NOT EXISTS preservation_holds (
+  id INTEGER PRIMARY KEY,
+  number TEXT NOT NULL UNIQUE,
+  title TEXT NOT NULL, reason TEXT NOT NULL,
+  scope_kind TEXT NOT NULL CHECK (scope_kind IN ('all','employee','vehicle','job','incident','audit_case','category')),
+  ref_id INTEGER, category TEXT, period_from TEXT, period_to TEXT,
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','released')),
+  placed_by INTEGER NOT NULL, placed_at TEXT NOT NULL,
+  released_by INTEGER, released_at TEXT, release_reason TEXT
+);
+CREATE TRIGGER IF NOT EXISTS holds_no_delete BEFORE DELETE ON preservation_holds BEGIN SELECT RAISE(ABORT, 'preservation holds cannot be deleted; release instead'); END;
+CREATE TRIGGER IF NOT EXISTS holds_core_locked BEFORE UPDATE OF number, title, reason, scope_kind, ref_id, category, period_from, period_to, placed_by, placed_at ON preservation_holds
+  BEGIN SELECT RAISE(ABORT, 'preservation hold details are preserved as placed'); END;
+CREATE TRIGGER IF NOT EXISTS holds_release_once BEFORE UPDATE OF status ON preservation_holds WHEN OLD.status = 'released' BEGIN SELECT RAISE(ABORT, 'a released hold cannot be changed; place a new hold'); END;
+CREATE TABLE IF NOT EXISTS disposal_authorizations (
+  id INTEGER PRIMARY KEY,
+  number TEXT NOT NULL UNIQUE,
+  category TEXT NOT NULL, records_before TEXT NOT NULL, description TEXT NOT NULL, reason TEXT NOT NULL,
+  authorized_by INTEGER NOT NULL, authorized_at TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS disposal_no_update BEFORE UPDATE ON disposal_authorizations BEGIN SELECT RAISE(ABORT, 'disposal authorizations are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS disposal_no_delete BEFORE DELETE ON disposal_authorizations BEGIN SELECT RAISE(ABORT, 'disposal authorizations are immutable'); END;
+CREATE INDEX IF NOT EXISTS idx_dq_user ON dq_records(user_id, item_type_id);
+CREATE INDEX IF NOT EXISTS idx_exc_key ON compliance_exceptions(gap_key);
+CREATE INDEX IF NOT EXISTS idx_pkg_items ON audit_package_items(package_id);
 `;
 
 // Starting equipment catalogue and inspection items listed in the specification (Part Three §17-18).
@@ -1124,6 +1352,41 @@ const STARTER_RECOGNITION = [
   ['Operational improvements', 50, 0], ['Going above and beyond', 50, 0], ['Employment anniversaries', 100, 0], ['Community involvement', 25, 0],
 ];
 
+// Phase 6 starting lists. Driver qualification items and compliance requirements are editable; requirements that depend on
+// regulations start switched OFF ("suggested") so ownership confirms each one before it counts toward the dashboard.
+const STARTER_DQ_ITEMS = [
+  ["Driver's license", 'Copy of the current license. Note the class, endorsements and any restrictions.', 1],
+  ["Medical examiner's certificate", 'Only where it applies to the vehicles this person drives. Confirm applicability against your regulatory requirements.', 1],
+  ['Driving record (MVR) review', 'Record the date management reviewed the driving record and attach it.', 1],
+  ['Road test or driving evaluation', 'Who evaluated the driver, when, and on which vehicle type.', 0],
+  ['Driver application and employment history', '', 0],
+  ['Other driver qualification document', '', 0],
+];
+// [name, check_type, params, active, suggested, corrective text]
+const STARTER_REQUIREMENTS = [
+  ["Driver's license on file and current for every authorized driver", 'driver_item', { item: "Driver's license" }, 1, 0, 'Collect a copy of the current license and record it in the driver qualification file.'],
+  ["Medical examiner's certificate on file (where applicable)", 'driver_item', { item: "Medical examiner's certificate" }, 0, 1, 'Collect the current certificate, or record that it does not apply to this driver.'],
+  ['Driving record review on file', 'driver_item', { item: 'Driving record (MVR) review' }, 0, 1, 'Review the driving record and record the review.'],
+  ['Drivers assigned to jobs are authorized drivers', 'driver_assignment', { days: 30 }, 1, 0, 'Confirm the driver is authorized or correct the assignment.'],
+  ['Vehicle registration date on file and current', 'vehicle_date', { field: 'registration_exp' }, 1, 0, 'Renew the registration and update the vehicle record.'],
+  ['Annual vehicle inspection current', 'vehicle_date', { field: 'annual_inspection_exp' }, 0, 1, 'Schedule the inspection and update the vehicle record.'],
+  ['Scheduled pre-trip and post-trip inspections completed', 'inspections', { days: 30 }, 1, 0, 'Find out why the inspection is missing and remind the driver. Never back-fill an inspection.'],
+  ['Vehicle defects corrected and documented', 'defects', {}, 1, 0, 'Record the repair (or why no repair was needed) on the defect.'],
+  ['Preventative maintenance up to date', 'pm', {}, 1, 0, 'Schedule the service and record it when done.'],
+  ['Assigned training completed on time', 'training', {}, 1, 0, 'Remind the employee and set a new completion date.'],
+  ['Employee certifications current', 'certification', {}, 1, 0, 'Arrange renewal and record the new certification.'],
+  ['Required policy acknowledgments completed', 'doc_acks', {}, 1, 0, 'Remind the employee to read and acknowledge the document.'],
+  ['Revised estimate documented for scope changes', 'scope_estimate', {}, 1, 0, 'Record the revised estimate reference or upload the signed revised estimate.'],
+  ['Customer authorization documented for approved scope changes', 'scope_auth', {}, 1, 0, 'Record how and when the customer authorized the change, or upload the authorization.'],
+  ['Corrective actions completed by their target date', 'corrective', {}, 1, 0, 'Complete the corrective action or set a realistic new target date with a reason.'],
+  ['UTC household goods operating authority (permit) on file', 'document', { category: 'Operating Authority' }, 0, 1, 'Upload the current permit to the regulatory library and verify it.'],
+  ['USDOT and federal registration on file (where applicable)', 'document', { category: 'USDOT and Federal Registration' }, 0, 1, 'Upload the current registration and verify it.'],
+  ['Company insurance documentation on file', 'document', { category: 'Insurance Documentation' }, 0, 1, 'Upload the current certificate of insurance and verify it.'],
+  ['Household goods tariff on file', 'document', { category: 'Household Goods Tariffs' }, 0, 1, 'Upload the tariff currently in use and verify it.'],
+  ['Customer information and disclosure documents on file', 'document', { category: 'Customer Information and Disclosure Documents' }, 0, 1, 'Upload the current customer documents and verify them.'],
+  ['Vehicle registration document on file for each vehicle', 'document', { category: 'Vehicle Registration', per: 'vehicle' }, 0, 1, 'Upload each vehicle\'s registration, linked to the vehicle.'],
+];
+
 const INITIAL_LOCATIONS = ['Freeland, Washington', 'Oak Harbor, Washington'];
 // Departments requested by ownership (2026-11-29). The spec's original eight are archived, not deleted.
 const INITIAL_DEPARTMENTS = ['Admins', 'Managers', 'Team Leads', 'Crew Members'];
@@ -1164,6 +1427,8 @@ const DEFAULT_SETTINGS = {
   messaging_policy: 'Messages are company records. Authorized administrators may review and export messages for documented business reasons (safety, regulatory, legal or policy), and every export is logged. You are not expected to read or reply to routine messages outside your working hours. Messages are not an emergency service: call 911 in an emergency.',
   recognition_period: 'monthly',
   cert_reminder_days: '60,30,14,0',
+  // Phase 6. Reminder schedule for driver qualification records and custom renewal items (negative = days after expiration).
+  compliance_reminder_days: '90,60,30,14,7,0,-7',
 };
 
 // Record categories for retention settings (spec Part Seven §40). Periods start unset on purpose:
@@ -1176,6 +1441,7 @@ const RETENTION_CATEGORIES = [
   ['regulatory_correspondence', 'Regulatory correspondence'], ['audit_logs', 'Administrative audit logs'], ['audit_packages', 'Historical audit packages'],
   ['announcements', 'Announcements and acknowledgments'], ['form_submissions', 'Form and checklist submissions'], ['company_documents', 'Company documents'],
   ['messages', 'Messages and group chats'], ['rewards_records', 'Recognition and rewards records'], ['customer_feedback', 'Customer feedback records'],
+  ['corrective_actions', 'Corrective action records'], ['audit_cases', 'Regulatory audit case records'],
 ];
 
 function open(dataDir) {
@@ -1299,6 +1565,24 @@ function seedSystem(db) {
       STARTER_RECOGNITION.forEach(([n, pts, safety], i) => db.prepare('INSERT OR IGNORE INTO recognition_categories (name, default_points, safety, sort) VALUES (?,?,?,?)').run(n, pts, safety, i));
       db.prepare("INSERT OR IGNORE INTO settings (key, value, updated_at) VALUES ('onboarding_since', ?, ?)").run(now, now);
       db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (6, ?)').run(now);
+    }
+    // Migration 7 (Phase 6): compliance permissions, driver qualification items and suggested compliance requirements.
+    if (!db.prepare('SELECT 1 FROM schema_migrations WHERE version = 7').get()) {
+      const admin = db.prepare("SELECT id FROM roles WHERE key = 'admin'").get();
+      ['compliance.view', 'compliance.manage', 'audits.manage', 'drivers.view', 'drivers.manage'].forEach((p) => insPerm.run(admin.id, p));
+      const mgr = db.prepare("SELECT id FROM roles WHERE key = 'manager'").get();
+      ['drivers.view'].forEach((p) => insPerm.run(mgr.id, p));
+      STARTER_DQ_ITEMS.forEach(([n, d, exp], i) => db.prepare('INSERT OR IGNORE INTO dq_item_types (name, description, has_expiry, sort, created_at, updated_at) VALUES (?,?,?,?,?,?)').run(n, d || null, exp, i, now, now));
+      STARTER_REQUIREMENTS.forEach(([name, type, params, active, suggested, fix], i) => {
+        if (type === 'driver_item') params = { item_type_id: (db.prepare('SELECT id FROM dq_item_types WHERE name = ?').get(params.item) || {}).id };
+        db.prepare(`INSERT INTO compliance_requirements (number, name, check_type, params_json, corrective_text, status, is_suggested, created_at, updated_at)
+          VALUES (?,?,?,?,?,?,?,?,?)`).run(`REQ-${String(i + 1).padStart(4, '0')}`, name, type, JSON.stringify(params), fix, active ? 'active' : 'inactive', suggested, now, now);
+      });
+      // Anyone already listed with authorized vehicle classifications starts with a driver profile awaiting review (not authorized automatically).
+      for (const u of db.prepare("SELECT id FROM users WHERE vehicle_classes IS NOT NULL AND TRIM(vehicle_classes) <> ''").all()) {
+        db.prepare("INSERT OR IGNORE INTO driver_profiles (user_id, status, notes, updated_at, created_at) VALUES (?, 'pending', 'Created by the Phase 6 update because authorized vehicle classifications were on file. Review and record a decision.', ?, ?)").run(u.id, now, now);
+      }
+      db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (7, ?)').run(now);
     }
     db.exec('CREATE INDEX IF NOT EXISTS idx_docs_vehicle ON documents(vehicle_id)');
     const insRet = db.prepare('INSERT OR IGNORE INTO retention_policies (category, label) VALUES (?, ?)');

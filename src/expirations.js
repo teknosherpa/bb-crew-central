@@ -61,6 +61,19 @@ function checkExpirations(locals, today = pacificToday()) {
     for (const t of certDays.filter((y) => left <= y)) mark.run(x.type, x.id, 'expiration', x.due, t, nowIso());
     sent++;
   }
+  // Driver qualification records and custom renewal items (UTC Audit & Compliance Center).
+  const compDays = parseThresholds(svc.settings().compliance_reminder_days || '90,60,30,14,7,0,-7');
+  for (const x of require('./compliance').renewals(db, { includeAll: true }).filter((y) => y.entity_type === 'dq_record' || y.entity_type === 'renewal_item')) {
+    const left = daysBetween(today, x.due);
+    const hit = compDays.filter((t) => left <= t).pop();
+    if (hit === undefined || seen.get(x.entity_type, x.entity_id, x.kind, x.due, hit)) continue;
+    const resp = x.responsible_id && db.prepare("SELECT 1 FROM users WHERE id = ? AND status = 'active'").get(x.responsible_id) ? [x.responsible_id] : [];
+    const recipients = resp.length ? resp : svc.usersWithPermission(x.entity_type === 'dq_record' ? 'drivers.manage' : 'compliance.manage');
+    const when = left > 0 ? `due in ${left} day${left === 1 ? '' : 's'} (${x.due})` : left === 0 ? `due today (${x.due})` : `overdue by ${-left} day${left === -1 ? '' : 's'} (${x.due})`;
+    svc.notify(recipients, { kind: 'expiration', title: `${x.label} ${when}`, body: `${x.type} · ${x.category}. Record the renewal in the Audit & Compliance Center when it is done.`, link: x.link, priority: left < 0 ? 'urgent' : 'normal' });
+    for (const t of compDays.filter((y) => left <= y)) mark.run(x.entity_type, x.entity_id, x.kind, x.due, t, nowIso());
+    sent++;
+  }
   // Vehicles: registration, annual inspection and preventative maintenance
   sent += require('./routes/maintenance').fleetReminders(locals, today);
   return sent;

@@ -328,6 +328,7 @@ r.post('/admin/fleet/:id/edit', perm('fleet.manage'), (req, res, next) => {
   const ch = diff(v, f, FIELDS);
   db.prepare(`UPDATE vehicles SET ${FIELDS.map((k) => `${k} = ?`).join(', ')}, updated_at = ? WHERE id = ?`).run(...FIELDS.map((k) => f[k]), nowIso(), v.id);
   if (f.equipment_profile_id && f.equipment_profile_id !== v.equipment_profile_id) applyProfile(db, v.id, f.equipment_profile_id);
+  for (const [k, lbl] of Object.entries(require('../compliance').VEHICLE_DATES)) if (k in f) require('../compliance').noteRenewal(db, { entity_type: 'vehicle', entity_id: v.id, kind: k, label: `Unit ${f.unit_number} ${lbl.toLowerCase()}`, old_due: v[k], new_due: f[k], by: req.user.id, note: str(req.body.reason, 300) || null });
   if (f.location_id !== v.location_id) fleet.history(req, v, 'assignment', { detail: `Location: ${v.location_name || 'none'} → ${f.location_id ? db.prepare('SELECT name FROM locations WHERE id = ?').get(f.location_id).name : 'none'}`, reason: str(req.body.reason, 300) || null });
   req.files = (req.files || []).filter((x) => x.mimetype.startsWith('image/')).slice(0, 1);
   const [photo] = saveUploads(req, 'vehicle_photo', 'vehicle', v.id);

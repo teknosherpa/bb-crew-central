@@ -374,6 +374,7 @@ r.post('/admin/documents/:id/edit', manage, (req, res, next) => {
   db.transaction(() => {
     db.prepare(`UPDATE documents SET ${DOC_FIELDS.map((k) => `${k} = ?`).join(', ')}, is_regulatory = ?, updated_at = ? WHERE id = ?`).run(...DOC_FIELDS.map((k) => f[k]), f.is_regulatory, nowIso(), d.id);
     svc.saveAudience('document', d.id, aud.type, aud.refs);
+    if (f.expiration_date) require('../compliance').noteRenewal(db, { entity_type: 'document', entity_id: d.id, kind: 'expiration', label: `${d.number} ${f.title}`, old_due: d.expiration_date, new_due: f.expiration_date, by: req.user.id, note: str(req.body.reason, 300) || 'Expiration date updated' });
   })();
   const added = syncRecipients(req.app, d.id);
   if (added.length) svc.notify(added, { kind: 'document', title: `New document: ${f.title}`, body: f.requires_ack ? 'Please read and acknowledge it.' : null, link: `/documents/${d.id}` });
@@ -402,6 +403,7 @@ r.post('/admin/documents/:id/version', manage, (req, res, next) => {
       verification_status = CASE WHEN is_regulatory = 1 THEN 'pending' ELSE verification_status END, verified_by = CASE WHEN is_regulatory = 1 THEN NULL ELSE verified_by END,
       verified_at = CASE WHEN is_regulatory = 1 THEN NULL ELSE verified_at END, updated_at = ? WHERE id = ?`)
       .run(v, reack ? v : d.ack_version, eff || null, exp || null, now, d.id);
+    if (exp) require('../compliance').noteRenewal(db, { entity_type: 'document', entity_id: d.id, kind: 'expiration', label: `${d.number} ${d.title}`, old_due: d.expiration_date, new_due: exp, by: req.user.id, note: `Version ${v}: ${note}` });
   })();
   audit.log(req, 'document.revised', { entityType: 'document', entityId: d.id, before: { version: d.current_version, expiration_date: d.expiration_date }, after: { version: v, reack: !!reack, expiration_date: exp || d.expiration_date }, reason: note });
   const ids = db.prepare('SELECT user_id FROM document_recipients WHERE document_id = ?').all(d.id).map((x) => x.user_id);

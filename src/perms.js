@@ -33,14 +33,20 @@ const PERMISSIONS = {
   'messages.urgent': 'Send urgent messages and post in management-only channels',
   'messages.export': 'Export message histories for documented business purposes (Owner only by default)',
   'rewards.manage': 'Award recognition and badges, verify customer feedback, run competitions, manage the rewards catalog, and approve nominations and redemptions',
-  'retention.manage': 'Set record retention policies (Owner only)',
+  'compliance.view': 'See the UTC Audit and Compliance Center dashboard, gap analysis and renewal calendar',
+  'compliance.manage': 'Configure compliance requirements, record exceptions, manage renewals and corrective actions',
+  'audits.manage': 'Open regulatory audit cases and generate, finalize and record submission of audit packages',
+  'drivers.view': 'See driver qualification status for authorized locations',
+  'drivers.manage': 'Maintain driver qualification files and record driver authorization decisions',
+  'holds.manage': 'Place and release preservation holds (Owner only)',
+  'retention.manage': 'Set record retention policies and record disposal authorizations (Owner only)',
   'settings.manage': 'Change company branding and application settings',
   'roles.manage': 'Create permission levels and assign administrative permissions (Owner only)',
   'data.export': 'Download the full company data export and backups (Owner only)',
 };
 
 // Permissions that can never be held by any role except Owner.
-const OWNER_ONLY = new Set(['roles.manage', 'data.export', 'settings.manage', 'retention.manage']);
+const OWNER_ONLY = new Set(['roles.manage', 'data.export', 'settings.manage', 'retention.manage', 'holds.manage']);
 
 const DEFAULT_ROLES = [
   { key: 'owner', name: 'Owner', rank: 100, description: 'Full authorized administrative access.', permissions: [] },
@@ -51,12 +57,13 @@ const DEFAULT_ROLES = [
       'announcements.manage', 'reports.view', 'documents.manage', 'documents.regulatory', 'forms.manage', 'requests.review',
       'fleet.view', 'fleet.manage', 'fleet.return_to_service', 'maintenance.manage',
       'timeoff.review', 'schedule.view', 'schedule.manage', 'incidents.manage', 'scope.manage',
-      'training.manage', 'training.verify', 'messages.manage', 'messages.urgent', 'rewards.manage'],
+      'training.manage', 'training.verify', 'messages.manage', 'messages.urgent', 'rewards.manage',
+      'compliance.view', 'compliance.manage', 'audits.manage', 'drivers.view', 'drivers.manage'],
   },
   {
     key: 'manager', name: 'Manager / Crew Lead', rank: 50,
     description: 'Limited capabilities for assigned crews.',
-    permissions: ['team.view', 'requests.review', 'fleet.view', 'timeoff.review', 'schedule.view', 'training.verify', 'messages.urgent'],
+    permissions: ['team.view', 'requests.review', 'fleet.view', 'timeoff.review', 'schedule.view', 'training.verify', 'messages.urgent', 'drivers.view'],
   },
   { key: 'crew', name: 'Crew Member', rank: 10, description: 'Personal dashboard and employee tools.', permissions: [] },
 ];
