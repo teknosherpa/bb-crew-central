@@ -3,6 +3,7 @@ const path = require('path');
 const fs = require('fs');
 const Database = require('better-sqlite3');
 const { PERMISSIONS, DEFAULT_ROLES } = require('./perms');
+const { makeAudit } = require('./audit');
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL);
@@ -246,7 +247,9 @@ CREATE INDEX IF NOT EXISTS idx_acks_user ON announcement_acks(user_id);
 `;
 
 const INITIAL_LOCATIONS = ['Freeland, Washington', 'Oak Harbor, Washington'];
-const INITIAL_DEPARTMENTS = [
+// Departments requested by ownership (2026-11-29). The spec's original eight are archived, not deleted.
+const INITIAL_DEPARTMENTS = ['Admins', 'Managers', 'Team Leads', 'Crew Members'];
+const SPEC_DEPARTMENTS = [
   'Moving Operations', 'Junk Removal Operations', 'Packing Services', 'Fleet and Maintenance',
   'Office and Administration', 'Sales and Customer Service', 'Training and Safety', 'Management',
 ];
@@ -287,10 +290,18 @@ function seedSystem(db) {
       const ins = db.prepare('INSERT INTO locations (name, created_at, updated_at) VALUES (?, ?, ?)');
       INITIAL_LOCATIONS.forEach((n) => ins.run(n, now, now));
     }
-    const hasDept = db.prepare('SELECT COUNT(*) c FROM departments').get().c;
-    if (!hasDept) {
-      const ins = db.prepare('INSERT INTO departments (name, created_at, updated_at) VALUES (?, ?, ?)');
+    // Migration 1: replace the starting department list with ownership's four departments.
+    // Older installs keep their original departments as "archived" so no history is lost.
+    if (!db.prepare('SELECT 1 FROM schema_migrations WHERE version = 1').get()) {
+      const ins = db.prepare("INSERT INTO departments (name, created_at, updated_at) VALUES (?, ?, ?) ON CONFLICT(name) DO UPDATE SET status = 'active', updated_at = excluded.updated_at");
       INITIAL_DEPARTMENTS.forEach((n) => ins.run(n, now, now));
+      const arch = db.prepare("UPDATE departments SET status = 'archived', updated_at = ? WHERE name = ? AND status = 'active'");
+      const archived = SPEC_DEPARTMENTS.filter((n) => arch.run(now, n).changes);
+      if (archived.length) {
+        makeAudit(db).log({ systemActor: 'System (update: department list)' }, 'department.list_replaced',
+          { entityType: 'department', after: { active: INITIAL_DEPARTMENTS, archived }, reason: 'Ownership requested four departments: Admins, Managers, Team Leads, Crew Members' });
+      }
+      db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (1, ?)').run(now);
     }
     const insRole = db.prepare('INSERT OR IGNORE INTO roles (key, name, description, rank, is_system, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?)');
     const insPerm = db.prepare('INSERT OR IGNORE INTO role_permissions (role_id, permission) VALUES (?, ?)');

@@ -20,11 +20,11 @@ const loc = (n) => db.prepare('SELECT id FROM locations WHERE name LIKE ?').get(
 const dept = (n) => db.prepare('SELECT id FROM departments WHERE name = ?').get(n).id;
 
 const people = [
-  ['DEMO Owner', 'owner@demo.crewcentral.test', 'owner', 'Owner', 'Freeland', 'Management', '2011-05-01'],
-  ['DEMO Administrator', 'admin@demo.crewcentral.test', 'admin', 'Office Administrator', 'Freeland', 'Office and Administration', '2019-03-15'],
-  ['DEMO Crew Lead', 'lead@demo.crewcentral.test', 'manager', 'Crew Lead', 'Oak Harbor', 'Moving Operations', '2020-12-07'],
-  ['DEMO Crew Member', 'crew@demo.crewcentral.test', 'crew', 'Mover', 'Oak Harbor', 'Moving Operations', '2023-06-12'],
-  ['DEMO Junk Crew Member', 'junk@demo.crewcentral.test', 'crew', 'Junk Removal Technician', 'Freeland', 'Junk Removal Operations', '2024-02-20'],
+  ['DEMO Owner', 'owner@demo.crewcentral.test', 'owner', 'Owner', 'Freeland', 'Admins', '2011-05-01'],
+  ['DEMO Administrator', 'admin@demo.crewcentral.test', 'admin', 'Office Administrator', 'Freeland', 'Admins', '2019-03-15'],
+  ['DEMO Crew Lead', 'lead@demo.crewcentral.test', 'manager', 'Crew Lead', 'Oak Harbor', 'Team Leads', '2020-12-07'],
+  ['DEMO Crew Member', 'crew@demo.crewcentral.test', 'crew', 'Mover', 'Oak Harbor', 'Crew Members', '2023-06-12'],
+  ['DEMO Junk Crew Member', 'junk@demo.crewcentral.test', 'crew', 'Junk Removal Technician', 'Freeland', 'Crew Members', '2024-02-20'],
 ];
 const ctx = { systemActor: 'Demo data loader' };
 const now = nowIso();
