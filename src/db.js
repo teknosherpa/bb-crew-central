@@ -637,6 +637,162 @@ CREATE TRIGGER IF NOT EXISTS maint_req_no_delete BEFORE DELETE ON maintenance_re
 CREATE INDEX IF NOT EXISTS idx_insp_vehicle ON inspections(vehicle_id, inspection_date);
 CREATE INDEX IF NOT EXISTS idx_insp_user ON inspections(user_id);
 CREATE INDEX IF NOT EXISTS idx_maint_status ON maintenance_requests(status);
+
+-- ================= Phase 4: daily moving operations =================
+-- Labels for supporting files (e.g. "Insurance correspondence"), kept separate from the file record.
+CREATE TABLE IF NOT EXISTS file_labels (file_id INTEGER PRIMARY KEY REFERENCES files(id), label TEXT NOT NULL);
+
+-- Time off. Reasons are optional; nothing medical is required.
+CREATE TABLE IF NOT EXISTS timeoff_requests (
+  id INTEGER PRIMARY KEY,
+  number TEXT NOT NULL UNIQUE,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  category TEXT NOT NULL,
+  start_date TEXT NOT NULL, end_date TEXT NOT NULL,
+  partial INTEGER NOT NULL DEFAULT 0, start_time TEXT, end_time TEXT,
+  hours REAL,
+  comment TEXT,
+  protected INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'Submitted' CHECK (status IN ('Submitted','Awaiting Information','Approved','Denied','Cancelled')),
+  decided_by INTEGER REFERENCES users(id), decided_at TEXT, decision_note TEXT,
+  client_token TEXT UNIQUE,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS timeoff_events (
+  id INTEGER PRIMARY KEY,
+  request_id INTEGER NOT NULL REFERENCES timeoff_requests(id),
+  actor_id INTEGER, at TEXT NOT NULL, kind TEXT NOT NULL,
+  from_status TEXT, to_status TEXT, comment TEXT,
+  private INTEGER NOT NULL DEFAULT 0
+);
+CREATE TRIGGER IF NOT EXISTS timeoff_events_no_update BEFORE UPDATE ON timeoff_events BEGIN SELECT RAISE(ABORT, 'time-off history is immutable'); END;
+CREATE TRIGGER IF NOT EXISTS timeoff_events_no_delete BEFORE DELETE ON timeoff_events BEGIN SELECT RAISE(ABORT, 'time-off history is immutable'); END;
+CREATE TRIGGER IF NOT EXISTS timeoff_no_delete BEFORE DELETE ON timeoff_requests BEGIN SELECT RAISE(ABORT, 'time-off requests cannot be deleted'); END;
+CREATE TRIGGER IF NOT EXISTS timeoff_core_no_update BEFORE UPDATE OF user_id, category, start_date, end_date, partial, start_time, end_time, hours, created_at ON timeoff_requests
+  BEGIN SELECT RAISE(ABORT, 'time-off requests are preserved as submitted'); END;
+-- Leave balances are manually entered snapshots, never official payroll records.
+CREATE TABLE IF NOT EXISTS leave_balances (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  category TEXT NOT NULL, hours REAL NOT NULL, as_of TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT 'Manually entered',
+  note TEXT, entered_by INTEGER NOT NULL, entered_at TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS leave_bal_no_update BEFORE UPDATE ON leave_balances BEGIN SELECT RAISE(ABORT, 'balance entries are immutable; add a new entry'); END;
+CREATE TRIGGER IF NOT EXISTS leave_bal_no_delete BEFORE DELETE ON leave_balances BEGIN SELECT RAISE(ABORT, 'balance entries are immutable; add a new entry'); END;
+
+-- Jobs and crew assignments. Entered manually (or imported) until SmartMoving is connected; no billing or estimating here.
+CREATE TABLE IF NOT EXISTS jobs (
+  id INTEGER PRIMARY KEY,
+  number TEXT NOT NULL UNIQUE,
+  job_ref TEXT,
+  job_date TEXT NOT NULL,
+  report_time TEXT,
+  est_hours REAL,
+  location_id INTEGER REFERENCES locations(id),
+  report_location TEXT,
+  job_type TEXT NOT NULL,
+  customer_name TEXT, addresses TEXT, access_instructions TEXT,
+  special_equipment TEXT, packing TEXT, instructions TEXT,
+  vehicle_id INTEGER REFERENCES vehicles(id),
+  original_estimate_ref TEXT, estimate_type TEXT, original_est_hours REAL, original_est_cents INTEGER,
+  status TEXT NOT NULL DEFAULT 'scheduled' CHECK (status IN ('scheduled','completed','cancelled')),
+  source TEXT NOT NULL DEFAULT 'Manual entry',
+  is_demo INTEGER NOT NULL DEFAULT 0,
+  completed_at TEXT,
+  created_by INTEGER, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+-- One row per person per role; removals are recorded, never deleted, so history shows who was on each job.
+CREATE TABLE IF NOT EXISTS job_crew (
+  id INTEGER PRIMARY KEY,
+  job_id INTEGER NOT NULL REFERENCES jobs(id),
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  role TEXT NOT NULL CHECK (role IN ('lead','driver','crew')),
+  assigned_by INTEGER, assigned_at TEXT NOT NULL,
+  ack_at TEXT,
+  removed_by INTEGER, removed_at TEXT
+);
+CREATE TRIGGER IF NOT EXISTS job_crew_no_delete BEFORE DELETE ON job_crew BEGIN SELECT RAISE(ABORT, 'assignment history cannot be deleted'); END;
+CREATE TABLE IF NOT EXISTS job_changes (
+  id INTEGER PRIMARY KEY,
+  job_id INTEGER NOT NULL REFERENCES jobs(id),
+  actor_id INTEGER, at TEXT NOT NULL, kind TEXT NOT NULL, detail TEXT
+);
+CREATE TRIGGER IF NOT EXISTS job_changes_no_update BEFORE UPDATE ON job_changes BEGIN SELECT RAISE(ABORT, 'schedule history is immutable'); END;
+CREATE TRIGGER IF NOT EXISTS job_changes_no_delete BEFORE DELETE ON job_changes BEGIN SELECT RAISE(ABORT, 'schedule history is immutable'); END;
+CREATE TRIGGER IF NOT EXISTS jobs_no_delete BEFORE DELETE ON jobs BEGIN SELECT RAISE(ABORT, 'jobs cannot be deleted; cancel instead'); END;
+CREATE INDEX IF NOT EXISTS idx_jobs_date ON jobs(job_date);
+CREATE INDEX IF NOT EXISTS idx_job_crew_user ON job_crew(user_id);
+CREATE INDEX IF NOT EXISTS idx_job_crew_job ON job_crew(job_id);
+
+-- Incidents. The submitted report is preserved; corrections are separate records.
+CREATE TABLE IF NOT EXISTS incidents (
+  id INTEGER PRIMARY KEY,
+  number TEXT NOT NULL UNIQUE,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  status TEXT NOT NULL DEFAULT 'Draft' CHECK (status IN ('Draft','Submitted','Under Investigation','Resolved','Closed')),
+  category TEXT NOT NULL,
+  occurred_at TEXT,
+  job_id INTEGER REFERENCES jobs(id), job_ref TEXT,
+  location_id INTEGER REFERENCES locations(id), place TEXT,
+  vehicle_id INTEGER REFERENCES vehicles(id),
+  description TEXT, immediate_actions TEXT, witnesses TEXT, mgmt_notified TEXT, followup_needed TEXT,
+  injury_details TEXT,
+  client_token TEXT UNIQUE,
+  created_at TEXT NOT NULL, submitted_at TEXT, updated_at TEXT NOT NULL,
+  investigator_id INTEGER REFERENCES users(id), severity TEXT, findings TEXT, corrective_actions TEXT,
+  claim_ref TEXT, followup_owner_id INTEGER REFERENCES users(id), followup_notes TEXT, resolution_date TEXT, regulatory_status TEXT
+);
+CREATE TRIGGER IF NOT EXISTS incidents_no_delete BEFORE DELETE ON incidents WHEN OLD.status <> 'Draft' BEGIN SELECT RAISE(ABORT, 'submitted incident reports cannot be deleted'); END;
+CREATE TRIGGER IF NOT EXISTS incidents_core_locked BEFORE UPDATE OF user_id, category, occurred_at, job_id, job_ref, location_id, place, vehicle_id, description, immediate_actions, witnesses, mgmt_notified, followup_needed, injury_details, submitted_at ON incidents
+  WHEN OLD.status <> 'Draft' BEGIN SELECT RAISE(ABORT, 'the submitted report is preserved; add a correction instead'); END;
+CREATE TABLE IF NOT EXISTS incident_people (incident_id INTEGER NOT NULL REFERENCES incidents(id), user_id INTEGER NOT NULL REFERENCES users(id), PRIMARY KEY (incident_id, user_id));
+CREATE TRIGGER IF NOT EXISTS incident_people_locked BEFORE DELETE ON incident_people WHEN (SELECT status FROM incidents WHERE id = OLD.incident_id) <> 'Draft'
+  BEGIN SELECT RAISE(ABORT, 'the submitted report is preserved'); END;
+CREATE TABLE IF NOT EXISTS incident_events (
+  id INTEGER PRIMARY KEY,
+  incident_id INTEGER NOT NULL REFERENCES incidents(id),
+  actor_id INTEGER, at TEXT NOT NULL, kind TEXT NOT NULL,
+  field TEXT, before TEXT, after TEXT, comment TEXT,
+  restricted INTEGER NOT NULL DEFAULT 0
+);
+CREATE TRIGGER IF NOT EXISTS incident_events_no_update BEFORE UPDATE ON incident_events BEGIN SELECT RAISE(ABORT, 'incident history is immutable'); END;
+CREATE TRIGGER IF NOT EXISTS incident_events_no_delete BEFORE DELETE ON incident_events WHEN (SELECT status FROM incidents WHERE id = OLD.incident_id) <> 'Draft' BEGIN SELECT RAISE(ABORT, 'incident history is immutable'); END;
+CREATE INDEX IF NOT EXISTS idx_incidents_status ON incidents(status);
+
+-- Scope changes and revised estimate authorization. Crews document; they never set prices.
+CREATE TABLE IF NOT EXISTS scope_changes (
+  id INTEGER PRIMARY KEY,
+  number TEXT NOT NULL UNIQUE,
+  job_id INTEGER REFERENCES jobs(id), job_ref TEXT, customer_name TEXT,
+  reported_by INTEGER NOT NULL REFERENCES users(id),
+  lead_id INTEGER REFERENCES users(id),
+  reasons_json TEXT NOT NULL DEFAULT '[]',
+  description TEXT NOT NULL,
+  original_est_hours REAL, original_est_cents INTEGER, estimate_type TEXT, original_estimate_ref TEXT,
+  elapsed_hours REAL, add_labor_hours REAL, add_materials TEXT,
+  work_paused INTEGER NOT NULL DEFAULT 0,
+  projected_pct REAL, threshold_pct REAL, alert TEXT,
+  status TEXT NOT NULL DEFAULT 'Management Notified',
+  identified_at TEXT NOT NULL, notified_at TEXT,
+  reviewed_at TEXT, approved_at TEXT, approver_id INTEGER REFERENCES users(id),
+  revised_estimate_ref TEXT, revised_est_cents INTEGER,
+  customer_auth_at TEXT, customer_auth_method TEXT,
+  resumed_at TEXT, resolved_at TEXT, resolution TEXT,
+  client_token TEXT UNIQUE,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS scope_no_delete BEFORE DELETE ON scope_changes BEGIN SELECT RAISE(ABORT, 'scope change records cannot be deleted'); END;
+CREATE TRIGGER IF NOT EXISTS scope_core_no_update BEFORE UPDATE OF job_id, job_ref, reported_by, reasons_json, description, elapsed_hours, add_labor_hours, add_materials, identified_at, notified_at, created_at ON scope_changes
+  BEGIN SELECT RAISE(ABORT, 'the scope change report is preserved as submitted'); END;
+CREATE TABLE IF NOT EXISTS scope_events (
+  id INTEGER PRIMARY KEY,
+  scope_id INTEGER NOT NULL REFERENCES scope_changes(id),
+  actor_id INTEGER, at TEXT NOT NULL, kind TEXT NOT NULL,
+  from_status TEXT, to_status TEXT, comment TEXT
+);
+CREATE TRIGGER IF NOT EXISTS scope_events_no_update BEFORE UPDATE ON scope_events BEGIN SELECT RAISE(ABORT, 'scope change history is immutable'); END;
+CREATE TRIGGER IF NOT EXISTS scope_events_no_delete BEFORE DELETE ON scope_events BEGIN SELECT RAISE(ABORT, 'scope change history is immutable'); END;
 `;
 
 // Starting equipment catalogue and inspection items listed in the specification (Part Three §17-18).
@@ -683,6 +839,16 @@ const DEFAULT_SETTINGS = {
   default_inspection_days: '1,2,3,4,5,6',
   pm_reminder_days: '14,7,0',
   pm_reminder_miles: '500',
+  // Phase 4. Leave categories treated as possibly protected (e.g. Washington paid sick leave): reviewers are warned not to deny them for staffing or notice reasons.
+  protected_leave_categories: 'Sick leave',
+  // Days after a job is completed or cancelled that assigned crew can still see customer name, addresses and access instructions.
+  customer_info_days: '7',
+  // Incident categories that send urgent alerts to incident managers on submission.
+  serious_incident_categories: 'Employee injury,Customer injury,Vehicle accident',
+  // Scope-change estimate threshold (percent of the original estimate) and the earlier warning level. Ownership must confirm against current Washington rules and the estimate type.
+  scope_threshold_pct: '125',
+  scope_warning_pct: '110',
+  scope_instructions: '',
 };
 
 // Record categories for retention settings (spec Part Seven §40). Periods start unset on purpose:
@@ -781,6 +947,14 @@ function seedSystem(db) {
         insVer.run(id, JSON.stringify(items), 'Starting list from the Crew Central specification. Review it against your vehicles and regulatory obligations.', now);
       }
       db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (4, ?)').run(now);
+    }
+    // Migration 5 (Phase 4): daily operations permissions.
+    if (!db.prepare('SELECT 1 FROM schema_migrations WHERE version = 5').get()) {
+      const admin = db.prepare("SELECT id FROM roles WHERE key = 'admin'").get();
+      ['timeoff.review', 'schedule.view', 'schedule.manage', 'incidents.manage', 'scope.manage'].forEach((p) => insPerm.run(admin.id, p));
+      const mgr = db.prepare("SELECT id FROM roles WHERE key = 'manager'").get();
+      ['timeoff.review', 'schedule.view'].forEach((p) => insPerm.run(mgr.id, p));
+      db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (5, ?)').run(now);
     }
     db.exec('CREATE INDEX IF NOT EXISTS idx_docs_vehicle ON documents(vehicle_id)');
     const insRet = db.prepare('INSERT OR IGNORE INTO retention_policies (category, label) VALUES (?, ?)');

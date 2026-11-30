@@ -58,6 +58,21 @@ function canSee(req, f) {
     if (u.permissions.has('maintenance.manage') || fleetView(m.vehicle_id ? vLoc(m.vehicle_id) : m.location_id)) return true;
     return m.submitted_by === u.id && f.purpose === 'maintenance_photo';
   }
+  // Phase 4: job documents, incident files and scope change files follow the visibility of their record.
+  const fake = { user: u, app: req.app, query: {} };
+  if (f.purpose === 'job_document' || f.purpose === 'duty_record') {
+    const j = db.prepare('SELECT * FROM jobs WHERE id = ?').get(f.entity_id);
+    return !!j && require('./jobs').manages(fake, j);
+  }
+  if (f.purpose === 'incident_photo' || f.purpose === 'incident_doc') {
+    const i = db.prepare('SELECT * FROM incidents WHERE id = ?').get(f.entity_id);
+    if (!i) return false;
+    return require('./incidents').canManage(fake, i) || (i.user_id === u.id && f.uploaded_by === u.id);
+  }
+  if (f.purpose === 'scope_photo' || f.purpose === 'scope_document') {
+    try { require('./scope').load(fake, f.entity_id); } catch { return false; }
+    return f.purpose === 'scope_photo' || require('./scope').canManage(fake, require('./scope').load(fake, f.entity_id));
+  }
   return false;
 }
 

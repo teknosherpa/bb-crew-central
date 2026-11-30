@@ -9,8 +9,8 @@ This follows Part Nine of the [master specification](SPEC.md). The spec stays th
 | 1. Company Foundation | **Built** |
 | 2. Administrative Infrastructure | **Built** |
 | 3. Fleet & Equipment Accountability | **Built** |
-| 4. Daily Moving Operations | Next |
-| 5. Training & Company Culture | Planned |
+| 4. Daily Moving Operations | **Built** |
+| 5. Training & Company Culture | Next |
 | 6. UTC Audit & Compliance Center | Planned |
 | 7. Employee Experience & Launch | Planned |
 | 8. External Integrations | Planned (each needs ownership authorization) |
@@ -64,10 +64,17 @@ This follows Part Nine of the [master specification](SPEC.md). The spec stays th
 12. **Retention periods aren't filled in for you.** Ownership enters them after checking with an attorney, accountant or the UTC. The app never deletes records on its own.
 
 13. **Inspection checklists need ownership review.** The pre-trip and post-trip checklists start from the spec's list. Items marked critical (brakes, tires, steering, lights and similar) put a vehicle out of service automatically when a defect is reported. Ownership should confirm which items are critical, and can edit the lists under Inspections → Checklists (each change is a new version; old inspections keep the version they used).
-14. **"Prevent dispatch" until Phase 4.** There is no job dispatch yet. An out-of-service vehicle shows a red banner to drivers, can't be assigned to a driver, and can only be cleared by someone with the return-to-service permission. Phase 4 scheduling will refuse to put it on a job.
+14. **Out-of-service vehicles can't be dispatched.** An out-of-service vehicle shows a red banner to drivers, can't be assigned to a driver or put on a job, and can only be cleared by someone with the return-to-service permission.
 15. **Which days need inspections.** By default Monday to Saturday (Company Settings, `default_inspection_days`), overridable per vehicle. The missing-inspection report compares these days against the records and the vehicle's status history; out-of-service and retired days are skipped. It reports gaps, and never creates or fills in inspections.
 16. **Equipment checklists don't charge employees.** Missing or damaged equipment creates a discrepancy for management and, for consumables, a restocking request. Nothing assigns cost or responsibility to an employee.
 17. **QR labels need APP_URL.** Labels encode `APP_URL/v/<code>`. Set `APP_URL` to the Cloudflare Tunnel address before printing labels; scanning always requires sign-in. A label can be reissued from the vehicle page if one is lost.
+18. **Jobs are entered by hand until SmartMoving is connected (Phase 8).** Jobs can be typed in or pasted from a SmartMoving export (CSV or tab-separated) under Schedule → Import. Nothing is pulled from SmartMoving automatically.
+19. **Scope change thresholds need ownership confirmation.** The 125% authorization threshold, the 110% early warning, and the 8-step crew instructions are in Company Settings → Operations policies. They are starting values only; confirm them against UTC rules and company policy before relying on them.
+20. **Injury and medical details are Owner-only by default.** The `incidents.medical` permission controls who sees injury descriptions and medical treatment. Grant it to other roles only after deciding who has a need to know.
+21. **Leave balances are entered manually.** Until payroll is connected (Phase 8), managers enter balances by hand. The app never auto-denies protected leave (sick leave by default, configurable); denying a protected category needs an explicit confirmation and reason.
+22. **Incidents never assign fault.** Incident reports and investigations record facts, root causes and corrective actions. Nothing in the app assigns fault, discipline or financial responsibility to an employee.
+23. **Crew never set prices.** Scope change reports describe changed circumstances only. Revised estimates, prices and customer authorization are recorded by management.
+24. **Customer details are limited.** Crew see customer contact details only for jobs they are assigned to, and only from the job's day until a configurable number of days afterward (default 7).
 
 ## What Phase 3 includes
 - Vehicle profiles (VIN, plate, classification, registration and annual inspection dates, photo, instructions), statuses with a permanent history, mileage history that can't go backwards, and expenses.
@@ -77,5 +84,12 @@ This follows Part Nine of the [master specification](SPEC.md). The spec stays th
 - Equipment catalogue (starting from the spec's list), standard lists by vehicle type, inventories for vehicles and locations, equipment checklists, discrepancies, transfers and restocking.
 - 19 fleet reports and a one-click "Download Complete Vehicle File" ZIP.
 
-## Next up (Phase 4)
-Daily moving operations: time-off requests, crew schedules and job assignments (manual until SmartMoving is connected), incident, damage and injury reporting, and scope change authorization.
+## What Phase 4 includes
+- Time-off requests with categories, partial days, private manager notes, requests for more information, approval and denial history, a names-only team calendar, a management calendar and manual leave balances.
+- Crew scheduling: jobs with crew, lead and driver assignments, vehicles, a weekly board that flags conflicts (double-booking, approved time off, out-of-service vehicles), change history, crew notification and assignment acknowledgments, and crew "concern" reports.
+- Incident, damage and injury reporting with private drafts, people involved, photos and documents, corrections that keep the original, investigations with root cause and corrective actions, and restricted medical details.
+- Scope change reporting with the crew instructions, projected percentage against the original estimate, warning and threshold alerts, revised estimate tracking and customer authorization records.
+- 21 operations reports and one-click ZIP downloads of the complete incident file, scope change file and job file.
+
+## Next up (Phase 5)
+Training and company culture, per Part Nine of the spec.

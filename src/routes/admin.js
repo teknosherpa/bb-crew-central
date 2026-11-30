@@ -74,7 +74,24 @@ r.get('/admin', perm('dashboard.admin'), (req, res) => {
   const in30d = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
   const regSoon = fv.filter((v) => (v.registration_exp && v.registration_exp <= in30d) || (v.annual_inspection_exp && v.annual_inspection_exp <= in30d));
 
+  // Phase 4: daily operations
+  const P = (x) => req.user.permissions.has(x);
+  const opsLib = require('../ops'); const opScope = opsLib.scopeOf(db, req.user);
+  const toWait = P('timeoff.review') ? db.prepare("SELECT * FROM timeoff_requests WHERE status IN ('Submitted','Awaiting Information')").all().filter((q) => require('./timeoff').canReview(req, q)).length : 0;
+  const incOpen = P('incidents.manage') ? db.prepare("SELECT * FROM incidents WHERE status IN ('Submitted','Under Investigation')").all().filter((i) => opsLib.inLocs(opScope, i.location_id) && (!loc || i.location_id === loc)) : [];
+  const incNew = incOpen.filter((i) => i.status === 'Submitted');
+  const scopeOpen = P('scope.manage') ? db.prepare("SELECT s.*, j.location_id FROM scope_changes s LEFT JOIN jobs j ON j.id = s.job_id WHERE s.status IN ('Scope Change Identified','Management Notified','Awaiting Review','Revised Estimate Required','Awaiting Customer Authorization')").all().filter((x) => require('./scope').canManage(req, x)) : [];
+  const weekJobs = P('schedule.view') || P('schedule.manage') ? db.prepare("SELECT * FROM jobs WHERE status = 'scheduled' AND job_date BETWEEN ? AND ?").all(today, opsLib.addDays(today, 6)).filter((j) => opsLib.inLocs(opScope, j.location_id) && (!loc || j.location_id === loc)) : [];
+  const jobsLib = require('./jobs');
+  const unacked = weekJobs.reduce((a, j) => a + jobsLib.crewOf(db, j.id).filter((c) => !c.ack_at).length, 0);
+  const conflictJobs = weekJobs.filter((j) => jobsLib.conflicts(db, j).some((c) => c.level === 'critical'));
+
   const pending = [];
+  if (scopeOpen.length) pending.push({ level: 'critical', text: `${scopeOpen.length} scope change${scopeOpen.length > 1 ? 's' : ''} waiting for review or customer authorization`, href: '/admin/scope-changes' });
+  if (incNew.length) pending.push({ level: incNew.some((i) => /injury|accident/i.test(i.category)) ? 'critical' : 'attention', text: `${incNew.length} new incident report${incNew.length > 1 ? 's' : ''} to review`, href: '/admin/incidents' });
+  if (conflictJobs.length) pending.push({ level: 'critical', text: `${conflictJobs.length} job${conflictJobs.length > 1 ? 's' : ''} this week with a staffing or vehicle conflict`, href: '/admin/schedule' });
+  if (toWait) pending.push({ level: 'attention', text: `${toWait} time-off request${toWait > 1 ? 's' : ''} waiting for a decision`, href: '/admin/time-off' });
+  if (unacked) pending.push({ level: 'routine', text: `${unacked} assignment${unacked > 1 ? 's' : ''} this week not yet acknowledged`, href: '/reports/assignment-acks?ackstate=no' });
   if (vOos.length) pending.push({ level: 'critical', text: `${vOos.length} vehicle${vOos.length > 1 ? 's are' : ' is'} out of service: ${vOos.map((v) => `Unit ${v.unit_number}`).join(', ')}`, href: '/admin/fleet' });
   if (vMaint.length) pending.push({ level: 'attention', text: `${vMaint.length} vehicle${vMaint.length > 1 ? 's need' : ' needs'} maintenance`, href: '/admin/maintenance' });
   if (unrevDefects) pending.push({ level: 'attention', text: `${unrevDefects} inspection${unrevDefects > 1 ? 's' : ''} with defects not yet reviewed`, href: '/admin/inspections?unreviewed=1' });
@@ -114,6 +131,10 @@ r.get('/admin', perm('dashboard.admin'), (req, res) => {
       ${tile('Correction requests', pendingCorr, '/admin/corrections', pendingCorr ? 'attention' : '')}
       ${req.user.permissions.has('requests.review') ? tile('Requests waiting', reqsWaiting.length, '/requests', reqsWaiting.length ? 'attention' : '') : ''}
       ${docsActive.length || req.user.permissions.has('documents.manage') ? tile('Document acknowledgments outstanding', docAcks.length, '/reports/outstanding-document-acks', docAcks.length ? 'attention' : '') : ''}
+      ${P('schedule.view') || P('schedule.manage') ? tile('Jobs in the next 7 days', weekJobs.length, '/admin/schedule') : ''}
+      ${P('timeoff.review') ? tile('Time off waiting', toWait, '/admin/time-off', toWait ? 'attention' : '') : ''}
+      ${P('incidents.manage') ? tile('Open incidents', incOpen.length, '/admin/incidents', incNew.length ? 'critical' : incOpen.length ? 'attention' : '') : ''}
+      ${P('scope.manage') ? tile('Scope changes open', scopeOpen.length, '/admin/scope-changes', scopeOpen.length ? 'critical' : '') : ''}
       ${seeFleet ? tile('Vehicles out of service', vOos.length, '/admin/fleet', vOos.length ? 'critical' : '') : ''}
       ${seeFleet ? tile('Open maintenance requests', mOpen, '/admin/maintenance', mOpen ? 'attention' : '') : ''}
       ${seeFleet ? tile('PM overdue', pmOver, '/reports/pm-schedule?pmstate=overdue', pmOver ? 'attention' : '') : ''}
@@ -142,7 +163,7 @@ r.get('/admin', perm('dashboard.admin'), (req, res) => {
     ${recent ? html`<section class="card"><h2>Recent administrative activity</h2><ul class="plain">${recent.map((e) => html`<li><span class="muted small">${fmtDateTime(e.at)}</span> · ${e.actor_name} · <code>${e.action}</code>${e.entity_type ? ` · ${e.entity_type} ${e.entity_id}` : ''}</li>`)}</ul>
       <a href="/admin/audit-log">Full audit log →</a></section>` : ''}
     <section class="card muted-card"><h2>Coming in later phases</h2>
-      <p class="small">Incidents, scope changes, time off, training, Crew Rewards and the UTC Audit & Compliance Center are not built yet, so this dashboard shows no numbers for them. See the <a href="/admin/roadmap">build roadmap</a>.</p></section>`,
+      <p class="small">Training, Crew Rewards and the UTC Audit & Compliance Center are not built yet, so this dashboard shows no numbers for them. See the <a href="/admin/roadmap">build roadmap</a>.</p></section>`,
   });
 });
 
@@ -359,6 +380,15 @@ r.get('/admin/settings', perm('settings.manage'), (req, res) => {
         <p class="small muted">Non-urgent email waits until quiet hours end. Urgent safety alerts are sent right away.</p>
         ${field('Default document reminder schedule (days before expiration)', html`<input name="default_reminder_days" maxlength="60" value="${s.default_reminder_days}">`, '0 means on the day it expires; negative numbers mean after it expires.')}
         <div><button class="btn">Save email and reminder settings</button></div></form></section>`; })()}
+    <section class="card"><h2>Daily operations policies</h2><p class="small muted">Set these to match current company policy and Washington rules. Crew Central alerts and records; it never decides legal questions.</p>
+      <form method="post" action="/admin/settings/operations" class="stack">${csrfField(req)}
+        <div class="grid-2">${field('Scope change limit (% of original estimate)', html`<input type="number" min="100" max="300" name="scope_threshold_pct" value="${s.scope_threshold_pct}">`, 'Management is alerted when a job is projected to reach this. The company procedure references 125%.')}
+          ${field('Early warning at (% of original estimate)', html`<input type="number" min="100" max="300" name="scope_warning_pct" value="${s.scope_warning_pct}">`)}</div>
+        ${field('Extra scope change instructions for crews (optional)', html`<textarea name="scope_instructions" rows="3" maxlength="2000">${s.scope_instructions || ''}</textarea>`, 'Shown under the standard steps on the scope change form.')}
+        ${field('Possibly protected leave types (comma separated)', html`<input name="protected_leave_categories" maxlength="300" value="${s.protected_leave_categories}">`, 'Reviewers are warned not to deny these for staffing, scheduling or notice reasons. Example: Sick leave')}
+        ${field('Serious incident categories (urgent alerts, comma separated)', html`<input name="serious_incident_categories" maxlength="400" value="${s.serious_incident_categories}">`)}
+        ${field('Days after a job that the crew can still see customer details', html`<input type="number" min="0" max="365" name="customer_info_days" value="${s.customer_info_days}">`)}
+        <div><button class="btn">Save operations policies</button></div></form></section>
     ${req.user.permissions.has('retention.manage') ? html`<section class="card"><h2>Record retention</h2><p class="small">Record how long each kind of record must be kept. <a href="/admin/retention">Retention settings</a></p></section>` : ''}
     <section class="card"><h2>Data ownership</h2>
       <p class="small">Download a complete copy of Crew Central's records: a database snapshot, every uploaded file, and a readable JSON and spreadsheet export of every table. Passwords, sign-in secrets and session tokens are excluded. This is also a backup you can restore from.</p>
@@ -408,6 +438,22 @@ r.post('/admin/settings/notifications', perm('settings.manage'), (req, res, next
   }
   const up = db.prepare('UPDATE settings SET value = ?, updated_at = ?, updated_by = ? WHERE key = ?');
   for (const [k, v] of Object.entries(vals)) if (v !== null && v !== before[k]) { changes[k] = v; up.run(v, nowIso(), req.user.id, k); }
+  if (Object.keys(changes).length) audit.log(req, 'settings.changed', { entityType: 'settings', before: Object.fromEntries(Object.keys(changes).map((k) => [k, before[k]])), after: changes });
+  res.flash('ok', Object.keys(changes).length ? 'Saved.' : 'No changes.');
+  res.redirect('/admin/settings');
+});
+r.post('/admin/settings/operations', perm('settings.manage'), (req, res, next) => {
+  const { db, audit, settings } = req.app.locals;
+  if (!req.user.isOwner) return next(new HttpError(403, 'Owner only.'));
+  const before = settings(); const changes = {};
+  const pct = (v) => { const n = parseInt(v, 10); return Number.isInteger(n) && n >= 100 && n <= 300 ? String(n) : null; };
+  const list = (v, max) => str(v, max).split(',').map((x) => x.trim()).filter(Boolean).join(',');
+  const vals = { scope_threshold_pct: pct(req.body.scope_threshold_pct), scope_warning_pct: pct(req.body.scope_warning_pct), scope_instructions: str(req.body.scope_instructions, 2000),
+    protected_leave_categories: list(req.body.protected_leave_categories, 300), serious_incident_categories: list(req.body.serious_incident_categories, 400),
+    customer_info_days: (() => { const n = parseInt(req.body.customer_info_days, 10); return Number.isInteger(n) && n >= 0 && n <= 365 ? String(n) : null; })() };
+  if (vals.scope_threshold_pct && vals.scope_warning_pct && Number(vals.scope_warning_pct) > Number(vals.scope_threshold_pct)) return next(new HttpError(400, 'The early warning must be at or below the limit.'));
+  const up = db.prepare('INSERT INTO settings (key, value, updated_at, updated_by) VALUES (?,?,?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by');
+  for (const [k, v] of Object.entries(vals)) if (v !== null && v !== before[k]) { changes[k] = v; up.run(k, v, nowIso(), req.user.id); }
   if (Object.keys(changes).length) audit.log(req, 'settings.changed', { entityType: 'settings', before: Object.fromEntries(Object.keys(changes).map((k) => [k, before[k]])), after: changes });
   res.flash('ok', Object.keys(changes).length ? 'Saved.' : 'No changes.');
   res.redirect('/admin/settings');
@@ -534,8 +580,8 @@ const ROADMAP = [
     'Tamper-evident audit log', 'Reports & Downloads (PDF, Excel, CSV) and employee file packages (ZIP)', 'Full company data export', 'Installable on phones (home-screen app)']],
   ['Phase 2 · Administrative Infrastructure', 'live', ['Custom form & checklist builder with versions, repeating checklists, approvals and amendments', 'Company document library with versions, acknowledgments, review and expiration reminders', 'Requests & approval center', 'Email notifications through the company email account, with quiet hours and personal preferences', 'Record retention settings (no automatic deletion)', 'Regulatory document library with verification status']],
   ['Phase 3 · Fleet & Equipment', 'live', ['Vehicle profiles and QR codes', 'Pre-trip and post-trip inspections with out-of-service workflow', 'Equipment inventories and discrepancies', 'Maintenance requests and preventative reminders', 'Complete vehicle file downloads']],
-  ['Phase 4 · Daily Moving Operations', 'next', ['Time-off requests', 'Crew schedules and job assignments (manual entry until SmartMoving is connected)', 'Incident, damage and injury reporting', 'Scope change and revised estimate authorization']],
-  ['Phase 5 · Training & Culture', 'planned', ['Training Academy and onboarding', 'Certifications', 'Messaging and group chat', 'Crew Rewards, badges and customer service recognition']],
+  ['Phase 4 · Daily Moving Operations', 'live', ['Time-off requests with absence calendar and manually entered balances', 'Crew schedules and job, driver and vehicle assignments (manual entry or import until SmartMoving is connected)', 'Incident, damage and injury reporting with investigations', 'Scope change and revised estimate authorization', 'Complete job, incident and scope change file downloads']],
+  ['Phase 5 · Training & Culture', 'next', ['Training Academy and onboarding', 'Certifications', 'Messaging and group chat', 'Crew Rewards, badges and customer service recognition']],
   ['Phase 6 · UTC Audit & Compliance Center', 'planned', ['Compliance dashboard and gap reports', 'Driver qualification files', 'Expiration and renewal monitoring', 'Corrective actions', 'Audit case management and one-click audit packages', 'Preservation holds']],
   ['Phase 7 · Employee Experience & Launch', 'planned', ['Suggestions and confidential feedback', 'Full emergency procedures (offline)', 'Security testing, backups and launch training']],
   ['Phase 8 · Integrations', 'planned', ['SmartMoving, Google Business Profile, Google Calendar, payroll and accounting, only after ownership authorizes each one']],

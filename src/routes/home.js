@@ -55,8 +55,16 @@ r.get('/', login, (req, res) => {
     WHERE d.status = 'active' AND d.requires_ack = 1 AND NOT EXISTS (SELECT 1 FROM document_acks k WHERE k.document_id = d.id AND k.user_id = ? AND k.version = d.ack_version) ORDER BY d.title`).all(u.id, u.id);
   const formsDue = require('./forms').myForms(req).filter((f) => f.doneThisPeriod === false);
   const needInfo = db.prepare("SELECT id, number, title FROM requests WHERE submitted_by = ? AND status = 'Awaiting Information'").all(u.id);
+  const jobsAck = db.prepare(`SELECT j.id, j.number, j.job_date, j.job_type, j.report_time, c.role FROM job_crew c JOIN jobs j ON j.id = c.job_id
+    WHERE c.user_id = ? AND c.removed_at IS NULL AND c.ack_at IS NULL AND j.status = 'scheduled' AND j.job_date >= ? ORDER BY j.job_date`).all(u.id, today);
+  const jobsToday = db.prepare(`SELECT j.id, j.number, j.job_type, j.report_time, c.role FROM job_crew c JOIN jobs j ON j.id = c.job_id
+    WHERE c.user_id = ? AND c.removed_at IS NULL AND j.status = 'scheduled' AND j.job_date = ? ORDER BY j.report_time`).all(u.id, today);
+  const toInfo = db.prepare("SELECT id, number, category FROM timeoff_requests WHERE user_id = ? AND status = 'Awaiting Information'").all(u.id);
   const quick = [
+    ['/schedule', 'calendar', 'My Schedule'],
     ['/inspections/new', 'truck', 'Vehicle Inspection'],
+    ['/incidents/new', 'alert', 'Report an Incident'],
+    ['/time-off/new', 'clock', 'Request Time Off'],
     ['/maintenance/new', 'wrench', 'Report a Vehicle or Equipment Problem'],
     ['/forms', 'check', 'Forms & Checklists'],
     ['/documents', 'file', 'Company Documents'],
@@ -92,9 +100,12 @@ ${alerts.length ? html`<section class="alerts">${alerts.map((a) => html`<a class
 
 <div class="cols">
   <section class="card">
-    ${(() => { const n = needAck.length + docsToAck.length + formsDue.length + needInfo.length; return html`
+    ${(() => { const n = needAck.length + docsToAck.length + formsDue.length + needInfo.length + jobsAck.length + toInfo.length; return html`
     <h2>Needs your attention ${n ? html`<span class="count">${n}</span>` : ''}</h2>
-    ${n ? html`<div class="stack-sm">${needInfo.map((q) => html`<a class="ann-card prio-urgent" href="/requests/${q.id}"><div class="ann-title">Reply needed: ${q.title}</div><div class="muted small">${q.number} · management asked for more information</div></a>`)}
+    ${jobsToday.length ? html`<div class="stack-sm today-jobs">${jobsToday.map((j) => html`<div class="ann-card"><a href="/jobs/${j.id}"><div class="ann-title">Today: ${j.job_type}${j.report_time ? ` · report ${require('../ops').fmtTime(j.report_time)}` : ''}</div><div class="muted small">${j.number}</div></a>
+      ${j.role === 'lead' ? html`<a class="btn btn-danger btn-sm" href="/scope-changes/new?job=${j.id}">Report scope change</a>` : ''}</div>`)}</div>` : ''}
+    ${n ? html`<div class="stack-sm">${jobsAck.map((j) => html`<a class="ann-card prio-important" href="/jobs/${j.id}"><div class="ann-title">Acknowledge assignment: ${j.job_type}</div><div class="muted small">${j.number} · ${require('../util').fmtDate(j.job_date)}</div></a>`)}
+      ${toInfo.map((q) => html`<a class="ann-card prio-urgent" href="/time-off/${q.id}"><div class="ann-title">Reply needed: time off (${q.category})</div><div class="muted small">${q.number} · management asked for more information</div></a>`)}${needInfo.map((q) => html`<a class="ann-card prio-urgent" href="/requests/${q.id}"><div class="ann-title">Reply needed: ${q.title}</div><div class="muted small">${q.number} · management asked for more information</div></a>`)}
       ${needAck.map((a) => annCard(a, { compact: true }))}
       ${docsToAck.map((d) => html`<a class="ann-card prio-important" href="/documents/${d.id}"><div class="ann-title">${d.title}</div><div class="muted small">Company document · acknowledgment required</div></a>`)}
       ${formsDue.map((f) => html`<a class="ann-card" href="/forms/${f.id}"><div class="ann-title">${f.title}</div><div class="muted small">${f.recurrence === 'daily' ? 'Due today' : f.recurrence === 'weekly' ? 'Due this week' : 'Due this month'}</div></a>`)}</div>`
