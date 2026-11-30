@@ -53,8 +53,8 @@ r.get('/inspections/new', login, (req, res) => {
       ${field(kind === 'pre' ? 'Starting mileage (odometer)' : 'Ending mileage (odometer)', html`<input name="mileage" inputmode="numeric" maxlength="8" required>`, v.mileage !== null ? `Last recorded: ${v.mileage.toLocaleString()}` : null)}
       ${kind === 'post' ? field('Fuel level', html`<select name="fuel" required>${options(FUEL, null, { blank: 'Choose…' })}</select>`) : ''}
       <h2>Checklist</h2><p class="small muted">Mark each item. Items marked <span class="pill critical">Critical</span> put the vehicle out of service if a defect is found.</p>
-      ${items.map((it, i) => html`<fieldset class="plain insp-item"><legend class="lbl">${it.name} ${it.critical ? pill('Critical', 'critical') : ''}</legend>
-        <div class="choice-row">${RESULTS.map((o) => html`<label class="check big"><input type="radio" name="r_${i}" value="${o}" required> ${o === 'Defect Identified' ? 'Defect' : o === 'Not Applicable' ? 'N/A' : o}</label>`)}</div>
+      ${items.map((it, i) => html`<fieldset class="plain insp-item"><legend class="lbl">${it.critical ? html`${pill('Critical', 'critical')} ` : ''}${it.name}</legend>
+        <div class="choice-row">${RESULTS.map((o) => html`<label class="check big result-opt ${o === 'Pass' ? 'opt-pass' : o === 'Defect Identified' ? 'opt-defect' : 'opt-na'}"><input type="radio" name="r_${i}" value="${o}" required> ${o === 'Defect Identified' ? 'Defect' : o === 'Not Applicable' ? 'N/A' : o}</label>`)}</div>
         <div class="ff" data-show-field="r_${i}" data-show-value="Defect Identified">
           ${field('Describe the defect', html`<textarea name="d_${i}" rows="2" maxlength="1000"></textarea>`)}
           ${field('Photo (if safe)', html`<input type="file" name="file_f${i}" accept="image/*" capture="environment">`)}</div></fieldset>`)}
