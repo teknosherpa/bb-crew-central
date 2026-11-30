@@ -43,6 +43,24 @@ function checkExpirations(locals, today = pacificToday()) {
       sent++;
     }
   }
+  // Certifications and refresher training: the employee and training managers at their locations.
+  const certDays = parseThresholds(svc.settings().cert_reminder_days || '60,30,14,0');
+  const ops = require('./ops');
+  const managersFor = (uid) => { const s = new Set(); for (const l of ops.userLocs(db, uid)) ops.usersFor(db, 'training.manage', l, uid).forEach((x) => s.add(x)); return [...s]; };
+  const due = [
+    ...db.prepare("SELECT c.id, c.user_id, c.name, c.expires_date due FROM certifications c JOIN users u ON u.id = c.user_id AND u.status = 'active' WHERE c.status = 'active' AND c.expires_date IS NOT NULL").all().map((x) => ({ ...x, type: 'certification', link: '/training', what: `Certification ${x.name}` })),
+    ...db.prepare(`SELECT t.id, t.user_id, c.title name, t.expires_on due, t.course_id FROM training_completions t JOIN courses c ON c.id = t.course_id AND c.status = 'published' JOIN users u ON u.id = t.user_id AND u.status = 'active'
+      WHERE t.expires_on IS NOT NULL AND t.id = (SELECT MAX(id) FROM training_completions y WHERE y.course_id = t.course_id AND y.user_id = t.user_id)`).all().map((x) => ({ ...x, type: 'training', link: `/training/courses/${x.course_id}`, what: `Refresher training: ${x.name}` })),
+  ];
+  for (const x of due) {
+    const left = daysBetween(today, x.due);
+    const hit = certDays.filter((t) => left <= t).pop();
+    if (hit === undefined || seen.get(x.type, x.id, 'expiration', x.due, hit)) continue;
+    const when = left > 0 ? `expires in ${left} day${left === 1 ? '' : 's'} (${x.due})` : left === 0 ? `expires today (${x.due})` : `expired ${-left} day${left === -1 ? '' : 's'} ago (${x.due})`;
+    svc.notify([x.user_id, ...managersFor(x.user_id)], { kind: 'expiration', title: `${x.what} ${when}`, link: x.link, priority: left < 0 ? 'urgent' : 'normal' });
+    for (const t of certDays.filter((y) => left <= y)) mark.run(x.type, x.id, 'expiration', x.due, t, nowIso());
+    sent++;
+  }
   // Vehicles: registration, annual inspection and preventative maintenance
   sent += require('./routes/maintenance').fleetReminders(locals, today);
   return sent;

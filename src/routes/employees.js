@@ -273,6 +273,7 @@ r.get('/admin/employees/:id', perm('employees.view', 'team.view'), (req, res, ne
       <div class="btn-row">
         ${canManage ? html`<a class="btn" href="/admin/employees/${t.id}/edit">Edit profile</a>` : ''}
         ${has('reports.confidential') ? html`<a class="btn" href="/admin/employees/${t.id}/package">Download employee file</a>` : ''}
+        ${has('training.manage') ? html`<a class="btn" href="/admin/employees/${t.id}/training-file">Download training file</a>` : ''}
       </div></div>
     <div class="cols">
       <section class="card"><h2>Profile</h2><dl class="kv">
@@ -307,6 +308,10 @@ r.get('/admin/employees/:id', perm('employees.view', 'team.view'), (req, res, ne
         <h3>Permission level history</h3><ul class="plain">${roles.map((h) => html`<li>${fmtDateTime(h.changed_at)}: ${h.from_name || 'New'} → <b>${h.to_name}</b>${h.reason ? ` · “${h.reason}”` : ''} <span class="muted small">by ${h.by_name || 'System'}</span></li>`)}</ul>
       </section>
     </div>
+    ${has('training.manage') ? (() => { const T = require('../training'); const en = T.myEnrollments(req.app.locals.db, t.id); const certs = req.app.locals.db.prepare("SELECT * FROM certifications WHERE user_id = ? AND status = 'active' ORDER BY name").all(t.id); const ob = T.onboardingState(req.app.locals.db, t.id);
+      return html`<section class="card"><h2>Training and certifications</h2>${ob ? html`<p>Onboarding: <a href="/admin/training/onboarding/${t.id}">${ob.n} of ${ob.total} done</a>${ob.completed_at ? ` · completed ${fmtDate(ob.completed_at)}` : ''}</p>` : ''}
+        ${en.length ? html`<ul class="list">${en.map((e) => html`<li>${e.title} ${T.pill(e.st)}${e.st.completion ? html` <span class="small muted">${fmtDate(e.st.completion.completed_on)}</span>` : ''}</li>`)}</ul>` : empty('No training assigned.')}
+        ${certs.length ? html`<h3>Certifications</h3><ul class="plain">${certs.map((c) => html`<li>${c.name}${c.expires_date ? ` · expires ${fmtDate(c.expires_date)}` : ''}</li>`)}</ul>` : ''}</section>`; })() : ''}
     <section class="card"><h2>Acknowledgments</h2>
       ${acks.length ? html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Announcement</th><th>Version</th><th>Viewed</th><th>Acknowledged</th><th>Status</th></tr></thead><tbody>
       ${acks.map((k) => html`<tr><td><a href="/admin/announcements/${k.ann_id}">${k.number} · ${k.title}</a></td><td>v${k.ack_version}</td><td>${fmtDateTime(k.first_viewed_at) || html`<span class="muted">Not viewed</span>`}</td><td>${fmtDateTime(k.ack_current)}</td><td>${statusPill(k.ack_status)}</td></tr>`)}</tbody></table></div>`

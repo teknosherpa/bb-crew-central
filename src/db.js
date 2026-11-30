@@ -793,6 +793,279 @@ CREATE TABLE IF NOT EXISTS scope_events (
 );
 CREATE TRIGGER IF NOT EXISTS scope_events_no_update BEFORE UPDATE ON scope_events BEGIN SELECT RAISE(ABORT, 'scope change history is immutable'); END;
 CREATE TRIGGER IF NOT EXISTS scope_events_no_delete BEFORE DELETE ON scope_events BEGIN SELECT RAISE(ABORT, 'scope change history is immutable'); END;
+
+-- ================= Phase 5: training, messaging and company culture =================
+-- Training Academy. A course keeps a working draft; each publication is an immutable version, so the record shows exactly what each employee was given.
+CREATE TABLE IF NOT EXISTS courses (
+  id INTEGER PRIMARY KEY,
+  number TEXT NOT NULL UNIQUE,
+  title TEXT NOT NULL,
+  program TEXT NOT NULL,
+  summary TEXT,
+  regulatory INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','published','archived')),
+  current_version INTEGER NOT NULL DEFAULT 0,
+  draft_content TEXT, draft_quiz TEXT, draft_ack TEXT,
+  draft_files TEXT NOT NULL DEFAULT '[]',
+  pass_pct INTEGER NOT NULL DEFAULT 80,
+  requires_ack INTEGER NOT NULL DEFAULT 1,
+  requires_verification INTEGER NOT NULL DEFAULT 0,
+  valid_months INTEGER,
+  approval_requested_at TEXT, approval_requested_by INTEGER,
+  is_starter INTEGER NOT NULL DEFAULT 0,
+  created_by INTEGER, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS course_versions (
+  id INTEGER PRIMARY KEY,
+  course_id INTEGER NOT NULL REFERENCES courses(id),
+  version INTEGER NOT NULL,
+  title TEXT NOT NULL, program TEXT NOT NULL, content TEXT NOT NULL,
+  quiz_json TEXT NOT NULL DEFAULT '[]', ack_text TEXT, files_json TEXT NOT NULL DEFAULT '[]',
+  pass_pct INTEGER NOT NULL, requires_ack INTEGER NOT NULL, requires_verification INTEGER NOT NULL, valid_months INTEGER,
+  regulatory INTEGER NOT NULL DEFAULT 0, retrain INTEGER NOT NULL DEFAULT 0,
+  change_note TEXT, approved_by INTEGER, approved_at TEXT,
+  published_by INTEGER NOT NULL, published_at TEXT NOT NULL,
+  UNIQUE (course_id, version)
+);
+CREATE TRIGGER IF NOT EXISTS course_versions_no_update BEFORE UPDATE ON course_versions BEGIN SELECT RAISE(ABORT, 'course versions are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS course_versions_no_delete BEFORE DELETE ON course_versions BEGIN SELECT RAISE(ABORT, 'course versions are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS courses_no_delete BEFORE DELETE ON courses BEGIN SELECT RAISE(ABORT, 'courses cannot be deleted; archive instead'); END;
+-- Who a course is assigned to (by employee, permission level, department or location). Removing a rule keeps it with removed_at.
+CREATE TABLE IF NOT EXISTS course_rules (
+  id INTEGER PRIMARY KEY,
+  course_id INTEGER NOT NULL REFERENCES courses(id),
+  kind TEXT NOT NULL CHECK (kind IN ('all','user','role','department','location')),
+  ref_id INTEGER, due_days INTEGER,
+  created_by INTEGER, created_at TEXT NOT NULL, removed_by INTEGER, removed_at TEXT
+);
+CREATE TABLE IF NOT EXISTS training_enrollments (
+  id INTEGER PRIMARY KEY,
+  course_id INTEGER NOT NULL REFERENCES courses(id),
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  rule_id INTEGER, assigned_by INTEGER, assigned_at TEXT NOT NULL, due_date TEXT,
+  removed_at TEXT,
+  UNIQUE (course_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS training_progress (user_id INTEGER NOT NULL, course_id INTEGER NOT NULL, version INTEGER NOT NULL, started_at TEXT NOT NULL, PRIMARY KEY (user_id, course_id, version));
+CREATE TABLE IF NOT EXISTS quiz_attempts (
+  id INTEGER PRIMARY KEY,
+  course_id INTEGER NOT NULL REFERENCES courses(id), version INTEGER NOT NULL,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  score_pct INTEGER NOT NULL, passed INTEGER NOT NULL, answers_json TEXT NOT NULL, at TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS quiz_attempts_no_update BEFORE UPDATE ON quiz_attempts BEGIN SELECT RAISE(ABORT, 'quiz results are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS quiz_attempts_no_delete BEFORE DELETE ON quiz_attempts BEGIN SELECT RAISE(ABORT, 'quiz results are immutable'); END;
+CREATE TABLE IF NOT EXISTS training_completions (
+  id INTEGER PRIMARY KEY,
+  number TEXT NOT NULL UNIQUE,
+  course_id INTEGER NOT NULL REFERENCES courses(id), version INTEGER NOT NULL,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  method TEXT NOT NULL DEFAULT 'Online course',
+  quiz_attempt_id INTEGER, quiz_score INTEGER,
+  ack_text TEXT, ack_at TEXT,
+  completed_on TEXT NOT NULL, completed_at TEXT NOT NULL, expires_on TEXT,
+  instructor TEXT, recorded_by INTEGER, note TEXT
+);
+CREATE TRIGGER IF NOT EXISTS training_completions_no_update BEFORE UPDATE ON training_completions BEGIN SELECT RAISE(ABORT, 'training records are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS training_completions_no_delete BEFORE DELETE ON training_completions BEGIN SELECT RAISE(ABORT, 'training records are immutable'); END;
+CREATE TABLE IF NOT EXISTS training_verifications (
+  id INTEGER PRIMARY KEY,
+  completion_id INTEGER NOT NULL REFERENCES training_completions(id),
+  verifier_id INTEGER NOT NULL REFERENCES users(id),
+  result TEXT NOT NULL CHECK (result IN ('Verified','Needs more practice')),
+  method TEXT, notes TEXT, verified_at TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS training_verif_no_update BEFORE UPDATE ON training_verifications BEGIN SELECT RAISE(ABORT, 'verification records are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS training_verif_no_delete BEFORE DELETE ON training_verifications BEGIN SELECT RAISE(ABORT, 'verification records are immutable'); END;
+CREATE INDEX IF NOT EXISTS idx_completions_user ON training_completions(user_id, course_id);
+
+-- New employee onboarding checklist.
+CREATE TABLE IF NOT EXISTS onboarding_items (
+  id INTEGER PRIMARY KEY,
+  title TEXT NOT NULL, detail TEXT,
+  owner TEXT NOT NULL DEFAULT 'employee' CHECK (owner IN ('employee','manager')),
+  course_id INTEGER REFERENCES courses(id),
+  sort INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','archived')),
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS onboarding (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id),
+  started_at TEXT NOT NULL, started_by INTEGER, due_date TEXT,
+  completed_at TEXT, completed_by INTEGER
+);
+CREATE TABLE IF NOT EXISTS onboarding_done (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  item_id INTEGER NOT NULL REFERENCES onboarding_items(id),
+  done_at TEXT NOT NULL, done_by INTEGER, note TEXT,
+  UNIQUE (user_id, item_id)
+);
+CREATE TRIGGER IF NOT EXISTS onboarding_done_no_update BEFORE UPDATE ON onboarding_done BEGIN SELECT RAISE(ABORT, 'onboarding records are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS onboarding_done_no_delete BEFORE DELETE ON onboarding_done BEGIN SELECT RAISE(ABORT, 'onboarding records are immutable'); END;
+
+-- Certifications held by employees (e.g. first aid, forklift). Recorded and verified by management; never inferred from course completion.
+CREATE TABLE IF NOT EXISTS certifications (
+  id INTEGER PRIMARY KEY,
+  number TEXT NOT NULL UNIQUE,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  name TEXT NOT NULL, issuer TEXT, cert_ref TEXT,
+  issued_date TEXT, expires_date TEXT,
+  notes TEXT,
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','revoked','superseded')),
+  status_reason TEXT,
+  verified_by INTEGER, verified_at TEXT,
+  created_by INTEGER, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS certs_no_delete BEFORE DELETE ON certifications BEGIN SELECT RAISE(ABORT, 'certification records cannot be deleted'); END;
+CREATE TRIGGER IF NOT EXISTS certs_core_locked BEFORE UPDATE OF user_id, name, issuer, cert_ref, issued_date, expires_date, created_at ON certifications
+  BEGIN SELECT RAISE(ABORT, 'certification details are preserved; add a new record for a renewal'); END;
+
+-- Company messaging. Messages are never deleted; removal by a moderator hides the text from members but keeps it for authorized review.
+CREATE TABLE IF NOT EXISTS channels (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('company','location','department','leads','topic','job','direct')),
+  description TEXT,
+  membership TEXT NOT NULL DEFAULT 'everyone' CHECK (membership IN ('everyone','location','department','leads','members')),
+  location_id INTEGER REFERENCES locations(id), department_id INTEGER REFERENCES departments(id), job_id INTEGER REFERENCES jobs(id),
+  post_policy TEXT NOT NULL DEFAULT 'everyone' CHECK (post_policy IN ('everyone','managers')),
+  archived_at TEXT, created_by INTEGER, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS channel_members (
+  channel_id INTEGER NOT NULL REFERENCES channels(id),
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  added_at TEXT NOT NULL, added_by INTEGER,
+  removed_at TEXT, removed_by INTEGER,
+  last_read_id INTEGER NOT NULL DEFAULT 0,
+  notify TEXT NOT NULL DEFAULT 'mentions' CHECK (notify IN ('all','mentions','none')),
+  PRIMARY KEY (channel_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS messages (
+  id INTEGER PRIMARY KEY,
+  channel_id INTEGER NOT NULL REFERENCES channels(id),
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  body TEXT NOT NULL,
+  reply_to INTEGER REFERENCES messages(id),
+  urgent INTEGER NOT NULL DEFAULT 0,
+  pinned_at TEXT, pinned_by INTEGER,
+  removed_at TEXT, removed_by INTEGER, removed_reason TEXT,
+  client_token TEXT UNIQUE,
+  created_at TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS messages_no_delete BEFORE DELETE ON messages BEGIN SELECT RAISE(ABORT, 'messages are company records and cannot be deleted'); END;
+CREATE TRIGGER IF NOT EXISTS messages_core_locked BEFORE UPDATE OF channel_id, user_id, body, reply_to, urgent, created_at ON messages BEGIN SELECT RAISE(ABORT, 'messages are preserved as sent'); END;
+CREATE TABLE IF NOT EXISTS message_mentions (message_id INTEGER NOT NULL REFERENCES messages(id), user_id INTEGER NOT NULL REFERENCES users(id), PRIMARY KEY (message_id, user_id));
+CREATE INDEX IF NOT EXISTS idx_messages_channel ON messages(channel_id, id);
+
+-- Crew Rewards. Points live in their own ledger, separate from payroll; every change is a new entry.
+CREATE TABLE IF NOT EXISTS recognition_categories (
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, default_points INTEGER NOT NULL DEFAULT 0,
+  safety INTEGER NOT NULL DEFAULT 0, sort INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','archived'))
+);
+CREATE TABLE IF NOT EXISTS recognitions (
+  id INTEGER PRIMARY KEY,
+  number TEXT NOT NULL UNIQUE,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  category TEXT NOT NULL, points INTEGER NOT NULL DEFAULT 0,
+  reason TEXT NOT NULL,
+  awarded_by INTEGER NOT NULL REFERENCES users(id), awarded_at TEXT NOT NULL,
+  nomination_id INTEGER, feedback_id INTEGER, group_ref TEXT,
+  is_demo INTEGER NOT NULL DEFAULT 0
+);
+CREATE TRIGGER IF NOT EXISTS recognitions_no_update BEFORE UPDATE ON recognitions BEGIN SELECT RAISE(ABORT, 'recognition records are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS recognitions_no_delete BEFORE DELETE ON recognitions BEGIN SELECT RAISE(ABORT, 'recognition records are immutable'); END;
+CREATE TABLE IF NOT EXISTS points_ledger (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  delta INTEGER NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('award','redemption','adjustment','refund')),
+  ref_type TEXT, ref_id INTEGER, reason TEXT,
+  by_id INTEGER, at TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS points_no_update BEFORE UPDATE ON points_ledger BEGIN SELECT RAISE(ABORT, 'the points history is immutable'); END;
+CREATE TRIGGER IF NOT EXISTS points_no_delete BEFORE DELETE ON points_ledger BEGIN SELECT RAISE(ABORT, 'the points history is immutable'); END;
+CREATE TABLE IF NOT EXISTS nominations (
+  id INTEGER PRIMARY KEY,
+  number TEXT NOT NULL UNIQUE,
+  nominee_id INTEGER NOT NULL REFERENCES users(id),
+  nominator_id INTEGER NOT NULL REFERENCES users(id),
+  category TEXT NOT NULL, reason TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'Submitted' CHECK (status IN ('Submitted','Approved','Declined')),
+  decided_by INTEGER, decided_at TEXT, decision_note TEXT, recognition_id INTEGER,
+  client_token TEXT UNIQUE,
+  created_at TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS nominations_no_delete BEFORE DELETE ON nominations BEGIN SELECT RAISE(ABORT, 'nominations cannot be deleted'); END;
+CREATE TABLE IF NOT EXISTS badges (
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, description TEXT,
+  sort INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','archived'))
+);
+CREATE TABLE IF NOT EXISTS badge_awards (
+  id INTEGER PRIMARY KEY,
+  badge_id INTEGER NOT NULL REFERENCES badges(id),
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  reason TEXT, awarded_by INTEGER NOT NULL, awarded_at TEXT NOT NULL,
+  UNIQUE (badge_id, user_id)
+);
+CREATE TRIGGER IF NOT EXISTS badge_awards_no_update BEFORE UPDATE ON badge_awards BEGIN SELECT RAISE(ABORT, 'badge awards are immutable'); END;
+CREATE TRIGGER IF NOT EXISTS badge_awards_no_delete BEFORE DELETE ON badge_awards BEGIN SELECT RAISE(ABORT, 'badge awards are immutable'); END;
+CREATE TABLE IF NOT EXISTS rewards (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL, description TEXT, photo_file_id INTEGER,
+  points INTEGER NOT NULL, cost_cents INTEGER,
+  quantity INTEGER, requirements TEXT,
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','unavailable','archived')),
+  created_by INTEGER, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS redemptions (
+  id INTEGER PRIMARY KEY,
+  number TEXT NOT NULL UNIQUE,
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  reward_id INTEGER NOT NULL REFERENCES rewards(id),
+  reward_name TEXT NOT NULL, points INTEGER NOT NULL, note TEXT,
+  status TEXT NOT NULL DEFAULT 'Requested' CHECK (status IN ('Requested','Approved','Fulfilled','Declined','Cancelled')),
+  requested_at TEXT NOT NULL,
+  decided_by INTEGER, decided_at TEXT, decision_note TEXT,
+  fulfilled_by INTEGER, fulfilled_at TEXT, cost_cents INTEGER,
+  client_token TEXT UNIQUE
+);
+CREATE TRIGGER IF NOT EXISTS redemptions_no_delete BEFORE DELETE ON redemptions BEGIN SELECT RAISE(ABORT, 'redemptions cannot be deleted'); END;
+CREATE TRIGGER IF NOT EXISTS redemptions_core_locked BEFORE UPDATE OF user_id, reward_id, reward_name, points, requested_at ON redemptions BEGIN SELECT RAISE(ABORT, 'redemption requests are preserved as submitted'); END;
+
+-- Verified customer feedback and customer service competitions. Entered manually with a source reference until integrations are authorized.
+CREATE TABLE IF NOT EXISTS customer_feedback (
+  id INTEGER PRIMARY KEY,
+  number TEXT NOT NULL UNIQUE,
+  source TEXT NOT NULL, source_ref TEXT,
+  received_date TEXT NOT NULL,
+  customer_label TEXT, excerpt TEXT NOT NULL,
+  job_id INTEGER REFERENCES jobs(id), location_id INTEGER REFERENCES locations(id),
+  entry_method TEXT NOT NULL DEFAULT 'Manually entered',
+  status TEXT NOT NULL DEFAULT 'Pending verification' CHECK (status IN ('Pending verification','Verified','Not verified')),
+  entered_by INTEGER NOT NULL, entered_at TEXT NOT NULL,
+  verified_by INTEGER, verified_at TEXT, verification_note TEXT,
+  is_demo INTEGER NOT NULL DEFAULT 0
+);
+CREATE TRIGGER IF NOT EXISTS feedback_no_delete BEFORE DELETE ON customer_feedback BEGIN SELECT RAISE(ABORT, 'feedback records cannot be deleted'); END;
+CREATE TRIGGER IF NOT EXISTS feedback_core_locked BEFORE UPDATE OF source, source_ref, received_date, customer_label, excerpt, job_id, entry_method, entered_by, entered_at ON customer_feedback
+  WHEN OLD.status <> 'Pending verification' BEGIN SELECT RAISE(ABORT, 'verified feedback is preserved as recorded'); END;
+CREATE TABLE IF NOT EXISTS feedback_people (feedback_id INTEGER NOT NULL REFERENCES customer_feedback(id), user_id INTEGER NOT NULL REFERENCES users(id), PRIMARY KEY (feedback_id, user_id));
+CREATE TRIGGER IF NOT EXISTS feedback_people_locked BEFORE DELETE ON feedback_people WHEN (SELECT status FROM customer_feedback WHERE id = OLD.feedback_id) <> 'Pending verification'
+  BEGIN SELECT RAISE(ABORT, 'verified feedback is preserved as recorded'); END;
+CREATE TABLE IF NOT EXISTS competitions (
+  id INTEGER PRIMARY KEY,
+  number TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL, start_date TEXT NOT NULL, end_date TEXT NOT NULL,
+  eligibility TEXT, criteria TEXT, rewards_text TEXT,
+  locations_json TEXT NOT NULL DEFAULT '[]',
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','closed','cancelled')),
+  created_by INTEGER, created_at TEXT NOT NULL,
+  closed_by INTEGER, closed_at TEXT, results_json TEXT, winners_text TEXT
+);
+CREATE TRIGGER IF NOT EXISTS competitions_results_locked BEFORE UPDATE ON competitions WHEN OLD.status = 'closed' BEGIN SELECT RAISE(ABORT, 'closed competition results are preserved'); END;
+CREATE TRIGGER IF NOT EXISTS competitions_no_delete BEFORE DELETE ON competitions BEGIN SELECT RAISE(ABORT, 'competitions cannot be deleted; cancel instead'); END;
 `;
 
 // Starting equipment catalogue and inspection items listed in the specification (Part Three §17-18).
@@ -812,6 +1085,44 @@ const STARTING_CHECKLISTS = {
   pre: PRE_ITEMS.map((n) => ({ name: n, critical: PRE_CRITICAL.has(n) })),
   post: ['Cab cleanliness', 'Cargo area cleanliness', 'Equipment returned', 'Moving blankets organized', 'Cargo straps organized', 'Trash removed', 'Vehicle secured', 'Keys returned'].map((n) => ({ name: n, critical: false })),
 };
+
+// Phase 5 starting lists from the specification (Part Five §24-26). Course outlines are drafts with headings only:
+// management writes or uploads the actual content, and regulatory courses need approval before publishing.
+const STARTER_COURSES = [
+  ['New Employee Orientation', 'New Employee Orientation', 0, ['Company history', 'Company mission', 'Company values', 'Employee handbook', 'Customer service expectations', 'Workplace conduct', 'Attendance expectations', 'Communication procedures', 'Uniform standards', 'Professional appearance']],
+  ['Professional Moving Fundamentals', 'Professional Moving', 0, ['Proper lifting techniques', 'Furniture protection', 'Floor protection', 'Property protection', 'Furniture disassembly', 'Furniture reassembly', 'Truck loading', 'Cargo securement', 'Packing techniques', 'Specialty item handling', 'Customer communication', 'Jobsite professionalism']],
+  ['Safety Training', 'Safety', 0, ['Workplace injury prevention', 'Personal protective equipment', 'Vehicle safety', 'Heat exposure', 'Cold exposure', 'Hazard identification', 'Emergency response', 'Incident reporting', 'Safe equipment operation']],
+  ['Regulatory and Compliance Training', 'Regulatory and Compliance', 1, ['Applicable UTC requirements', 'Household goods transportation procedures', 'Customer documentation', 'Estimate procedures', 'Revised estimate authorization', 'Customer rights and responsibilities', 'Applicable tariff procedures', 'Vehicle inspection requirements', 'Driver responsibilities', 'Recordkeeping procedures', 'Regulatory audit cooperation']],
+  ['Junk Removal Training', 'Junk Removal', 0, ['Material identification', 'Safe loading', 'Disposal procedures', 'Recycling procedures', 'Donation procedures', 'Hazardous material restrictions', 'Property protection', 'Jobsite cleanup']],
+  ['Crew Lead Development', 'Crew Lead Development', 0, ['Leadership expectations', 'Crew organization', 'Customer communication', 'Time management', 'Scope change procedures', 'Quality control', 'Conflict resolution', 'Incident management', 'Job completion procedures', 'Employee mentoring']],
+];
+const STARTER_ONBOARDING = [
+  ['Sign in to Crew Central and check your profile', 'employee', null], ['Add your emergency contact', 'employee', null],
+  ['Complete New Employee Orientation', 'employee', 'New Employee Orientation'], ['Complete Safety Training', 'employee', 'Safety Training'],
+  ['Read and acknowledge the employee handbook', 'employee', null],
+  ['Issue uniform and protective equipment', 'manager', null], ['Review attendance and communication expectations in person', 'manager', null],
+  ['First jobs shadowing an experienced crew lead', 'manager', null], ['Collect driver documents (only if the employee will drive)', 'manager', null],
+];
+// [name, kind, membership, location name prefix, post policy, description]
+const STARTER_CHANNELS = [
+  ['Company Announcements', 'company', 'everyone', null, 'managers', 'Company-wide updates from management.'],
+  ['Freeland Crew', 'location', 'location', 'Freeland', 'everyone', 'Everyone based in Freeland.'],
+  ['Oak Harbor Crew', 'location', 'location', 'Oak Harbor', 'everyone', 'Everyone based in Oak Harbor.'],
+  ['Crew Leads', 'leads', 'leads', null, 'everyone', 'Crew leads and management.'],
+  ['Fleet and Maintenance', 'topic', 'everyone', null, 'everyone', 'Trucks, equipment and repairs.'],
+  ['Moving Operations', 'topic', 'everyone', null, 'everyone', 'Moving jobs and procedures.'],
+  ['Junk Removal Operations', 'topic', 'everyone', null, 'everyone', 'Junk removal jobs, disposal and recycling.'],
+  ['Training and Safety', 'topic', 'everyone', null, 'everyone', 'Training news and safety reminders.'],
+  ['Employee Recognition', 'topic', 'everyone', null, 'everyone', 'Shout-outs and Crew Rewards news.'],
+  ['Compliance and Regulatory Updates', 'topic', 'everyone', null, 'managers', 'Management-approved regulatory updates.'],
+];
+const STARTER_BADGES = ['Customer Service Champion', 'Safety Champion', 'Team Player', 'Moving Professional', 'Packing Specialist', 'Junk Removal Specialist', 'Crew Leader', 'Training Champion', 'Above and Beyond', 'Employee Mentor', 'Years of Service'];
+// [category, starting points, counts as safety recognition]. Ownership sets the real values under Crew Rewards → Settings.
+const STARTER_RECOGNITION = [
+  ['Exceptional customer service', 50, 0], ['Positive customer feedback', 25, 0], ['Outstanding teamwork', 25, 0], ['Safe working practices', 25, 1],
+  ['Leadership', 50, 0], ['Training achievements', 25, 0], ['Professionalism', 25, 0], ['Mentoring new employees', 50, 0],
+  ['Operational improvements', 50, 0], ['Going above and beyond', 50, 0], ['Employment anniversaries', 100, 0], ['Community involvement', 25, 0],
+];
 
 const INITIAL_LOCATIONS = ['Freeland, Washington', 'Oak Harbor, Washington'];
 // Departments requested by ownership (2026-11-29). The spec's original eight are archived, not deleted.
@@ -849,6 +1160,10 @@ const DEFAULT_SETTINGS = {
   scope_threshold_pct: '125',
   scope_warning_pct: '110',
   scope_instructions: '',
+  // Phase 5. Shown at the top of Messages and in the messaging policy.
+  messaging_policy: 'Messages are company records. Authorized administrators may review and export messages for documented business reasons (safety, regulatory, legal or policy), and every export is logged. You are not expected to read or reply to routine messages outside your working hours. Messages are not an emergency service: call 911 in an emergency.',
+  recognition_period: 'monthly',
+  cert_reminder_days: '60,30,14,0',
 };
 
 // Record categories for retention settings (spec Part Seven §40). Periods start unset on purpose:
@@ -860,6 +1175,7 @@ const RETENTION_CATEGORIES = [
   ['customer_documentation', 'Customer documentation'], ['scope_change_documentation', 'Scope change documentation'], ['revised_estimates', 'Revised estimates'],
   ['regulatory_correspondence', 'Regulatory correspondence'], ['audit_logs', 'Administrative audit logs'], ['audit_packages', 'Historical audit packages'],
   ['announcements', 'Announcements and acknowledgments'], ['form_submissions', 'Form and checklist submissions'], ['company_documents', 'Company documents'],
+  ['messages', 'Messages and group chats'], ['rewards_records', 'Recognition and rewards records'], ['customer_feedback', 'Customer feedback records'],
 ];
 
 function open(dataDir) {
@@ -955,6 +1271,34 @@ function seedSystem(db) {
       const mgr = db.prepare("SELECT id FROM roles WHERE key = 'manager'").get();
       ['timeoff.review', 'schedule.view'].forEach((p) => insPerm.run(mgr.id, p));
       db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (5, ?)').run(now);
+    }
+    // Migration 6 (Phase 5): training, messaging and rewards permissions and starting lists.
+    if (!db.prepare('SELECT 1 FROM schema_migrations WHERE version = 6').get()) {
+      const admin = db.prepare("SELECT id FROM roles WHERE key = 'admin'").get();
+      ['training.manage', 'training.verify', 'messages.manage', 'messages.urgent', 'rewards.manage'].forEach((p) => insPerm.run(admin.id, p));
+      const mgr = db.prepare("SELECT id FROM roles WHERE key = 'manager'").get();
+      ['training.verify', 'messages.urgent'].forEach((p) => insPerm.run(mgr.id, p));
+      const courseIds = {};
+      STARTER_COURSES.forEach(([title, program, regulatory, topics], i) => {
+        const intro = regulatory
+          ? '[Management must write or upload verified content for this course. Do not publish it until the content has been checked against current UTC rules and approved by ownership.]\n\n'
+          : '[Starting outline from the Crew Central specification. Replace each placeholder with your company\'s own instructions, photos or videos before publishing.]\n\n';
+        const content = intro + topics.map((t) => `## ${t}\n[Add your company's instructions for this topic.]`).join('\n\n');
+        const id = Number(db.prepare(`INSERT INTO courses (number, title, program, summary, regulatory, draft_content, draft_ack, is_starter, created_at, updated_at)
+          VALUES (?,?,?,?,?,?,?,1,?,?)`).run(`CRS-${String(i + 1).padStart(4, '0')}`, title, program, null, regulatory, content,
+          'I have read and understood this training and will ask my crew lead or manager about anything I am unsure of.', now, now).lastInsertRowid);
+        courseIds[title] = id;
+      });
+      STARTER_ONBOARDING.forEach(([title, owner, course], i) => db.prepare('INSERT INTO onboarding_items (title, owner, course_id, sort, created_at, updated_at) VALUES (?,?,?,?,?,?)').run(title, owner, course ? courseIds[course] : null, i, now, now));
+      for (const [name, kind, membership, locName, post, desc] of STARTER_CHANNELS) {
+        const lid = locName ? (db.prepare('SELECT id FROM locations WHERE name LIKE ?').get(`${locName}%`) || {}).id : null;
+        if (locName && !lid) continue;
+        db.prepare('INSERT INTO channels (name, kind, description, membership, location_id, post_policy, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)').run(name, kind, desc, membership, lid || null, post, now, now);
+      }
+      STARTER_BADGES.forEach((n, i) => db.prepare('INSERT OR IGNORE INTO badges (name, sort) VALUES (?, ?)').run(n, i));
+      STARTER_RECOGNITION.forEach(([n, pts, safety], i) => db.prepare('INSERT OR IGNORE INTO recognition_categories (name, default_points, safety, sort) VALUES (?,?,?,?)').run(n, pts, safety, i));
+      db.prepare("INSERT OR IGNORE INTO settings (key, value, updated_at) VALUES ('onboarding_since', ?, ?)").run(now, now);
+      db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (6, ?)').run(now);
     }
     db.exec('CREATE INDEX IF NOT EXISTS idx_docs_vehicle ON documents(vehicle_id)');
     const insRet = db.prepare('INSERT OR IGNORE INTO retention_policies (category, label) VALUES (?, ?)');

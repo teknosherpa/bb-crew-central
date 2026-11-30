@@ -21,7 +21,7 @@ function parseFilters(def, q) {
     const v = q[k];
     if (v === undefined || v === '') continue;
     if (k === 'from' || k === 'to') { if (isYmd(v)) f[k] = v; continue; }
-    if (['location', 'department', 'employee', 'actor', 'announcement', 'document', 'form', 'vehicle', 'job', 'incident', 'scope'].includes(k)) { const n = parseInt(v, 10); if (n > 0) f[k] = n; continue; }
+    if (['location', 'department', 'employee', 'actor', 'announcement', 'document', 'form', 'vehicle', 'job', 'incident', 'scope', 'course', 'channel', 'competition'].includes(k)) { const n = parseInt(v, 10); if (n > 0) f[k] = n; continue; }
     if (k === 'doccategory') { if (require('./documents').CATEGORIES.includes(v)) f[k] = v; continue; }
     if (k === 'reqstatus') { if (v === 'open' || require('./requests').STATUSES.includes(v)) f[k] = v; continue; }
     if (k === 'category' && ANN_CATEGORIES.includes(v)) f[k] = v;
@@ -47,6 +47,8 @@ function describeFilters(db, f) {
     else if (k === 'document') val = name('documents', v);
     else if (k === 'form') val = name('forms', v);
     else if (k === 'job' || k === 'incident' || k === 'scope') { const t = { job: 'jobs', incident: 'incidents', scope: 'scope_changes' }[k]; const x = db.prepare(`SELECT number FROM ${t} WHERE id = ?`).get(v); val = x ? x.number : `#${v}`; }
+    else if (k === 'course' || k === 'competition') { const x = db.prepare(`SELECT number, ${k === 'course' ? 'title' : 'name'} t FROM ${k === 'course' ? 'courses' : 'competitions'} WHERE id = ?`).get(v); val = x ? `${x.number} ${x.t}` : `#${v}`; }
+    else if (k === 'channel') { const x = db.prepare('SELECT * FROM channels WHERE id = ?').get(v); val = x ? (x.kind === 'direct' ? `Private conversation: ${require('./messages').channelName(db, x, 0)}` : x.name) : `#${v}`; }
     else if (k === 'vehicle') { const x = db.prepare('SELECT unit_number, name FROM vehicles WHERE id = ?').get(v); val = x ? `Unit ${x.unit_number} · ${x.name}` : `#${v}`; }
     else if (k === 'reqstatus') val = v === 'open' ? 'Open' : v;
     else if (FILTER_DEFS[k].type === 'select') val = (FILTER_DEFS[k].options.find(([o]) => o === v) || [, v])[1];
@@ -57,10 +59,11 @@ function describeFilters(db, f) {
 const periodText = (f) => (f.from || f.to ? `${f.from ? fmtDate(f.from) : 'Beginning of records'} – ${f.to ? fmtDate(f.to) : 'Today'} (Pacific)` : 'All dates');
 
 const canRun = (user, def) => [].concat(def.perm).some((p) => user.permissions.has(p));
-const REPORT_PERMS = ['reports.view', 'reports.confidential', 'documents.manage', 'documents.regulatory', 'forms.manage', 'retention.manage', 'fleet.view', 'fleet.manage', 'maintenance.manage', 'timeoff.review', 'schedule.view', 'schedule.manage', 'incidents.manage', 'scope.manage'];
-function findReport(req, key) {
+const REPORT_PERMS = ['reports.view', 'reports.confidential', 'documents.manage', 'documents.regulatory', 'forms.manage', 'retention.manage', 'fleet.view', 'fleet.manage', 'maintenance.manage', 'timeoff.review', 'schedule.view', 'schedule.manage', 'incidents.manage', 'scope.manage', 'training.manage', 'training.verify', 'rewards.manage'];
+function findReport(req, key, internal = false) {
   const def = REPORTS.find((x) => x.key === key);
   if (!def) throw new HttpError(404, 'Report not found.');
+  if (def.hidden && !internal) throw new HttpError(404, 'Report not found.');
   if (!canRun(req.user, def)) throw new HttpError(403, 'You are not authorized to run this report.');
   return def;
 }
@@ -95,15 +98,15 @@ const fileBase = (title, number) => `BackBreakersNW_${title.replace(/[^A-Za-z0-9
 
 // ---------- Index ----------
 r.get('/reports', (req, res, next) => req.app.locals.auth.requirePerm(...REPORT_PERMS)(req, res, next), (req, res) => {
-  const mine = REPORTS.filter((x) => canRun(req.user, x));
+  const mine = REPORTS.filter((x) => !x.hidden && canRun(req.user, x));
   const groups = [...new Set(mine.map((x) => x.group))];
   res.page({
     title: 'Reports & Downloads', wide: true,
     body: html`<h1>Reports & Downloads</h1>
     <p class="muted">Every report pulls directly from the live records, includes former employees and archived items, and can be viewed, printed, or downloaded as PDF, Excel or CSV. Every download is logged.</p>
-    ${groups.map((g) => html`<section class="card"><h2>${g}</h2><div class="report-list">${mine.filter((x) => x.group === g).map((x) => html`<a class="report-item" href="/reports/${x.key}"><b>${x.title}</b><span class="small muted">${x.description}</span></a>`)}</div></section>`)}
+    ${groups.map((g) => html`<section class="card" id="${g.toLowerCase().replace(/[^a-z]+/g, '-').replace(/-$/, '').replace('crew-rewards', 'rewards')}"><h2>${g}</h2><div class="report-list">${mine.filter((x) => x.group === g).map((x) => html`<a class="report-item" href="/reports/${x.key}"><b>${x.title}</b><span class="small muted">${x.description}</span></a>`)}</div></section>`)}
     ${req.user.permissions.has('reports.confidential') ? html`<section class="card"><h2>Individual employee files</h2><p class="small">Open any employee's record and choose <b>Download employee file</b> to build a ZIP package with only the record categories you select.</p><a class="btn" href="/admin/employees?all=1">Choose an employee</a></section>` : ''}
-    <section class="card muted-card"><h2>Coming with later phases</h2><p class="small">Fleet, inspection, maintenance, incident, scope change, training and UTC audit package reports will be added to this same page as each module is built.</p></section>`,
+    <section class="card muted-card"><h2>Coming with later phases</h2><p class="small">UTC audit packages and compliance gap reports will be added to this same page in Phase 6.</p></section>`,
   });
 });
 
@@ -128,6 +131,9 @@ function filterForm(req, def, f) {
       case 'job': { const sc = require('../ops').scopeOf(db, req.user); return field(d.label, html`<select name="${k}">${options(db.prepare('SELECT id, number, job_date, job_type, location_id FROM jobs ORDER BY job_date DESC, id DESC LIMIT 400').all().filter((x) => require('../ops').inLocs(sc, x.location_id)).map((x) => [x.id, `${x.number} · ${x.job_date} · ${x.job_type}`]), v, { blank: 'All' })}</select>`); }
       case 'incident': return field(d.label, html`<select name="${k}">${options(db.prepare("SELECT id, number, category FROM incidents WHERE status <> 'Draft' ORDER BY id DESC LIMIT 400").all().filter((x) => require('./incidents').canManage(req, db.prepare('SELECT * FROM incidents WHERE id = ?').get(x.id))).map((x) => [x.id, `${x.number} · ${x.category}`]), v, { blank: 'All' })}</select>`);
       case 'scope': return field(d.label, html`<select name="${k}">${options(db.prepare('SELECT s.id, s.number, s.reported_by, s.customer_name, j.location_id FROM scope_changes s LEFT JOIN jobs j ON j.id = s.job_id ORDER BY s.id DESC LIMIT 400').all().filter((x) => require('./scope').canManage(req, x)).map((x) => [x.id, `${x.number}${x.customer_name ? ` · ${x.customer_name}` : ''}`]), v, { blank: 'All' })}</select>`);
+      case 'course': return field(d.label, html`<select name="${k}">${options(db.prepare('SELECT id, number, title FROM courses ORDER BY title').all().map((x) => [x.id, `${x.title} (${x.number})`]), v, { blank: 'All' })}</select>`);
+      case 'competition': return field(d.label, html`<select name="${k}">${options(db.prepare('SELECT id, number, name FROM competitions ORDER BY id DESC').all().map((x) => [x.id, `${x.number} · ${x.name}`]), v, { blank: 'All' })}</select>`);
+      case 'channel': return field(d.label, html`<select name="${k}">${options(db.prepare("SELECT * FROM channels WHERE kind <> 'direct' ORDER BY name").all().map((x) => [x.id, x.name]), v, { blank: 'Choose…' })}</select>`);
       case 'reqstatus': return field(d.label, html`<select name="${k}">${options([['open', 'Open'], ...require('./requests').STATUSES], v, { blank: 'All' })}</select>`);
       default: return field(d.label, html`<input name="${k}" value="${v}" maxlength="60">`);
     }
@@ -296,7 +302,7 @@ r.post('/admin/employees/:id/package', confidential, async (req, res, next) => {
 
 // Build one report as a file (used by packaged downloads such as the vehicle file). Recorded like any download.
 async function reportFile(req, key, f, format = 'pdf') {
-  const def = findReport(req, key);
+  const def = findReport(req, key, true);
   const result = runReport(req, def, f);
   const number = recordRun(req, def, format, f, result.rows.length);
   const m = meta(req, def, f, number);

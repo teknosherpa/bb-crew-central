@@ -145,7 +145,8 @@ test('the audit trail is append-only and tamper-evident', async () => {
 test('every report renders and downloads as PDF, Excel and CSV, and each download is logged', async () => {
   const owner = await as(t.base, 'owner');
   const before = t.db.prepare("SELECT COUNT(*) c FROM audit_log WHERE action = 'report.downloaded'").get().c;
-  for (const def of REPORTS) {
+  // Hidden reports (message exports) are only reachable through their purpose-recorded export page.
+  for (const def of REPORTS.filter((x) => !x.hidden)) {
     const view = await owner.get(`/reports/${def.key}?run=1`);
     assert.equal(view.status, 200, `${def.key} view`);
     const pdf = await owner.get(`/reports/${def.key}/download?format=pdf&from=2000-01-01&to=2099-12-31`);
@@ -158,7 +159,8 @@ test('every report renders and downloads as PDF, Excel and CSV, and each downloa
     assert.match(csv.headers.get('content-disposition'), /BackBreakersNW_.*RPT-\d{8}-\d{3}\.csv/);
   }
   const after = t.db.prepare("SELECT COUNT(*) c FROM audit_log WHERE action = 'report.downloaded'").get().c;
-  assert.equal(after - before, REPORTS.length * 3);
+  assert.equal(after - before, REPORTS.filter((x) => !x.hidden).length * 3);
+  for (const def of REPORTS.filter((x) => x.hidden)) assert.equal((await owner.get(`/reports/${def.key}?run=1`)).status, 404, `${def.key} hidden`);
 });
 
 test('report totals match the underlying records and exports include everything, not just one screen', async () => {

@@ -73,6 +73,26 @@ function canSee(req, f) {
     try { require('./scope').load(fake, f.entity_id); } catch { return false; }
     return f.purpose === 'scope_photo' || require('./scope').canManage(fake, require('./scope').load(fake, f.entity_id));
   }
+  // Phase 5
+  if (f.purpose === 'course_material') {
+    if (u.permissions.has('training.manage')) return true;
+    return !!db.prepare("SELECT 1 FROM course_versions v JOIN courses c ON c.id = v.course_id AND c.status <> 'draft' WHERE v.course_id = ? AND EXISTS (SELECT 1 FROM json_each(v.files_json) j WHERE j.value = ?)").get(f.entity_id, f.id);
+  }
+  if (f.purpose === 'certification') {
+    const c = db.prepare('SELECT user_id FROM certifications WHERE id = ?').get(f.entity_id);
+    return !!c && (c.user_id === u.id || (u.permissions.has('training.manage') && require('../ops').employeeInScope(db, u, c.user_id)));
+  }
+  if (f.purpose === 'message_attachment') {
+    const m = db.prepare('SELECT x.channel_id, c.kind FROM messages x JOIN channels c ON c.id = x.channel_id WHERE x.id = ?').get(f.entity_id);
+    if (!m) return false;
+    if (db.prepare('SELECT 1 FROM channel_members WHERE channel_id = ? AND user_id = ? AND removed_at IS NULL').get(m.channel_id, u.id)) return true;
+    return (u.permissions.has('messages.manage') && m.kind !== 'direct') || u.permissions.has('messages.export');
+  }
+  if (f.purpose === 'reward_photo') return true;
+  if (f.purpose === 'recognition_doc') {
+    const rc = db.prepare('SELECT user_id FROM recognitions WHERE id = ?').get(f.entity_id);
+    return !!rc && (rc.user_id === u.id || u.permissions.has('rewards.manage'));
+  }
   return false;
 }
 

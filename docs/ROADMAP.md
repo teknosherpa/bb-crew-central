@@ -10,8 +10,8 @@ This follows Part Nine of the [master specification](SPEC.md). The spec stays th
 | 2. Administrative Infrastructure | **Built** |
 | 3. Fleet & Equipment Accountability | **Built** |
 | 4. Daily Moving Operations | **Built** |
-| 5. Training & Company Culture | Next |
-| 6. UTC Audit & Compliance Center | Planned |
+| 5. Training & Company Culture | **Built** |
+| 6. UTC Audit & Compliance Center | Next |
 | 7. Employee Experience & Launch | Planned |
 | 8. External Integrations | Planned (each needs ownership authorization) |
 
@@ -75,6 +75,11 @@ This follows Part Nine of the [master specification](SPEC.md). The spec stays th
 22. **Incidents never assign fault.** Incident reports and investigations record facts, root causes and corrective actions. Nothing in the app assigns fault, discipline or financial responsibility to an employee.
 23. **Crew never set prices.** Scope change reports describe changed circumstances only. Revised estimates, prices and customer authorization are recorded by management.
 24. **Customer details are limited.** Crew see customer contact details only for jobs they are assigned to, and only from the job's day until a configurable number of days afterward (default 7).
+25. **Training content is yours to write.** The six starter courses (orientation, moving, safety, regulatory, junk removal, crew lead) are outlines only, with placeholders that block publishing until replaced. Regulatory courses can only be published by someone with the regulatory training approval permission (Owner by default), and the approval is recorded on the version.
+26. **Training is not a qualification.** Completing a course, quiz or skill check in Crew Central never qualifies anyone for a regulated activity that needs separate certification, licensing or a practical evaluation. Certifications are entered and verified by management.
+27. **Private messages stay private.** Moderators can't open direct messages in the app. Message exports (Owner only by default, `messages.export`) need a stated purpose and a policy confirmation and are logged. Messages are never deleted; removed messages are hidden but kept. The messaging policy text is in Company Settings (`messaging_policy`).
+28. **Crew Rewards values need ownership input.** Points per category, the rewards catalog and costs are starting values or empty. Rewards are tracked separately from payroll; some rewards (e.g. gift cards) may be taxable, so check with the accountant.
+29. **Customer feedback is entered by hand** with a link or reference until Google Business Profile and SmartMoving are connected (Phase 8), and it is labelled "Manually entered". It only counts on the leaderboard after management verifies it.
 
 ## What Phase 3 includes
 - Vehicle profiles (VIN, plate, classification, registration and annual inspection dates, photo, instructions), statuses with a permanent history, mileage history that can't go backwards, and expenses.
@@ -91,5 +96,14 @@ This follows Part Nine of the [master specification](SPEC.md). The spec stays th
 - Scope change reporting with the crew instructions, projected percentage against the original estimate, warning and threshold alerts, revised estimate tracking and customer authorization records.
 - 21 operations reports and one-click ZIP downloads of the complete incident file, scope change file and job file.
 
-## Next up (Phase 5)
-Training and company culture, per Part Nine of the spec.
+## What Phase 5 includes
+- Training Academy: courses with sections, photos, videos and PDFs, quizzes, acknowledgments, supervisor skill verification, refresher periods, and immutable published versions (optionally requiring everyone to retake). Assign by employee, permission level, department or location, with due dates. In-person training can be recorded.
+- New employee onboarding checklists (employee and manager items, linked courses), started automatically for new employees.
+- Certifications with copies, verification, renewal history and expiration reminders.
+- Company messaging: company, location, department, crew lead, topic and job chats, direct messages, photos and documents, replies, @mentions, search, pins, unread counts, notification preferences, urgent messages, moderation, and purpose-logged exports.
+- Crew Rewards: recognition with points, crew awards, nominations, badges, a rewards catalog with redemption approval, and an immutable points ledger.
+- Customer service leaderboard with verified feedback, fair per-job comparison, countdown, past winners and competitions with locked results.
+- 26 training, rewards and feedback reports and a one-click employee training file ZIP.
+
+## Next up (Phase 6)
+UTC Audit & Compliance Center, per Part Nine of the spec.

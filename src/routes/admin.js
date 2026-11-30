@@ -86,7 +86,32 @@ r.get('/admin', perm('dashboard.admin'), (req, res) => {
   const unacked = weekJobs.reduce((a, j) => a + jobsLib.crewOf(db, j.id).filter((c) => !c.ack_at).length, 0);
   const conflictJobs = weekJobs.filter((j) => jobsLib.conflicts(db, j).some((c) => c.level === 'critical'));
 
+  // Phase 5: training, onboarding, certifications and Crew Rewards
+  let trainOver = 0; let trainExpired = 0; let certExp = 0; let obBehind = 0; let verifyWait = 0;
+  if (P('training.manage')) {
+    const T = require('../training'); T.syncEnrollments(db);
+    const inSc = (uid) => opsLib.employeeInScope(db, req.user, uid) && (!loc || opsLib.userLocs(db, uid).includes(loc));
+    for (const e of db.prepare("SELECT e.* FROM training_enrollments e JOIN courses c ON c.id = e.course_id AND c.status = 'published' JOIN users u ON u.id = e.user_id AND u.status = 'active' WHERE e.removed_at IS NULL").all()) {
+      if (!inSc(e.user_id)) continue; const st = T.status(db, e.course_id, e.user_id, e); if (st.state === 'Overdue') trainOver++; if (st.state === 'Expired') trainExpired++;
+    }
+    certExp = db.prepare("SELECT c.user_id FROM certifications c JOIN users u ON u.id = c.user_id AND u.status = 'active' WHERE c.status = 'active' AND c.expires_date IS NOT NULL AND c.expires_date <= ?").all(opsLib.addDays(today, 30)).filter((c) => inSc(c.user_id)).length;
+    obBehind = db.prepare('SELECT user_id FROM onboarding WHERE completed_at IS NULL AND due_date < ?').all(today).filter((o) => inSc(o.user_id)).length;
+  }
+  if (P('training.verify')) verifyWait = require('./training').verifyQueue(req).length;
+  const rwNoms = P('rewards.manage') ? db.prepare("SELECT COUNT(*) c FROM nominations WHERE status = 'Submitted'").get().c : 0;
+  const rwReds = P('rewards.manage') ? db.prepare("SELECT COUNT(*) c FROM redemptions WHERE status IN ('Requested','Approved')").get().c : 0;
+  const fbWait = P('rewards.manage') ? db.prepare("SELECT COUNT(*) c FROM customer_feedback WHERE status = 'Pending verification'").get().c : 0;
+  const regApproval = P('training.regulatory') ? db.prepare('SELECT COUNT(*) c FROM courses WHERE regulatory = 1 AND approval_requested_at IS NOT NULL').get().c : 0;
+
   const pending = [];
+  if (trainExpired) pending.push({ level: 'critical', text: `${trainExpired} expired training record${trainExpired > 1 ? 's need' : ' needs'} a refresher`, href: '/reports/expiring-certifications' });
+  if (certExp) pending.push({ level: 'attention', text: `${certExp} certification${certExp > 1 ? 's have' : ' has'} expired or expire within 30 days`, href: '/reports/expiring-certifications' });
+  if (trainOver) pending.push({ level: 'attention', text: `${trainOver} overdue training assignment${trainOver > 1 ? 's' : ''}`, href: '/reports/outstanding-training' });
+  if (obBehind) pending.push({ level: 'attention', text: `${obBehind} new employee${obBehind > 1 ? 's are' : ' is'} behind on onboarding`, href: '/admin/training/onboarding' });
+  if (verifyWait) pending.push({ level: 'routine', text: `${verifyWait} employee${verifyWait > 1 ? 's' : ''} waiting for skill verification`, href: '/admin/training/verify' });
+  if (regApproval) pending.push({ level: 'attention', text: `${regApproval} regulatory course${regApproval > 1 ? 's need' : ' needs'} your approval`, href: '/admin/training' });
+  if (rwNoms + rwReds) pending.push({ level: 'routine', text: `${rwNoms + rwReds} Crew Rewards nomination${rwNoms + rwReds > 1 ? 's or requests' : ' or request'} waiting`, href: '/admin/rewards' });
+  if (fbWait) pending.push({ level: 'routine', text: `${fbWait} customer feedback record${fbWait > 1 ? 's' : ''} to verify`, href: '/admin/feedback' });
   if (scopeOpen.length) pending.push({ level: 'critical', text: `${scopeOpen.length} scope change${scopeOpen.length > 1 ? 's' : ''} waiting for review or customer authorization`, href: '/admin/scope-changes' });
   if (incNew.length) pending.push({ level: incNew.some((i) => /injury|accident/i.test(i.category)) ? 'critical' : 'attention', text: `${incNew.length} new incident report${incNew.length > 1 ? 's' : ''} to review`, href: '/admin/incidents' });
   if (conflictJobs.length) pending.push({ level: 'critical', text: `${conflictJobs.length} job${conflictJobs.length > 1 ? 's' : ''} this week with a staffing or vehicle conflict`, href: '/admin/schedule' });
@@ -135,6 +160,9 @@ r.get('/admin', perm('dashboard.admin'), (req, res) => {
       ${P('timeoff.review') ? tile('Time off waiting', toWait, '/admin/time-off', toWait ? 'attention' : '') : ''}
       ${P('incidents.manage') ? tile('Open incidents', incOpen.length, '/admin/incidents', incNew.length ? 'critical' : incOpen.length ? 'attention' : '') : ''}
       ${P('scope.manage') ? tile('Scope changes open', scopeOpen.length, '/admin/scope-changes', scopeOpen.length ? 'critical' : '') : ''}
+      ${P('training.manage') ? tile('Overdue or expired training', trainOver + trainExpired, '/reports/outstanding-training', trainExpired ? 'critical' : trainOver ? 'attention' : '') : ''}
+      ${P('training.manage') ? tile('Certifications expiring (30 days)', certExp, '/reports/expiring-certifications', certExp ? 'attention' : '') : ''}
+      ${P('rewards.manage') ? tile('Crew Rewards waiting', rwNoms + rwReds + fbWait, '/admin/rewards', rwNoms + rwReds + fbWait ? 'attention' : '') : ''}
       ${seeFleet ? tile('Vehicles out of service', vOos.length, '/admin/fleet', vOos.length ? 'critical' : '') : ''}
       ${seeFleet ? tile('Open maintenance requests', mOpen, '/admin/maintenance', mOpen ? 'attention' : '') : ''}
       ${seeFleet ? tile('PM overdue', pmOver, '/reports/pm-schedule?pmstate=overdue', pmOver ? 'attention' : '') : ''}
@@ -163,7 +191,7 @@ r.get('/admin', perm('dashboard.admin'), (req, res) => {
     ${recent ? html`<section class="card"><h2>Recent administrative activity</h2><ul class="plain">${recent.map((e) => html`<li><span class="muted small">${fmtDateTime(e.at)}</span> · ${e.actor_name} · <code>${e.action}</code>${e.entity_type ? ` · ${e.entity_type} ${e.entity_id}` : ''}</li>`)}</ul>
       <a href="/admin/audit-log">Full audit log →</a></section>` : ''}
     <section class="card muted-card"><h2>Coming in later phases</h2>
-      <p class="small">Training, Crew Rewards and the UTC Audit & Compliance Center are not built yet, so this dashboard shows no numbers for them. See the <a href="/admin/roadmap">build roadmap</a>.</p></section>`,
+      <p class="small">The UTC Audit & Compliance Center is not built yet, so this dashboard shows no numbers for it. See the <a href="/admin/roadmap">build roadmap</a>.</p></section>`,
   });
 });
 
@@ -581,8 +609,8 @@ const ROADMAP = [
   ['Phase 2 · Administrative Infrastructure', 'live', ['Custom form & checklist builder with versions, repeating checklists, approvals and amendments', 'Company document library with versions, acknowledgments, review and expiration reminders', 'Requests & approval center', 'Email notifications through the company email account, with quiet hours and personal preferences', 'Record retention settings (no automatic deletion)', 'Regulatory document library with verification status']],
   ['Phase 3 · Fleet & Equipment', 'live', ['Vehicle profiles and QR codes', 'Pre-trip and post-trip inspections with out-of-service workflow', 'Equipment inventories and discrepancies', 'Maintenance requests and preventative reminders', 'Complete vehicle file downloads']],
   ['Phase 4 · Daily Moving Operations', 'live', ['Time-off requests with absence calendar and manually entered balances', 'Crew schedules and job, driver and vehicle assignments (manual entry or import until SmartMoving is connected)', 'Incident, damage and injury reporting with investigations', 'Scope change and revised estimate authorization', 'Complete job, incident and scope change file downloads']],
-  ['Phase 5 · Training & Culture', 'next', ['Training Academy and onboarding', 'Certifications', 'Messaging and group chat', 'Crew Rewards, badges and customer service recognition']],
-  ['Phase 6 · UTC Audit & Compliance Center', 'planned', ['Compliance dashboard and gap reports', 'Driver qualification files', 'Expiration and renewal monitoring', 'Corrective actions', 'Audit case management and one-click audit packages', 'Preservation holds']],
+  ['Phase 5 · Training & Culture', 'live', ['Training Academy with versioned courses, quizzes, acknowledgments and supervisor verification', 'New employee onboarding checklists', 'Certifications with expiration reminders', 'Company messaging and group chats', 'Crew Rewards: points, badges, rewards catalog, nominations', 'Verified customer feedback leaderboard and competitions', 'Employee training file downloads']],
+  ['Phase 6 · UTC Audit & Compliance Center', 'next', ['Compliance dashboard and gap reports', 'Driver qualification files', 'Expiration and renewal monitoring', 'Corrective actions', 'Audit case management and one-click audit packages', 'Preservation holds']],
   ['Phase 7 · Employee Experience & Launch', 'planned', ['Suggestions and confidential feedback', 'Full emergency procedures (offline)', 'Security testing, backups and launch training']],
   ['Phase 8 · Integrations', 'planned', ['SmartMoving, Google Business Profile, Google Calendar, payroll and accounting, only after ownership authorizes each one']],
 ];

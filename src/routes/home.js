@@ -59,12 +59,19 @@ r.get('/', login, (req, res) => {
     WHERE c.user_id = ? AND c.removed_at IS NULL AND c.ack_at IS NULL AND j.status = 'scheduled' AND j.job_date >= ? ORDER BY j.job_date`).all(u.id, today);
   const jobsToday = db.prepare(`SELECT j.id, j.number, j.job_type, j.report_time, c.role FROM job_crew c JOIN jobs j ON j.id = c.job_id
     WHERE c.user_id = ? AND c.removed_at IS NULL AND j.status = 'scheduled' AND j.job_date = ? ORDER BY j.report_time`).all(u.id, today);
+  const T = require('../training'); T.syncEnrollments(db); T.ensureOnboarding(db);
+  const trainDue = T.myEnrollments(db, u.id).filter((e) => !e.st.done && e.st.state !== 'Awaiting verification');
+  const ob = T.onboardingState(db, u.id);
+  const unreadMsgs = require('./messages').unreadTotal(db, u.id);
   const toInfo = db.prepare("SELECT id, number, category FROM timeoff_requests WHERE user_id = ? AND status = 'Awaiting Information'").all(u.id);
   const quick = [
     ['/schedule', 'calendar', 'My Schedule'],
     ['/inspections/new', 'truck', 'Vehicle Inspection'],
     ['/incidents/new', 'alert', 'Report an Incident'],
     ['/time-off/new', 'clock', 'Request Time Off'],
+    ['/messages', 'chat', 'Messages'],
+    ['/training', 'book', 'Training Academy'],
+    ['/rewards', 'award', 'Crew Rewards'],
     ['/maintenance/new', 'wrench', 'Report a Vehicle or Equipment Problem'],
     ['/forms', 'check', 'Forms & Checklists'],
     ['/documents', 'file', 'Company Documents'],
@@ -100,11 +107,12 @@ ${alerts.length ? html`<section class="alerts">${alerts.map((a) => html`<a class
 
 <div class="cols">
   <section class="card">
-    ${(() => { const n = needAck.length + docsToAck.length + formsDue.length + needInfo.length + jobsAck.length + toInfo.length; return html`
+    ${(() => { const n = needAck.length + docsToAck.length + formsDue.length + needInfo.length + jobsAck.length + toInfo.length + trainDue.length + (ob && !ob.completed_at ? 1 : 0); return html`
     <h2>Needs your attention ${n ? html`<span class="count">${n}</span>` : ''}</h2>
     ${jobsToday.length ? html`<div class="stack-sm today-jobs">${jobsToday.map((j) => html`<div class="ann-card"><a href="/jobs/${j.id}"><div class="ann-title">Today: ${j.job_type}${j.report_time ? ` · report ${require('../ops').fmtTime(j.report_time)}` : ''}</div><div class="muted small">${j.number}</div></a>
       ${j.role === 'lead' ? html`<a class="btn btn-danger btn-sm" href="/scope-changes/new?job=${j.id}">Report scope change</a>` : ''}</div>`)}</div>` : ''}
-    ${n ? html`<div class="stack-sm">${jobsAck.map((j) => html`<a class="ann-card prio-important" href="/jobs/${j.id}"><div class="ann-title">Acknowledge assignment: ${j.job_type}</div><div class="muted small">${j.number} · ${require('../util').fmtDate(j.job_date)}</div></a>`)}
+    ${unreadMsgs ? html`<p><a href="/messages">${unreadMsgs} unread message${unreadMsgs === 1 ? '' : 's'} →</a></p>` : ''}
+    ${n ? html`<div class="stack-sm">${ob && !ob.completed_at ? html`<a class="ann-card prio-important" href="/training"><div class="ann-title">Finish your onboarding checklist</div><div class="muted small">${ob.n} of ${ob.total} done</div></a>` : ''}${trainDue.map((e) => html`<a class="ann-card ${e.st.state === 'Overdue' || e.st.state === 'Expired' ? 'prio-urgent' : 'prio-important'}" href="/training/courses/${e.course_id}"><div class="ann-title">Training: ${e.title}</div><div class="muted small">${e.st.state}${e.due_date ? ` · due ${require('../util').fmtDate(e.due_date)}` : ''}</div></a>`)}${jobsAck.map((j) => html`<a class="ann-card prio-important" href="/jobs/${j.id}"><div class="ann-title">Acknowledge assignment: ${j.job_type}</div><div class="muted small">${j.number} · ${require('../util').fmtDate(j.job_date)}</div></a>`)}
       ${toInfo.map((q) => html`<a class="ann-card prio-urgent" href="/time-off/${q.id}"><div class="ann-title">Reply needed: time off (${q.category})</div><div class="muted small">${q.number} · management asked for more information</div></a>`)}${needInfo.map((q) => html`<a class="ann-card prio-urgent" href="/requests/${q.id}"><div class="ann-title">Reply needed: ${q.title}</div><div class="muted small">${q.number} · management asked for more information</div></a>`)}
       ${needAck.map((a) => annCard(a, { compact: true }))}
       ${docsToAck.map((d) => html`<a class="ann-card prio-important" href="/documents/${d.id}"><div class="ann-title">${d.title}</div><div class="muted small">Company document · acknowledgment required</div></a>`)}
@@ -247,7 +255,7 @@ r.get('/profile', login, (req, res) => {
 <section class="card">
   <h2>My employee record</h2>
   <dl class="kv">${rows.map(([k, v]) => html`<dt>${k}</dt><dd>${v || html`<span class="muted">Not recorded</span>`}</dd>`)}</dl>
-  <p class="muted small">Training, certifications, time-off and inspection history will appear here as those modules are added.</p>
+  <p class="small"><a href="/training">My training and certifications →</a> · <a href="/time-off">My time off →</a> · <a href="/rewards">My Crew Rewards →</a></p>
 </section>
 <section class="card" id="correction">
   <h2>Request a correction</h2>

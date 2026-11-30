@@ -101,7 +101,7 @@ r.get('/jobs/:id', login, (req, res, next) => {
     body: html`<p><a href="${mgr ? `/admin/schedule?date=${j.job_date}` : '/schedule'}">← Schedule</a></p>
     <div class="page-head"><div><div class="muted small">${j.number}${j.job_ref ? ` · SmartMoving ${j.job_ref}` : ''} · ${j.source}${j.is_demo ? ' · DEMO' : ''}</div><h1>${j.job_type}: ${ops.weekdayName(j.job_date)} ${fmtDate(j.job_date)}</h1>${spill(j.status)}</div>
       <div class="btn-row">${edit ? html`<a class="btn" href="/admin/jobs/${j.id}/edit">Edit job</a><a class="btn" href="/admin/jobs/${j.id}/file">Download job file</a>` : ''}
-        ${j.status === 'scheduled' && (me || mgr) ? html`<a class="btn btn-danger" href="/scope-changes/new?job=${j.id}">Report scope change</a>` : ''}<a class="btn" href="/incidents/new?job=${j.id}">Report an incident</a></div></div>
+        ${j.status === 'scheduled' && (me || mgr) ? html`<a class="btn btn-danger" href="/scope-changes/new?job=${j.id}">Report scope change</a>` : ''}<a class="btn" href="/incidents/new?job=${j.id}">Report an incident</a>${me || mgr ? html`<a class="btn" href="/jobs/${j.id}/chat">Job chat</a>` : ''}</div></div>
     ${conflictList(cs)}
     ${me && j.status === 'scheduled' ? html`<section class="card">${me.ack_at ? html`<p>${pill('Acknowledged', 'ok')} You acknowledged this assignment ${fmtDateTime(me.ack_at)}.</p>` : html`<form method="post" action="/jobs/${j.id}/ack" class="row-form">${csrfField(req)}<span>Please confirm you've seen this assignment.</span><button class="btn btn-primary">Acknowledge assignment</button></form>`}</section>` : ''}
     <div class="cols"><section class="card"><h2>When and where</h2><dl class="kv">
