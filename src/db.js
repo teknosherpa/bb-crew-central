@@ -303,6 +303,20 @@ function seedSystem(db) {
       }
       db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (1, ?)').run(now);
     }
+    // Migration 2: singular department names, plus Office Personnel (ownership request 2026-11-30).
+    // Renames keep the same department records, so existing assignments and history carry over.
+    if (!db.prepare('SELECT 1 FROM schema_migrations WHERE version = 2').get()) {
+      const renames = [['Admins', 'Admin'], ['Managers', 'Manager'], ['Team Leads', 'Team Lead'], ['Crew Members', 'Crew Member']];
+      const done = [];
+      for (const [from, to] of renames) {
+        const exists = db.prepare('SELECT 1 FROM departments WHERE name = ?').get(to);
+        if (!exists && db.prepare('UPDATE departments SET name = ?, updated_at = ? WHERE name = ?').run(to, now, from).changes) done.push([from, to]);
+      }
+      const added = db.prepare("INSERT OR IGNORE INTO departments (name, created_at, updated_at) VALUES ('Office Personnel', ?, ?)").run(now, now).changes;
+      makeAudit(db).log({ systemActor: 'System (update: department list)' }, 'department.list_updated',
+        { entityType: 'department', before: { names: done.map((x) => x[0]) }, after: { names: done.map((x) => x[1]), added: added ? ['Office Personnel'] : [] }, reason: 'Ownership requested singular department names and an Office Personnel department' });
+      db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (2, ?)').run(now);
+    }
     const insRole = db.prepare('INSERT OR IGNORE INTO roles (key, name, description, rank, is_system, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?)');
     const insPerm = db.prepare('INSERT OR IGNORE INTO role_permissions (role_id, permission) VALUES (?, ?)');
     for (const r of DEFAULT_ROLES) {
