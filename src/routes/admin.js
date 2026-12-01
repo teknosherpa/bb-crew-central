@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { ZipArchive } = require('archiver');
 const { html, str, nowIso, fmtDate, fmtDateTime, pacificToday, displayName, isEmail, HttpError, toArray } = require('../util');
-const { csrfField, options, field, statusPill, priorityPill, empty, avatar, confirmAttr } = require('../ui');
+const { csrfField, options, field, statusPill, priorityPill, empty, avatar, confirmAttr, pill } = require('../ui');
 const { icon } = require('../layout');
 const { PERMISSIONS, OWNER_ONLY } = require('../perms');
 const { ackRows } = require('../reports/definitions');
@@ -415,6 +415,10 @@ r.get('/admin/settings', perm('settings.manage'), (req, res) => {
         <p class="small muted">Last 7 days: ${st.sent || 0} sent, ${st.queued || 0} waiting, ${st.failed || 0} failed.</p>
         <form method="post" action="/admin/settings/test-email" class="inline">${csrfField(req)}<button class="btn">Send me a test email</button></form>`
       : html`<p><span class="pill muted">Not connected</span> Notifications appear in the app only. To send email, add the SMTP settings to the container (see the Unraid guide). Passwords are never stored in the app.</p>`}
+      ${(() => { const chk = require('../email').setupCheck(); return html`<details class="box" ${chk.problems.length || !em.configured() ? 'open' : ''}><summary>Email setup check</summary>
+        <p class="small muted">What Crew Central can see in the container settings. Values are never shown. After changing anything in Unraid, choose Apply so the container restarts, then reload this page.</p>
+        <ul class="small">${chk.rows.map(([k, ok]) => html`<li><code>${k}</code> ${ok ? html`<span class="pill ok">Set</span>` : html`<span class="pill ${k === 'APP_URL' ? 'muted' : 'critical'}">Missing</span>`}</li>`)}</ul>
+        ${chk.problems.length ? html`<div class="flash flash-error"><p><b>Things to fix:</b></p><ul>${chk.problems.map((p) => html`<li>${p}</li>`)}</ul></div>` : html`<p class="small">${pill('No problems spotted', 'ok')}</p>`}</details>`; })()}
       <form method="post" action="/admin/settings/notifications" class="stack">${csrfField(req)}
         ${field('Web address people use to open Crew Central', html`<input name="app_url" type="url" maxlength="200" value="${process.env.APP_URL || s.app_url}" ${process.env.APP_URL ? 'disabled' : ''} placeholder="https://crew.example.com">`, process.env.APP_URL ? 'Set by the APP_URL container setting.' : 'Used for links in emails.')}
         <div class="grid-2">${field('Quiet hours start (Pacific, 0–23)', html`<input type="number" min="0" max="23" name="quiet_hours_start" value="${s.quiet_hours_start}">`)}
@@ -509,7 +513,7 @@ r.post('/admin/settings/test-email', perm('settings.manage'), async (req, res) =
     audit.log(req, 'email.test_sent', { entityType: 'settings', after: { to: req.user.email } });
     res.flash('ok', `Test email sent to ${req.user.email}. Check your inbox (and spam folder).`);
   } catch (e) {
-    res.flash('error', `The test email could not be sent: ${String(e.message).slice(0, 200)}`);
+    res.flash('error', `The test email could not be sent. ${require('../email').explainError(e)}`);
   }
   res.redirect('/admin/settings');
 });
