@@ -426,6 +426,11 @@ r.get('/admin/settings', perm('settings.manage'), (req, res) => {
         <p class="small muted">Non-urgent email waits until quiet hours end. Urgent safety alerts are sent right away.</p>
         ${field('Default document reminder schedule (days before expiration)', html`<input name="default_reminder_days" maxlength="60" value="${s.default_reminder_days}">`, '0 means on the day it expires; negative numbers mean after it expires.')}
         <div><button class="btn">Save email and reminder settings</button></div></form></section>`; })()}
+    ${req.user.isOwner ? html`<section class="card stack"><h2>Testing phase</h2>
+      <form method="post" action="/admin/settings/employee-delete" class="stack">${csrfField(req)}
+        <label class="check"><input type="checkbox" name="allow_employee_delete" value="1" ${s.allow_employee_delete === '1' ? 'checked' : ''}> Let Owners permanently delete employees</label>
+        <p class="small muted">Useful for removing test accounts. Turn it off before real employees start using Crew Central: Washington requires keeping personnel records, and audits rely on job and driver history. Deactivate is always available for people who leave.</p>
+        <div><button class="btn">Save</button></div></form></section>` : ''}
     <section class="card"><h2>Daily operations policies</h2><p class="small muted">Set these to match current company policy and Washington rules. Crew Central alerts and records; it never decides legal questions.</p>
       <form method="post" action="/admin/settings/operations" class="stack">${csrfField(req)}
         <div class="grid-2">${field('Scope change limit (% of original estimate)', html`<input type="number" min="100" max="300" name="scope_threshold_pct" value="${s.scope_threshold_pct}">`, 'Management is alerted when a job is projected to reach this. The company procedure references 125%.')}
@@ -488,6 +493,18 @@ r.post('/admin/settings/notifications', perm('settings.manage'), (req, res, next
   for (const [k, v] of Object.entries(vals)) if (v !== null && v !== before[k]) { changes[k] = v; up.run(v, nowIso(), req.user.id, k); }
   if (Object.keys(changes).length) audit.log(req, 'settings.changed', { entityType: 'settings', before: Object.fromEntries(Object.keys(changes).map((k) => [k, before[k]])), after: changes });
   res.flash('ok', Object.keys(changes).length ? 'Saved.' : 'No changes.');
+  res.redirect('/admin/settings');
+});
+
+r.post('/admin/settings/employee-delete', perm('settings.manage'), (req, res, next) => {
+  const { db, audit, settings } = req.app.locals;
+  if (!req.user.isOwner) return next(new HttpError(403, 'Owner only.'));
+  const before = settings().allow_employee_delete; const v = req.body.allow_employee_delete ? '1' : '0';
+  if (v !== before) {
+    db.prepare('INSERT INTO settings (key, value, updated_at, updated_by) VALUES (?,?,?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by').run('allow_employee_delete', v, nowIso(), req.user.id);
+    audit.log(req, 'settings.changed', { entityType: 'settings', before: { allow_employee_delete: before }, after: { allow_employee_delete: v } });
+  }
+  res.flash('ok', v === '1' ? 'Owners can permanently delete employees.' : 'Permanent employee delete is turned off.');
   res.redirect('/admin/settings');
 });
 r.post('/admin/settings/operations', perm('settings.manage'), (req, res, next) => {

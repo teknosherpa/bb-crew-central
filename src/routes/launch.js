@@ -38,6 +38,7 @@ function autoChecks(req) {
   add('demo', 'DEMO accounts deactivated after testing', activeDemoUsers === 0,
     activeDemoUsers ? `${activeDemoUsers} DEMO account(s) can still sign in. Deactivate them once final testing is finished (their history is kept and stays labeled DEMO).` : `No DEMO account can sign in.${demoOther ? ` ${demoOther} DEMO-labeled record(s) remain for history; they are clearly marked and can be archived.` : ''}`,
     '/admin/employees?all=1');
+  add('purge', 'Permanent employee delete turned off', s.allow_employee_delete !== '1', s.allow_employee_delete === '1' ? 'Owners can still permanently delete employees (meant for testing). Turn it off in Company Settings before real employees start, so personnel history is kept.' : 'Employee records are protected; people who leave are deactivated.', '/admin/settings');
   add('logo', 'Company logo uploaded', !!s.logo_file_id, s.logo_file_id ? 'Logo is set.' : 'Upload the BackBreakersNW logo in Company Settings.', '/admin/settings');
   const url = process.env.APP_URL || s.app_url || '';
   add('url', 'Web address set (https)', /^https:\/\//.test(url), url ? `People open Crew Central at ${url}.` : 'Set the web address in Company Settings (or APP_URL) so email links work.', '/admin/settings');

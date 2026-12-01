@@ -234,9 +234,12 @@ BEGIN SELECT RAISE(ABORT, 'acknowledgments are immutable'); END;
 CREATE TRIGGER IF NOT EXISTS status_hist_no_update BEFORE UPDATE ON employee_status_history
 BEGIN SELECT RAISE(ABORT, 'status history is immutable'); END;
 CREATE TRIGGER IF NOT EXISTS status_hist_no_delete BEFORE DELETE ON employee_status_history
+WHEN NOT EXISTS (SELECT 1 FROM users WHERE id = OLD.user_id AND status = 'invited' AND password_hash IS NULL AND last_login_at IS NULL)
 BEGIN SELECT RAISE(ABORT, 'status history is immutable'); END;
--- Employees are never hard-deleted; history must survive separation.
+-- Employees are never hard-deleted; history must survive separation. The one exception is an invitation that was
+-- never accepted (no password ever set, never signed in), which an Owner may delete.
 CREATE TRIGGER IF NOT EXISTS users_no_delete BEFORE DELETE ON users
+WHEN NOT (OLD.status = 'invited' AND OLD.password_hash IS NULL AND OLD.last_login_at IS NULL)
 BEGIN SELECT RAISE(ABORT, 'employee records cannot be deleted; deactivate instead'); END;
 
 CREATE INDEX IF NOT EXISTS idx_audit_at ON audit_log(at);
@@ -1607,6 +1610,7 @@ const DEFAULT_SETTINGS = {
   sm_days_ahead: '14',
   sm_monthly_cap: '15000',
   sm_auto_sync: '1',
+  allow_employee_delete: '1',
   company_address: '',
   operating_authority: '',
   report_confidentiality: 'CONFIDENTIAL — Internal business record of BackBreakersNW. Do not distribute without authorization.',
@@ -1843,6 +1847,17 @@ function seedSystem(db) {
       // People whose details are already on file are not asked again.
       db.prepare("UPDATE users SET details_confirmed_at = ? WHERE phone IS NOT NULL AND phone <> '' AND emergency_name IS NOT NULL AND emergency_name <> '' AND emergency_phone IS NOT NULL AND emergency_phone <> ''").run(now);
       db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (12, ?)').run(now);
+    }
+    // Migration 13: never-accepted invitations can be deleted by an Owner (all other employee records stay protected).
+    if (!db.prepare('SELECT 1 FROM schema_migrations WHERE version = 13').get()) {
+      db.exec(`DROP TRIGGER IF EXISTS users_no_delete; DROP TRIGGER IF EXISTS status_hist_no_delete;
+CREATE TRIGGER users_no_delete BEFORE DELETE ON users
+WHEN NOT (OLD.status = 'invited' AND OLD.password_hash IS NULL AND OLD.last_login_at IS NULL)
+BEGIN SELECT RAISE(ABORT, 'employee records cannot be deleted; deactivate instead'); END;
+CREATE TRIGGER status_hist_no_delete BEFORE DELETE ON employee_status_history
+WHEN NOT EXISTS (SELECT 1 FROM users WHERE id = OLD.user_id AND status = 'invited' AND password_hash IS NULL AND last_login_at IS NULL)
+BEGIN SELECT RAISE(ABORT, 'status history is immutable'); END;`);
+      db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (13, ?)').run(now);
     }
     const insInt = db.prepare('INSERT OR IGNORE INTO integrations (key, updated_at) VALUES (?, ?)');
     INTEGRATION_KEYS.forEach((k) => insInt.run(k, now));

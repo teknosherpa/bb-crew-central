@@ -58,6 +58,7 @@ r.get('/admin/employees', perm('employees.view', 'team.view'), (req, res) => {
   const w = [s.sql]; const p = [...s.params];
   if (q) { w.push('(u.legal_name LIKE ? OR u.preferred_name LIKE ? OR u.email LIKE ? OR u.employee_number LIKE ? OR u.job_title LIKE ?)'); p.push(...Array(5).fill(`%${q}%`)); }
   if (st) { w.push('u.status = ?'); p.push(st); } else if (!req.query.all) w.push("u.status <> 'deactivated'");
+  w.push("u.email <> 'deleted-employee@invalid'");
   if (loc) { w.push('(u.primary_location_id = ? OR u.id IN (SELECT user_id FROM user_locations WHERE location_id = ?))'); p.push(loc, loc); }
   if (dept) { w.push('(u.primary_department_id = ? OR u.id IN (SELECT user_id FROM user_departments WHERE department_id = ?))'); p.push(dept, dept); }
   if (role && full) { w.push('u.role_id = ?'); p.push(role); }
@@ -304,6 +305,7 @@ r.get('/admin/employees/:id', perm('employees.view', 'team.view'), (req, res, ne
       <section class="card"><h2>Account</h2>
         ${canManage && !self ? html`
         ${t.status === 'invited' ? html`<form method="post" action="/admin/employees/${t.id}/invite" class="inline">${csrfField(req)}<button class="btn">Create new invitation link</button></form>` : ''}
+        ${deletableInvite(t) && req.user.isOwner ? html`<form method="post" action="/admin/employees/${t.id}/delete-invitation" class="inline">${csrfField(req)}<button class="btn btn-danger" ${confirmAttr(`Delete ${displayName(t)}'s invitation and remove them from Crew Central? Their invitation link stops working. This cannot be undone.`)}>Delete invitation</button></form>` : ''}
         ${t.status === 'active' ? html`<form method="post" action="/admin/employees/${t.id}/reset" class="inline">${csrfField(req)}<button class="btn">Create password reset link</button></form>
           <form method="post" action="/admin/employees/${t.id}/signout" class="inline">${csrfField(req)}<button class="btn" ${confirmAttr('Sign this employee out of every device?')}>Sign out everywhere</button></form>` : ''}
         ${statusActions.length ? html`<form method="post" action="/admin/employees/${t.id}/status" class="stack box">
@@ -318,6 +320,12 @@ r.get('/admin/employees/:id', perm('employees.view', 'team.view'), (req, res, ne
           ${field('Reason (required)', html`<input name="reason" required maxlength="300">`)}
           <button class="btn" ${confirmAttr('Change this employee\'s permission level?')}>Change level</button></form>` : ''}`
         : html`<p class="muted small">${self ? 'You cannot change your own status or permission level. Another authorized person must do it.' : 'You do not have authority to change this account.'}</p>`}
+        ${req.user.isOwner && !self && req.app.locals.settings().allow_employee_delete === '1' && !deletableInvite(t) && t.email !== 'deleted-employee@invalid' ? html`<details class="box"><summary>Permanently delete this employee</summary>
+          <form method="post" action="/admin/employees/${t.id}/purge" class="stack">${csrfField(req)}
+            <p class="small">For test accounts and mistakes. This removes ${displayName(t)}'s employee record, sign-in, contact and emergency details, notifications, history and files on their record. Where they appear in company records (jobs, inspections, incidents, training, time off, approvals), they are shown as "Deleted employee". The audit log keeps its existing entries and records this deletion. <b>This cannot be undone.</b> For someone who has left the company, use Deactivate instead so their history is kept.</p>
+            ${field(`Type their full legal name to confirm: ${t.legal_name}`, html`<input name="confirm_name" required maxlength="120" autocomplete="off">`)}
+            ${field('Reason (required)', html`<input name="reason" required maxlength="300" placeholder="For example: test account">`)}
+            <div><button class="btn btn-danger">Permanently delete</button></div></form></details>` : ''}
         <h3>Status history</h3><ul class="plain">${status.map((h) => html`<li>${fmtDateTime(h.changed_at)}: ${STATUS_LABEL[h.from_status] || 'New'} → <b>${STATUS_LABEL[h.to_status]}</b>${h.reason ? ` · “${h.reason}”` : ''} <span class="muted small">by ${h.by_name || 'System'}</span></li>`)}</ul>
         <h3>Permission level history</h3><ul class="plain">${roles.map((h) => html`<li>${fmtDateTime(h.changed_at)}: ${h.from_name || 'New'} → <b>${h.to_name}</b>${h.reason ? ` · “${h.reason}”` : ''} <span class="muted small">by ${h.by_name || 'System'}</span></li>`)}</ul>
       </section>
@@ -429,6 +437,52 @@ r.post('/admin/employees/:id/invite', perm('employees.manage'), (req, res, next)
   const token = auth.issueToken(t.id, 'invite', req.user.id, 24 * 14);
   audit.log(req, 'auth.invitation_issued', { entityType: 'user', entityId: t.id });
   showLink(req, res, t.id, 'invite', token);
+});
+
+// An invitation that was never accepted (no password ever set, never signed in) can be deleted by an Owner, for
+// example when it was sent to the wrong person or by mistake. Anyone who has ever signed in is kept and deactivated
+// instead, so their history survives. The deletion itself is recorded in the audit log.
+const deletableInvite = (t) => t.status === 'invited' && !t.password_hash && !t.last_login_at;
+// Rows created automatically for a new invitation that go with it.
+const INVITE_ROWS = ['sessions', 'auth_tokens', 'user_locations', 'user_departments', 'employee_status_history', 'role_history', 'notifications', 'email_outbox', 'announcement_recipients', 'calendar_feeds', 'company_calendar_feeds'];
+r.post('/admin/employees/:id/delete-invitation', perm('employees.manage'), (req, res, next) => {
+  const { db, audit } = req.app.locals;
+  if (!req.user.isOwner) return next(new HttpError(403, 'Only an Owner can delete an invitation.'));
+  const t = db.prepare('SELECT * FROM users WHERE id = ?').get(Number(req.params.id));
+  if (!t) return next(new HttpError(404, 'Employee not found.'));
+  if (!deletableInvite(t)) return next(new HttpError(400, 'Only invitations that were never accepted can be deleted. This person has signed in, so their record is kept. Deactivate them instead.'));
+  const tables = new Set(db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((x) => x.name));
+  try {
+    db.transaction(() => {
+      if (tables.has('sm_crew_members')) db.prepare("UPDATE sm_crew_members SET user_id = NULL, match_note = 'Invitation deleted', matched_by = NULL, matched_at = NULL WHERE user_id = ?").run(t.id);
+      for (const tb of INVITE_ROWS) if (tables.has(tb)) db.prepare(`DELETE FROM ${tb} WHERE user_id = ?`).run(t.id);
+      db.prepare('DELETE FROM users WHERE id = ?').run(t.id);
+    })();
+  } catch (e) {
+    if (/FOREIGN KEY/i.test(e.message)) return next(new HttpError(400, 'This invitation already has records linked to it (for example a job assignment, training or a document), so it cannot be deleted. Use "Cancel invitation / deactivate" instead.'));
+    return next(e);
+  }
+  audit.log(req, 'employee.invitation_deleted', { entityType: 'user', entityId: t.id, before: { employee_number: t.employee_number, legal_name: t.legal_name, email: t.email } });
+  res.flash('ok', `${displayName(t)}'s invitation was deleted.`);
+  res.redirect('/admin/employees');
+});
+
+r.post('/admin/employees/:id/purge', perm('employees.manage'), (req, res, next) => {
+  const { db, audit, settings, uploadDir } = req.app.locals;
+  if (!req.user.isOwner) return next(new HttpError(403, 'Only an Owner can permanently delete an employee.'));
+  if (settings().allow_employee_delete !== '1') return next(new HttpError(403, 'Permanent delete is turned off in Company Settings.'));
+  const t = db.prepare('SELECT u.*, r.key role_key FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = ?').get(Number(req.params.id));
+  if (!t || t.email === require('../purge').PLACEHOLDER_EMAIL) return next(new HttpError(404, 'Employee not found.'));
+  if (t.id === req.user.id) return next(new HttpError(403, 'You cannot delete your own account.'));
+  if (t.role_key === 'owner' && t.status === 'active' && activeOwnerCount(db) <= 1) return next(new HttpError(400, 'This is the only active Owner.'));
+  const reason = str(req.body.reason, 300);
+  if (!reason) return next(new HttpError(400, 'A reason is required.'));
+  if (String(req.body.confirm_name || '').trim().toLowerCase() !== String(t.legal_name).trim().toLowerCase()) return next(new HttpError(400, 'The name you typed does not match. Nothing was deleted.'));
+  let out;
+  try { out = require('../purge').purgeEmployee(db, t.id, { uploadDir }); } catch (e) { return next(new HttpError(400, `Nothing was deleted: ${e.message}`)); }
+  audit.log(req, 'employee.permanently_deleted', { entityType: 'user', entityId: t.id, before: { employee_number: t.employee_number, legal_name: t.legal_name, email: t.email, status: t.status }, after: out, reason });
+  res.flash('ok', `${t.legal_name} was permanently deleted.`);
+  res.redirect('/admin/employees');
 });
 r.post('/admin/employees/:id/reset', perm('employees.manage'), (req, res, next) => {
   const { audit, auth } = req.app.locals;
