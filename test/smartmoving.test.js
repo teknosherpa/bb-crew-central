@@ -201,3 +201,33 @@ test('customer details only when turned on; request limit and rejected key are h
   const crew = await as(t.base, 'crew');
   assert.equal((await crew.post('/admin/integrations/smartmoving/sync', {})).status, 403);
 });
+
+test('people in SmartMoving can be added as new employees, only when a person chooses to', async () => {
+  const owner = await as(t.base, 'owner'); const admin = await as(t.base, 'admin'); const crew = await as(t.base, 'crew');
+  SM.crew.push({ id: '44444444-4444-4444-4444-444444444444', name: 'Second New Mover', status: 'Active', mobile: '360-555-0101', email: 'Crew@demo.crewcentral.test', role: { id: 'r1', name: 'Mover' } });
+  await owner.post('/admin/integrations/smartmoving/test', {});
+  const unmatchedBefore = t.db.prepare('SELECT COUNT(*) c FROM users').get().c;
+  const page = await admin.get('/admin/integrations/smartmoving/crew');
+  assert.match(page.text, /Add as new Crew Central employees/);
+  assert.match(page.text, /Already in Crew Central with this email/, 'existing email is flagged, not offered');
+  assert.equal(t.db.prepare('SELECT COUNT(*) c FROM users').get().c, unmatchedBefore, 'nothing is added automatically');
+  assert.equal((await crew.post('/admin/integrations/smartmoving/crew/add', { add: CREW.other })).status, 403);
+  const roles = Object.fromEntries(t.db.prepare('SELECT key, id FROM roles').all().map((x) => [x.key, x.id]));
+  // An administrator cannot hand out the Owner level.
+  const bad = await admin.post('/admin/integrations/smartmoving/crew/add', { add: CREW.other, [`role_${CREW.other}`]: roles.owner });
+  assert.match(bad.text, /cannot assign that permission level/);
+  assert.equal(t.db.prepare("SELECT COUNT(*) c FROM users WHERE email = 'nobody@example.test'").get().c, 0);
+  const ok = await admin.post('/admin/integrations/smartmoving/crew/add', { add: [CREW.other, '44444444-4444-4444-4444-444444444444'], [`role_${CREW.other}`]: roles.crew, ['role_44444444-4444-4444-4444-444444444444']: roles.crew });
+  assert.equal(ok.status, 200);
+  assert.match(ok.text, /1 person was added/);
+  assert.match(ok.text, /already exists/);
+  const u = t.db.prepare("SELECT * FROM users WHERE email = 'nobody@example.test'").get();
+  assert.equal(u.status, 'invited'); assert.equal(u.legal_name, 'Unknown Mover'); assert.equal(u.role_id, roles.crew);
+  assert.equal(t.db.prepare('SELECT user_id FROM sm_crew_members WHERE sm_id = ?').get(CREW.other).user_id, u.id, 'matched to the new employee');
+  assert.ok(t.db.prepare("SELECT 1 FROM employee_status_history WHERE user_id = ? AND reason = 'Added from SmartMoving'").get(u.id));
+  assert.ok(t.db.prepare("SELECT 1 FROM audit_log WHERE action = 'employee.created' AND entity_id = ?").get(String(u.id)));
+  assert.match((await admin.get('/admin/integrations/smartmoving/crew')).text, /Unknown Mover/);
+  // Adding the same person twice is refused.
+  const again = await admin.post('/admin/integrations/smartmoving/crew/add', { add: CREW.other, [`role_${CREW.other}`]: roles.crew });
+  assert.match(again.text, /already matched/);
+});

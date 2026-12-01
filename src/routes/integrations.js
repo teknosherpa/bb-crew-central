@@ -3,10 +3,11 @@
 // connection, permanent sync/import/export history, SmartMoving document references on jobs, and the private
 // calendar feed each employee can add to Google Calendar. Nothing is simulated and nothing turns on by itself.
 const express = require('express');
-const { html, str, nowIso, fmtDate, fmtDateTime, displayName, pacificToday, pacificLocalToUtc, HttpError } = require('../util');
+const { html, str, isEmail, nowIso, fmtDate, fmtDateTime, displayName, pacificToday, pacificLocalToUtc, HttpError } = require('../util');
 const { csrfField, options, field, empty, pill, confirmAttr } = require('../ui');
 const I = require('../integrations');
 const ops = require('../ops');
+const EMP = require('./employees');
 
 const r = express.Router();
 const login = (req, res, next) => req.app.locals.auth.requireLogin(req, res, next);
@@ -240,7 +241,72 @@ r.get('/admin/integrations/smartmoving/crew', VIEW, (req, res) => {
         <td>${can ? html`<select name="u_${c.sm_id}" aria-label="Employee for ${c.name}">${options(staff, c.user_id, { blank: 'Not matched' })}</select>` : c.user_id ? `${displayName(c)} (${c.employee_number})` : 'Not matched'}</td>
         <td class="small">${c.user_id ? (c.matched_by ? `By ${displayName({ legal_name: c.m_legal_name, preferred_name: c.m_preferred_name })} ${fmtDate(c.matched_at)}` : c.match_note || '') : ''}</td></tr>`)}</tbody></table></div>
       ${can ? html`<div class="btn-row"><button class="btn btn-primary">Save matches</button></div>` : ''}</form>`
-      : html`<section class="card">${empty('No SmartMoving crew members yet. Run Test connection on the SmartMoving page to load them.')}</section>`}`,
+      : html`<section class="card">${empty('No SmartMoving crew members yet. Run Test connection on the SmartMoving page to load them.')}</section>`}
+    ${addNewSection(req, rows)}`,
+  });
+});
+// People in SmartMoving who are not in Crew Central yet can be added as new employees. A person chooses who and at
+// what permission level; nobody is added automatically.
+function addNewSection(req, rows) {
+  if (!has(req, 'employees.manage')) return '';
+  const { db, email } = req.app.locals;
+  const unmatched = rows.filter((c) => !c.user_id);
+  if (!unmatched.length) return '';
+  const emails = new Set(db.prepare('SELECT lower(email) e FROM users WHERE email IS NOT NULL').all().map((u) => u.e));
+  const roles = EMP.assignableRoles(req); const crewRole = roles.find((x) => x.key === 'crew');
+  const roleOpts = roles.map((x) => [x.id, x.name]);
+  return html`<form method="post" action="/admin/integrations/smartmoving/crew/add" class="card stack">${csrfField(req)}
+    <h2>Add as new Crew Central employees</h2>
+    <p class="muted">Tick the SmartMoving crew members who should get a Crew Central account. Their name, email, mobile number, branch and SmartMoving role (as job title) are copied in. Choose each person's Crew Central permission level. Each gets an invitation to set their own password. Check their full legal name, hire date and emergency contact on their record afterwards.</p>
+    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Add</th><th>SmartMoving crew member</th><th>Email</th><th>Status</th><th>Crew Central permission level</th></tr></thead><tbody>
+    ${unmatched.map((c) => { const em = String(c.email || '').trim().toLowerCase(); const why = !em || !isEmail(em) ? 'No usable email in SmartMoving' : emails.has(em) ? 'Already in Crew Central with this email (match them above)' : '';
+      const inactive = String(c.status || 'active').toLowerCase() !== 'active';
+      return html`<tr><td>${why ? '' : html`<input type="checkbox" name="add" value="${c.sm_id}" aria-label="Add ${c.name}">`}</td><td><b>${c.name}</b>${c.role ? html`<div class="small muted">${c.role}</div>` : ''}</td><td class="small">${c.email || ''}${why ? html`<div class="small muted">${why}</div>` : ''}</td>
+        <td>${inactive ? pill(c.status || 'Inactive', 'muted') : c.status || ''}</td><td>${why ? '' : html`<select name="role_${c.sm_id}" aria-label="Permission level for ${c.name}">${options(roleOpts, crewRole ? crewRole.id : null)}</select>`}</td></tr>`; })}
+    </tbody></table></div>
+    ${email.configured() ? html`<label class="check"><input type="checkbox" name="email_invites" value="1"> Email each person their invitation now</label>` : html`<p class="small muted">Email is not connected, so you will create each person's invitation link from their employee record and send it by text.</p>`}
+    <div class="btn-row"><button class="btn btn-primary" data-once>Add selected people</button></div></form>`;
+}
+r.post('/admin/integrations/smartmoving/crew/add', perm('employees.manage'), VIEW, async (req, res, next) => {
+  const { db, auth, audit, email } = req.app.locals;
+  const ids = [...new Set([].concat(req.body.add || []).map(String))];
+  if (!ids.length) return next(new HttpError(400, 'Tick at least one person to add.'));
+  const roles = EMP.assignableRoles(req);
+  const added = []; const problems = [];
+  for (const smId of ids) {
+    const c = db.prepare('SELECT * FROM sm_crew_members WHERE sm_id = ?').get(smId);
+    if (!c) { problems.push('A selected person is no longer in the SmartMoving list.'); continue; }
+    if (c.user_id) { problems.push(`${c.name}: already matched to an employee.`); continue; }
+    const em = String(c.email || '').trim().toLowerCase();
+    if (!em || !isEmail(em)) { problems.push(`${c.name}: no usable email address in SmartMoving.`); continue; }
+    if (db.prepare('SELECT 1 FROM users WHERE lower(email) = ?').get(em)) { problems.push(`${c.name}: an employee with ${em} already exists (current or former). Match them instead.`); continue; }
+    const role = roles.find((x) => x.id === Number(req.body[`role_${smId}`]));
+    if (!role) { problems.push(`${c.name}: you cannot assign that permission level.`); continue; }
+    const name = str(c.name, 120);
+    if (!name) { problems.push('A selected person has no name in SmartMoving.'); continue; }
+    const f = { legal_name: name, email: em, phone: str(c.phone, 40) || null, job_title: str(c.role, 80) || null, primary_location_id: SM.locationFor(db, c.branch) };
+    const id = EMP.createInvitedEmployee(req, f, role, 'Added from SmartMoving', { source: 'SmartMoving', smartmoving_id: smId });
+    db.prepare('UPDATE sm_crew_members SET user_id = ?, matched_by = ?, matched_at = ?, match_note = ? WHERE sm_id = ?').run(id, req.user.id, nowIso(), 'Added from SmartMoving as a new employee', smId);
+    added.push(db.prepare('SELECT * FROM users WHERE id = ?').get(id));
+  }
+  let emailed = 0; const failed = [];
+  if (added.length && req.body.email_invites && email.configured()) {
+    for (const u of added) {
+      const token = auth.issueToken(u.id, 'invite', req.user.id, 24 * 14);
+      audit.log(req, 'auth.invitation_issued', { entityType: 'user', entityId: u.id });
+      try { await EMP.emailLink(req.app, u, 'invite', token, `${req.protocol}://${req.get('host')}`); emailed++; audit.log(req, 'employee.invite_emailed', { entityType: 'user', entityId: u.id, after: { to: u.email } }); } catch { failed.push(u); }
+    }
+  }
+  if (added.length) I.logEvent(db, 'smartmoving', { kind: 'import', direction: 'in', records: added.length, problems: problems.length, status: problems.length ? 'partial' : 'ok', user: req.user, message: `${added.length} employee(s) added from SmartMoving crew members`, detail: problems.join('\n') || null });
+  res.page({
+    title: 'Employees added from SmartMoving',
+    body: html`<p><a href="/admin/integrations/smartmoving/crew">← Match SmartMoving crew members</a></p><h1>Employees added from SmartMoving</h1>
+    <section class="card stack">
+      <p>${added.length ? `${added.length} ${added.length === 1 ? 'person was' : 'people were'} added and matched to SmartMoving.` : 'Nobody was added.'}${emailed ? ` ${emailed} invitation email${emailed === 1 ? ' was' : 's were'} sent.` : ''}</p>
+      ${added.length ? html`<ul>${added.map((u) => html`<li><a href="/admin/employees/${u.id}">${displayName(u)}</a> (${u.employee_number})${failed.includes(u) ? ' · the invitation email could not be sent; create a link from their record' : ''}</li>`)}</ul>` : ''}
+      ${added.length && emailed < added.length ? html`<p class="small">To invite someone without email, open their record and choose <b>Create new invitation link</b>, then text them the link.</p>` : ''}
+      ${problems.length ? html`<div class="flash flash-error"><p><b>Not added:</b></p><ul>${problems.map((p) => html`<li>${p}</li>`)}</ul></div>` : ''}
+      <p class="small muted">Check each new person's full legal name, hire date and emergency contact on their record. SmartMoving does not provide them.</p></section>`,
   });
 });
 r.post('/admin/integrations/smartmoving/crew', MANAGE, (req, res, next) => {

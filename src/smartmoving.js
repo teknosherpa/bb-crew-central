@@ -241,4 +241,4 @@ function applyJob(locals, j, opp, { smToUser, includeCustomer, now, stats, notes
   return null;
 }
 
-module.exports = { KEY, hasKey, ping, runSync, syncCrew, usage, cap, SyncError, TYPE_MAP, classifyDoc, ymdToInt, intToYmd };
+module.exports = { KEY, hasKey, ping, runSync, syncCrew, usage, cap, SyncError, TYPE_MAP, classifyDoc, ymdToInt, intToYmd, locationFor };

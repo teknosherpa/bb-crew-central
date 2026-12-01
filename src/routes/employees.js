@@ -155,6 +155,40 @@ function savePhoto(req, id) {
   if (fid) db.prepare('UPDATE users SET photo_file_id = ? WHERE id = ?').run(fid, id);
 }
 
+// Creates an employee in "invited" status (no password yet) with status and permission-level history and an audit entry.
+// Also used when adding people from SmartMoving.
+function createInvitedEmployee(req, f, role, reason, extraAudit = {}) {
+  const { db, audit, svc } = req.app.locals;
+  const now = nowIso();
+  const id = db.transaction(() => {
+    const newId = Number(db.prepare(`INSERT INTO users (employee_number, legal_name, preferred_name, email, phone, job_title, role_id, primary_location_id, primary_department_id,
+      hire_date, emergency_name, emergency_phone, emergency_relation, responsibilities, vehicle_classes, status, created_at, created_by, updated_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, 'invited', ?,?,?)`).run(svc.nextEmployeeNumber(), f.legal_name, f.preferred_name || null, f.email, f.phone || null, f.job_title || null, role.id,
+      f.primary_location_id || null, f.primary_department_id || null, f.hire_date || null, f.emergency_name || null, f.emergency_phone || null, f.emergency_relation || null, f.responsibilities || null, f.vehicle_classes || null,
+      now, req.user.id, now).lastInsertRowid);
+    saveMemberships(db, newId, { extra_locations: f.extra_locations || [], extra_departments: f.extra_departments || [] });
+    db.prepare('INSERT INTO employee_status_history (user_id, from_status, to_status, reason, changed_by, changed_at) VALUES (?,?,?,?,?,?)').run(newId, null, 'invited', reason, req.user.id, now);
+    db.prepare('INSERT INTO role_history (user_id, from_role_id, to_role_id, reason, changed_by, changed_at) VALUES (?,?,?,?,?,?)').run(newId, null, role.id, reason, req.user.id, now);
+    return newId;
+  })();
+  audit.log(req, 'employee.created', { entityType: 'user', entityId: id, after: { legal_name: f.legal_name, email: f.email, role: role.key, location: f.primary_location_id || null, department: f.primary_department_id || null, ...extraAudit } });
+  return id;
+}
+// Emails a one-time invitation or reset link. Throws if the email cannot be sent.
+async function emailLink(app, u, kind, token, fallbackBase) {
+  const { email, settings } = app.locals;
+  const base = (process.env.APP_URL || settings().app_url || fallbackBase).replace(/\/$/, '');
+  const url = `${base}/${kind}/${token}`;
+  const company = settings().company_name;
+  await email.sendNow({
+    to: u.email,
+    subject: kind === 'invite' ? `Your ${company} Crew Central invitation` : 'Reset your Crew Central password',
+    body: kind === 'invite'
+      ? `Hi ${displayName(u)},\n\nYou've been invited to Crew Central, ${company}'s employee app. Open this link to set your password:\n\n${url}\n\nThe link works once and expires in 14 days. If you weren't expecting this, you can ignore it.`
+      : `Hi ${displayName(u)},\n\nUse this link to set a new Crew Central password:\n\n${url}\n\nThe link works once and expires in 24 hours. If you didn't ask for this, tell your manager.`,
+  });
+}
+
 r.get('/admin/employees/new', perm('employees.manage'), (req, res) => {
   res.page({ title: 'Add employee', body: html`<h1>Add employee</h1><p class="muted">The employee gets a one-time invitation link to set their own password. Only collect what the business needs.</p>${empForm(req, null)}` });
 });
@@ -166,20 +200,8 @@ r.post('/admin/employees', perm('employees.manage'), (req, res, next) => {
   const role = assignableRoles(req).find((x) => x.id === Number(req.body.role_id));
   if (!role) return next(new HttpError(403, 'You cannot assign that permission level.'));
   if (db.prepare('SELECT id FROM users WHERE email = ?').get(f.email)) return next(new HttpError(400, 'An employee with that email already exists (current or former). Reactivate the existing record instead of creating a duplicate.'));
-  const now = nowIso();
-  const id = db.transaction(() => {
-    const newId = Number(db.prepare(`INSERT INTO users (employee_number, legal_name, preferred_name, email, phone, job_title, role_id, primary_location_id, primary_department_id,
-      hire_date, emergency_name, emergency_phone, emergency_relation, responsibilities, vehicle_classes, status, created_at, created_by, updated_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, 'invited', ?,?,?)`).run(svc.nextEmployeeNumber(), f.legal_name, f.preferred_name, f.email, f.phone, f.job_title, role.id,
-      f.primary_location_id, f.primary_department_id, f.hire_date, f.emergency_name, f.emergency_phone, f.emergency_relation, f.responsibilities, f.vehicle_classes,
-      now, req.user.id, now).lastInsertRowid);
-    saveMemberships(db, newId, f);
-    db.prepare('INSERT INTO employee_status_history (user_id, from_status, to_status, reason, changed_by, changed_at) VALUES (?,?,?,?,?,?)').run(newId, null, 'invited', 'Account created', req.user.id, now);
-    db.prepare('INSERT INTO role_history (user_id, from_role_id, to_role_id, reason, changed_by, changed_at) VALUES (?,?,?,?,?,?)').run(newId, null, role.id, 'Account created', req.user.id, now);
-    return newId;
-  })();
+  const id = createInvitedEmployee(req, f, role, 'Account created');
   savePhoto(req, id);
-  audit.log(req, 'employee.created', { entityType: 'user', entityId: id, after: { legal_name: f.legal_name, email: f.email, role: role.key, location: f.primary_location_id, department: f.primary_department_id } });
   const token = auth.issueToken(id, 'invite', req.user.id, 24 * 14);
   audit.log(req, 'auth.invitation_issued', { entityType: 'user', entityId: id });
   showLink(req, res, id, 'invite', token);
@@ -203,22 +225,13 @@ function showLink(req, res, id, kind, token) {
 }
 
 r.post('/admin/employees/:id/send-link', perm('employees.manage'), async (req, res, next) => {
-  const { db, auth, audit, email, settings } = req.app.locals;
+  const { db, auth, audit } = req.app.locals;
   const u = db.prepare('SELECT * FROM users WHERE id = ?').get(Number(req.params.id));
   const kind = req.body.kind === 'invite' ? 'invite' : 'reset';
   const t = auth.peekToken(str(req.body.token, 100));
   if (!u || !t || t.user_id !== u.id || t.kind !== kind) return next(new HttpError(400, 'That link is no longer valid. Create a new one.'));
-  const base = (process.env.APP_URL || settings().app_url || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
-  const url = `${base}/${kind}/${req.body.token}`;
-  const company = settings().company_name;
   try {
-    await email.sendNow({
-      to: u.email,
-      subject: kind === 'invite' ? `Your ${company} Crew Central invitation` : 'Reset your Crew Central password',
-      body: kind === 'invite'
-        ? `Hi ${displayName(u)},\n\nYou've been invited to Crew Central, ${company}'s employee app. Open this link to set your password:\n\n${url}\n\nThe link works once and expires in 14 days. If you weren't expecting this, you can ignore it.`
-        : `Hi ${displayName(u)},\n\nUse this link to set a new Crew Central password:\n\n${url}\n\nThe link works once and expires in 24 hours. If you didn't ask for this, tell your manager.`,
-    });
+    await emailLink(req.app, u, kind, req.body.token, `${req.protocol}://${req.get('host')}`);
   } catch (e) {
     res.flash('error', `The email could not be sent: ${String(e.message).slice(0, 200)}. Create a new link and send it by text instead.`);
     return res.redirect(`/admin/employees/${u.id}`);
@@ -492,3 +505,6 @@ r.post('/admin/corrections/:id', perm('corrections.review'), (req, res, next) =>
 
 module.exports = r;
 module.exports.assertCanManage = assertCanManage;
+module.exports.assignableRoles = assignableRoles;
+module.exports.createInvitedEmployee = createInvitedEmployee;
+module.exports.emailLink = emailLink;
