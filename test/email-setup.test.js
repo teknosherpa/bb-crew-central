@@ -12,6 +12,7 @@ test('setup check spots misspelled names, spaces in the app password and a misma
   assert.match(text, /named "SMPT_PASS".*SMTP_PASS/);
   assert.match(text, /contains spaces/);
   assert.match(text, /different address/);
+  assert.match(setupCheck({ SMTP_HOST: 'smtp.gmail.com', '587': '587', 'crew@example.test': 'crew@example.test' }).problems.join(' '), /2 settings have a value/);
   assert.ok(!text.includes(secret) && !text.includes('abcd'), 'never shows the password');
   const good = setupCheck({ SMTP_HOST: 'smtp.gmail.com', SMTP_PORT: '587', SMTP_USER: 'crew@example.test', SMTP_PASS: 'abcdefghijklmnop', SMTP_FROM: 'Crew Central <crew@example.test>', APP_URL: 'https://crew.example.test' });
   assert.deepEqual(good.problems, []);

@@ -88,6 +88,9 @@ function setupCheck(env = process.env) {
     const fix = SMTP_KEYS.find((x) => x.split('_')[1] === k.trim().toUpperCase().replace(/^[A-Z]+[_\s-]?/, '').replace('PASSWORD', 'PASS')) || 'the name in the guide';
     problems.push(`A setting is named "${k.trim()}". It should be ${fix} (all capital letters, spelled S-M-T-P). Edit it in Unraid and change the Key.`);
   });
+  // A value typed into Unraid's Key box becomes the setting's name, for example a setting named "587" or "crew@...".
+  const wrongKey = Object.keys(env).filter((k) => /@|^\s*https?:\/\/|^\s*\d+\s*$|^\s*crew central\b/i.test(k));
+  if (wrongKey.length) problems.push(`${wrongKey.length} setting${wrongKey.length === 1 ? ' has' : 's have'} a value (like a web address, email address or port number) in Unraid's Key box. In Unraid, click Edit next to each one: Key must be the setting name (for example SMTP_PORT) and the value goes in Value. Under each box, the orange "Container Variable:" line shows its Key.`);
   for (const k of SMTP_KEYS) if (v(k) !== undefined && v(k) !== v(k).trim()) problems.push(`${k} has a space at the start or end. Remove it in Unraid.`);
   if (v('SMTP_PASS') && /\s/.test(v('SMTP_PASS').trim())) problems.push('SMTP_PASS contains spaces. A Google app password is 16 letters with no spaces.');
   if (v('SMTP_PASS') && /gmail|google/i.test(v('SMTP_HOST') || '') && v('SMTP_PASS').replace(/\s/g, '').length !== 16) problems.push('SMTP_PASS is not 16 letters long. For Google, it must be the 16-letter app password, not your normal password.');
