@@ -6,7 +6,7 @@ Crew Central is BackBreakersNW's app for your schedule, safety checklists, train
 
 1. Open the invitation link management sent you and choose a password. Use a password you do not use anywhere else.
 2. Install Crew Central on your phone. Open [Install the app](/install) and follow the steps for iPhone or Android.
-3. Open your [Profile](/profile) and check your phone number and emergency contact. If something is wrong, use the correction request on that page.
+3. Right after you set your password, Crew Central asks for your mobile number and an emergency contact. You can change these yourself any time on your [Profile](/profile) (**Update my phone, preferred name and emergency contact**). If your legal name, email, job title or hire date is wrong, use the correction request on that page.
 4. Allow notifications when asked, so you see urgent safety alerts.
 
 Never install Crew Central or stay signed in on a shared phone, a customer's device or a library computer.

@@ -1837,6 +1837,13 @@ function seedSystem(db) {
       if (admin) insPerm.run(admin.id, 'calendar.company');
       db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (11, ?)').run(now);
     }
+    // Migration 12: employees confirm their own contact and emergency details (asked at first sign-in).
+    if (!db.prepare('SELECT 1 FROM schema_migrations WHERE version = 12').get()) {
+      if (!db.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'details_confirmed_at')) db.exec('ALTER TABLE users ADD COLUMN details_confirmed_at TEXT');
+      // People whose details are already on file are not asked again.
+      db.prepare("UPDATE users SET details_confirmed_at = ? WHERE phone IS NOT NULL AND phone <> '' AND emergency_name IS NOT NULL AND emergency_name <> '' AND emergency_phone IS NOT NULL AND emergency_phone <> ''").run(now);
+      db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (12, ?)').run(now);
+    }
     const insInt = db.prepare('INSERT OR IGNORE INTO integrations (key, updated_at) VALUES (?, ?)');
     INTEGRATION_KEYS.forEach((k) => insInt.run(k, now));
     db.exec('CREATE INDEX IF NOT EXISTS idx_docs_vehicle ON documents(vehicle_id)');

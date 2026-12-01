@@ -164,7 +164,7 @@ function tokenSubmit(kind) {
     audit.log({ user: loaded, ip: req.ip }, kind === 'invite' ? 'auth.invitation_accepted' : 'auth.password_reset_completed', { entityType: 'user', entityId: u.id });
     auth.createSession(res, req, u.id, !!u.mfa_enabled);
     res.flash('ok', kind === 'invite' ? `Welcome to Crew Central, ${displayName(u)}.` : 'Your password has been changed.');
-    res.redirect(u.mfa_enabled ? '/login/mfa' : '/');
+    res.redirect(u.mfa_enabled ? '/login/mfa' : (kind === 'invite' && !u.details_confirmed_at ? '/profile/details?welcome=1' : '/'));
   };
 }
 r.get('/invite/:token', tokenPage('invite'));

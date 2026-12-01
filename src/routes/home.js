@@ -104,6 +104,7 @@ r.get('/', login, (req, res) => {
   </div>
 </section>
 
+${!u.details_confirmed_at ? html`<a class="alert-banner important" href="/profile/details">${icon('id')}<div><b>Add your phone number and emergency contact</b><div class="small">It takes a minute. Tap here.</div></div></a>` : ''}
 <a class="emergency-strip" href="/emergency">${icon('alert')}<span><b>Emergency?</b> Call 911 first. Tap here for company emergency contacts.</span></a>
 
 ${checkins.map((e) => html`<a class="alert-banner critical" href="/emergency">${icon('alert')}<div><b>${e.is_drill ? 'DRILL: ' : ''}SAFETY CHECK-IN:</b> ${e.title}<div class="small">Tap to tell us you are safe</div></div></a>`)}
@@ -265,14 +266,15 @@ r.get('/profile', login, (req, res) => {
 <section class="card">
   <h2>My employee record</h2>
   <dl class="kv">${rows.map(([k, v]) => html`<dt>${k}</dt><dd>${v || html`<span class="muted">Not recorded</span>`}</dd>`)}</dl>
+  <p><a class="btn" href="/profile/details">Update my phone, preferred name and emergency contact</a></p>
   <p class="small"><a href="/training">My training and certifications →</a> · <a href="/time-off">My time off →</a> · <a href="/rewards">My Crew Rewards →</a></p>
 </section>
 <section class="card" id="correction">
   <h2>Request a correction</h2>
-  <p class="small">Something wrong? Tell us what it should say. An administrator reviews every request; your record is not changed until it is approved.</p>
+  <p class="small">Something wrong? Tell us what it should say. An administrator reviews every request; your record is not changed until it is approved. You can change your phone, preferred name and emergency contact yourself with the button on the left.</p>
   <form method="post" action="/profile/corrections" class="stack">
     ${csrfField(req)}
-    ${field('What needs to change?', html`<select name="field" required>${options(CORRECTABLE, null, { blank: 'Choose…' })}</select>`)}
+    ${field('What needs to change?', html`<select name="field" required>${options(CORRECTABLE.filter(([k]) => !SELF_EDIT.includes(k)), null, { blank: 'Choose…' })}</select>`)}
     ${field('What it should say', html`<input name="requested_value" required maxlength="300">`)}
     ${field('Anything else we should know? (optional)', html`<textarea name="reason" rows="2" maxlength="500"></textarea>`)}
     <button class="btn btn-primary">Send request</button>
@@ -338,6 +340,49 @@ ${(() => { const D = require('./discipline'); const recs = D.myRecords(req.app.l
   });
 });
 
+
+// Employees keep their own phone, preferred name and emergency contact up to date, starting at first sign-in.
+// Legal name, email, job title and hire date still go through a correction request. Every change is audited.
+const SELF_EDIT = ['preferred_name', 'phone', 'emergency_name', 'emergency_relation', 'emergency_phone'];
+const phoneOk = (p) => (String(p).match(/\d/g) || []).length >= 7;
+r.get('/profile/details', login, (req, res) => {
+  const u = req.user; const welcome = req.query.welcome === '1';
+  const v = (k) => u[k] || '';
+  res.page({
+    title: 'My details',
+    body: html`<section class="card narrow stack"><h1>${welcome ? `Welcome, ${firstName(u)}` : 'My details'}</h1>
+      <p>${welcome ? 'Before you start, please add how to reach you and who to call in an emergency.' : 'Keep how to reach you and your emergency contact up to date.'} Only management and people you choose in the directory settings can see these.</p>
+      <dl class="kv"><dt>Full legal name</dt><dd>${u.legal_name}</dd><dt>Email</dt><dd>${u.email}</dd></dl>
+      <p class="small muted">If your legal name or email is wrong, use <a href="/profile#correction">Request a correction</a> on My Profile.</p>
+      <form method="post" action="/profile/details" class="stack">${csrfField(req)}
+        ${welcome ? html`<input type="hidden" name="welcome" value="1">` : ''}
+        ${field('Preferred name (optional)', html`<input name="preferred_name" maxlength="60" value="${v('preferred_name')}" autocomplete="nickname">`, 'What you like to be called.')}
+        ${field('Mobile phone', html`<input name="phone" type="tel" required maxlength="40" value="${v('phone')}" autocomplete="tel">`)}
+        <fieldset class="box"><legend>Emergency contact</legend>
+          ${field('Name', html`<input name="emergency_name" required maxlength="120" value="${v('emergency_name')}">`)}
+          ${field('Relationship (optional)', html`<input name="emergency_relation" maxlength="60" value="${v('emergency_relation')}" placeholder="For example spouse, parent, friend">`)}
+          ${field('Phone', html`<input name="emergency_phone" type="tel" required maxlength="40" value="${v('emergency_phone')}">`)}
+        </fieldset>
+        <div class="btn-row"><button class="btn btn-primary btn-lg" data-once>Save my details</button><a class="btn btn-quiet" href="${welcome ? '/' : '/profile'}">${welcome ? 'Do this later' : 'Cancel'}</a></div>
+      </form></section>`,
+  });
+});
+r.post('/profile/details', login, (req, res, next) => {
+  const { db, audit } = req.app.locals;
+  const u = req.user; const b = req.body;
+  const f = { preferred_name: str(b.preferred_name, 60) || null, phone: str(b.phone, 40), emergency_name: str(b.emergency_name, 120), emergency_relation: str(b.emergency_relation, 60) || null, emergency_phone: str(b.emergency_phone, 40) };
+  if (!f.phone || !phoneOk(f.phone)) return next(new HttpError(400, 'Please enter your mobile phone number.'));
+  if (!f.emergency_name) return next(new HttpError(400, 'Please enter the name of your emergency contact.'));
+  if (!f.emergency_phone || !phoneOk(f.emergency_phone)) return next(new HttpError(400, 'Please enter your emergency contact\'s phone number.'));
+  const before = Object.fromEntries(SELF_EDIT.map((k) => [k, u[k] || null]));
+  const changed = SELF_EDIT.filter((k) => (before[k] || null) !== (f[k] || null));
+  const now = nowIso();
+  db.prepare('UPDATE users SET preferred_name = ?, phone = ?, emergency_name = ?, emergency_relation = ?, emergency_phone = ?, details_confirmed_at = ?, updated_at = ? WHERE id = ?')
+    .run(f.preferred_name, f.phone, f.emergency_name, f.emergency_relation, f.emergency_phone, now, now, u.id);
+  if (changed.length) audit.log(req, 'employee.self_updated_details', { entityType: 'user', entityId: u.id, before: Object.fromEntries(changed.map((k) => [k, before[k]])), after: Object.fromEntries(changed.map((k) => [k, f[k] || null])), reason: 'Entered by the employee' });
+  res.flash('ok', 'Thanks, your details are saved.');
+  res.redirect(b.welcome ? '/' : '/profile');
+});
 r.post('/profile/corrections', login, (req, res, next) => {
   const { db, audit, svc } = req.app.locals;
   const fieldKey = str(req.body.field, 40);
