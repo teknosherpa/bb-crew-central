@@ -231,3 +231,25 @@ test('people in SmartMoving can be added as new employees, only when a person ch
   const again = await admin.post('/admin/integrations/smartmoving/crew/add', { add: CREW.other, [`role_${CREW.other}`]: roles.crew });
   assert.match(again.text, /already matched/);
 });
+
+test('inactive SmartMoving crew members are hidden until shown, and hiding them never removes a match', async () => {
+  const owner = await as(t.base, 'owner');
+  const INACT = '55555555-5555-5555-5555-555555555555';
+  SM.crew.push({ id: INACT, name: 'Former Mover Inactive', status: 'Inactive', email: 'former@example.test' });
+  await owner.post('/admin/integrations/smartmoving/test', {});
+  const junk = userId(t.db, 'junk');
+  const shown = await owner.get('/admin/integrations/smartmoving/crew?inactive=1');
+  assert.match(shown.text, /Former Mover Inactive/); assert.match(shown.text, /Hide inactive \(1\)/);
+  // Match the inactive person while shown, keeping everyone else as they are.
+  const keep = Object.fromEntries(t.db.prepare('SELECT sm_id, user_id FROM sm_crew_members').all().map((c) => [`u_${c.sm_id}`, c.user_id || '']));
+  await owner.post('/admin/integrations/smartmoving/crew?inactive=1', { ...keep, [`u_${INACT}`]: junk });
+  assert.equal(t.db.prepare('SELECT user_id FROM sm_crew_members WHERE sm_id = ?').get(INACT).user_id, junk);
+  const hidden = await owner.get('/admin/integrations/smartmoving/crew');
+  assert.doesNotMatch(hidden.text, /Former Mover Inactive/); assert.match(hidden.text, /Show inactive \(1\)/);
+  // Saving the default view (inactive row not on the form) keeps the hidden match.
+  const { [`u_${INACT}`]: _drop, ...visible } = keep;
+  assert.equal((await owner.post('/admin/integrations/smartmoving/crew', visible)).status, 302);
+  assert.equal(t.db.prepare('SELECT user_id FROM sm_crew_members WHERE sm_id = ?').get(INACT).user_id, junk);
+  // A hidden match still counts: the same employee cannot be given to someone else.
+  assert.equal((await owner.post('/admin/integrations/smartmoving/crew', { ...visible, [`u_${CREW.other}`]: junk })).status, 400);
+});

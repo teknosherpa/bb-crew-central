@@ -229,19 +229,29 @@ r.post('/admin/integrations/smartmoving/sync', perm('integrations.manage', 'sche
 });
 r.get('/admin/integrations/smartmoving/crew', VIEW, (req, res) => {
   const { db } = req.app.locals;
-  const rows = db.prepare('SELECT s.*, u.legal_name, u.preferred_name, u.employee_number, m.legal_name m_legal_name, m.preferred_name m_preferred_name FROM sm_crew_members s LEFT JOIN users u ON u.id = s.user_id LEFT JOIN users m ON m.id = s.matched_by ORDER BY lower(coalesce(s.status, \'active\')) <> \'active\', s.name').all();
+  const all = db.prepare('SELECT s.*, u.legal_name, u.preferred_name, u.employee_number, m.legal_name m_legal_name, m.preferred_name m_preferred_name FROM sm_crew_members s LEFT JOIN users u ON u.id = s.user_id LEFT JOIN users m ON m.id = s.matched_by ORDER BY lower(coalesce(s.status, \'active\')) <> \'active\', s.name').all();
   const staff = db.prepare("SELECT id, legal_name, preferred_name, employee_number, email FROM users WHERE status <> 'deactivated' ORDER BY legal_name").all().map((u) => [u.id, `${displayName(u)} (${u.employee_number})`]);
   const can = has(req, 'integrations.manage');
+  // Inactive SmartMoving crew members are hidden unless asked for. Hidden rows are left out of the forms, and saving
+  // only changes the rows that were shown, so hiding never removes a match.
+  const isInactive = (c) => String(c.status || 'active').toLowerCase() !== 'active';
+  const showInactive = req.query.inactive === '1';
+  const inactiveCount = all.filter(isInactive).length;
+  const rows = showInactive ? all : all.filter((c) => !isInactive(c));
+  const toggle = inactiveCount ? html`<p class="btn-row">${showInactive
+    ? html`<a class="btn btn-quiet" href="/admin/integrations/smartmoving/crew">Hide inactive (${inactiveCount})</a>`
+    : html`<a class="btn btn-quiet" href="/admin/integrations/smartmoving/crew?inactive=1">Show inactive (${inactiveCount})</a>`}</p>` : '';
   res.page({
     title: 'Match SmartMoving crew members', wide: true,
     body: html`<p><a href="/admin/integrations/smartmoving">← SmartMoving</a></p><h1>Match SmartMoving crew members</h1>
     <p class="muted">Jobs are only brought in for crew members matched to a Crew Central employee, and only matched people are added to job crews. Matches by identical email address are made automatically; check each one.</p>
-    ${rows.length ? html`<form method="post" action="/admin/integrations/smartmoving/crew" class="card">${csrfField(req)}<div class="tbl-wrap"><table class="tbl"><thead><tr><th>SmartMoving crew member</th><th>Email</th><th>Branch</th><th>Status</th><th>Crew Central employee</th><th>How matched</th></tr></thead><tbody>
+    ${toggle}
+    ${rows.length ? html`<form method="post" action="/admin/integrations/smartmoving/crew${showInactive ? '?inactive=1' : ''}" class="card">${csrfField(req)}<div class="tbl-wrap"><table class="tbl"><thead><tr><th>SmartMoving crew member</th><th>Email</th><th>Branch</th><th>Status</th><th>Crew Central employee</th><th>How matched</th></tr></thead><tbody>
       ${rows.map((c) => html`<tr><td><b>${c.name}</b>${c.role ? html`<div class="small muted">${c.role}</div>` : ''}</td><td class="small">${c.email || ''}</td><td>${c.branch || ''}</td><td>${c.status || ''}</td>
         <td>${can ? html`<select name="u_${c.sm_id}" aria-label="Employee for ${c.name}">${options(staff, c.user_id, { blank: 'Not matched' })}</select>` : c.user_id ? `${displayName(c)} (${c.employee_number})` : 'Not matched'}</td>
         <td class="small">${c.user_id ? (c.matched_by ? `By ${displayName({ legal_name: c.m_legal_name, preferred_name: c.m_preferred_name })} ${fmtDate(c.matched_at)}` : c.match_note || '') : ''}</td></tr>`)}</tbody></table></div>
       ${can ? html`<div class="btn-row"><button class="btn btn-primary">Save matches</button></div>` : ''}</form>`
-      : html`<section class="card">${empty('No SmartMoving crew members yet. Run Test connection on the SmartMoving page to load them.')}</section>`}
+      : html`<section class="card">${empty(all.length ? 'Only inactive SmartMoving crew members. Choose Show inactive to see them.' : 'No SmartMoving crew members yet. Run Test connection on the SmartMoving page to load them.')}</section>`}
     ${addNewSection(req, rows)}`,
   });
 });
@@ -313,12 +323,14 @@ r.post('/admin/integrations/smartmoving/crew', MANAGE, (req, res, next) => {
   const { db, audit } = req.app.locals;
   const rows = db.prepare('SELECT * FROM sm_crew_members').all();
   const valid = new Set(db.prepare("SELECT id FROM users WHERE status <> 'deactivated'").all().map((u) => u.id));
-  const picks = new Map(rows.map((c) => { const v = Number(req.body[`u_${c.sm_id}`]); return [c.sm_id, valid.has(v) ? v : null]; }));
-  const used = [...picks.values()].filter(Boolean);
+  const picks = new Map(rows.filter((c) => Object.prototype.hasOwnProperty.call(req.body, `u_${c.sm_id}`)).map((c) => { const v = Number(req.body[`u_${c.sm_id}`]); return [c.sm_id, valid.has(v) ? v : null]; }));
+  // Rows not on the form (for example hidden inactive people) keep their current match and still count for uniqueness.
+  const used = rows.map((c) => (picks.has(c.sm_id) ? picks.get(c.sm_id) : c.user_id)).filter(Boolean);
   if (new Set(used).size !== used.length) return next(new HttpError(400, 'Each employee can be matched to only one SmartMoving crew member.'));
   let changed = 0; const now = nowIso();
   db.transaction(() => {
     for (const c of rows) {
+      if (!picks.has(c.sm_id)) continue;
       const v = picks.get(c.sm_id);
       if ((c.user_id || null) === v) continue;
       db.prepare('UPDATE sm_crew_members SET user_id = ?, matched_by = ?, matched_at = ?, match_note = ? WHERE sm_id = ?').run(v, req.user.id, now, v ? 'Matched by a person' : 'Match removed by a person', c.sm_id);
@@ -328,7 +340,7 @@ r.post('/admin/integrations/smartmoving/crew', MANAGE, (req, res, next) => {
   audit.log(req, 'integration.crew_matched', { entityType: 'integration', entityId: 'smartmoving', after: { changed } });
   if (changed) I.logEvent(db, 'smartmoving', { kind: 'settings', user: req.user, message: `${changed} crew member match(es) changed` });
   res.flash('ok', changed ? `${changed} match${changed === 1 ? '' : 'es'} saved.` : 'No changes.');
-  res.redirect('/admin/integrations/smartmoving/crew');
+  res.redirect(`/admin/integrations/smartmoving/crew${req.query.inactive === '1' ? '?inactive=1' : ''}`);
 });
 
 // ================= Calendar feed (Google Calendar, Apple Calendar, Outlook) =================
