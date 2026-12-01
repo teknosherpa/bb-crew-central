@@ -2,6 +2,7 @@
 // BackBreakersNW Training Academy, onboarding and certifications (spec Part Five §24).
 const express = require('express');
 const { html, str, nowIso, fmtDate, fmtDateTime, displayName, isYmd, pacificToday, toArray, HttpError } = require('../util');
+const { empNo } = require('../util');
 const { csrfField, options, field, empty, pill, confirmAttr } = require('../ui');
 const ops = require('../ops');
 const T = require('../training');
@@ -227,7 +228,7 @@ r.get('/admin/training/courses/:id', perm('training.manage'), (req, res, next) =
         <div data-show-field="kind" data-show-value="location">${field('Location', html`<select name="location_id">${options(locs.map((x) => [x.id, x.name]))}</select>`)}</div>
         <div data-show-field="kind" data-show-value="department">${field('Department', html`<select name="department_id">${options(depts.map((x) => [x.id, x.name]))}</select>`)}</div>
         <div data-show-field="kind" data-show-value="role">${field('Permission level', html`<select name="role_id">${options(roles.map((x) => [x.id, x.name]))}</select>`)}</div>
-        <div data-show-field="kind" data-show-value="user">${field('Employee', html`<select name="user_id">${options(staff.map((u) => [u.id, `${displayName(u)} (${u.employee_number})`]))}</select>`)}</div>
+        <div data-show-field="kind" data-show-value="user">${field('Employee', html`<select name="user_id">${options(staff.map((u) => [u.id, `${displayName(u)}${empNo(u.employee_number, ' (', ')')}`]))}</select>`)}</div>
         ${field('Due within (days, optional)', html`<input type="number" name="due_days" min="1" max="365">`)}
         <div><button class="btn">Assign</button></div>${c.status !== 'published' ? html`<p class="small muted">Assignments start when the course is published.</p>` : ''}</form></section></div></div>
     <section class="card"><h2>Progress</h2>${enr.length ? html`<div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Employee</th><th>Status</th><th>Due</th><th>Completed</th><th>Quiz</th><th>Verified</th><th>Refresher by</th></tr></thead><tbody>
@@ -235,7 +236,7 @@ r.get('/admin/training/courses/:id', perm('training.manage'), (req, res, next) =
         <td>${e.st.completion && e.st.completion.quiz_score !== null ? `${e.st.completion.quiz_score}%` : ''}</td><td>${e.st.verification ? `${e.st.verification.result} · ${displayName(e.st.verification)}` : ''}</td><td>${e.st.completion ? fmtDate(e.st.completion.expires_on) : ''}</td></tr>`)}</tbody></table></div>` : empty('Nobody is assigned yet.')}</section>
     ${c.current_version ? html`<section class="card"><h2>Record in-person training</h2><p class="small muted">For classroom or on-the-job training given in person. Recorded against the current version.</p>
       <form method="post" action="/admin/training/courses/${c.id}/record" class="grid-4">${csrfField(req)}
-        ${field('Employees', html`<select name="user_ids" multiple size="5" required>${options(staff.map((u) => [u.id, `${displayName(u)} (${u.employee_number})`]))}</select>`)}
+        ${field('Employees', html`<select name="user_ids" multiple size="5" required>${options(staff.map((u) => [u.id, `${displayName(u)}${empNo(u.employee_number, ' (', ')')}`]))}</select>`)}
         ${field('Date given', html`<input type="date" name="date" required value="${pacificToday()}" max="${pacificToday()}">`)}${field('Instructor', html`<input name="instructor" required maxlength="120" value="${displayName(req.user)}">`)}
         ${field('Notes', html`<input name="note" maxlength="300">`)}<div><button class="btn">Record completion</button></div></form></section>` : ''}`,
   });
@@ -499,7 +500,7 @@ r.get('/admin/certifications', perm('training.manage'), (req, res) => {
     title: 'Certifications', wide: true,
     body: html`<p><a href="/admin/training">← Training Academy</a></p><div class="page-head"><h1>Certifications</h1><a class="btn" href="/reports/expiring-certifications">Expiring certifications report</a></div>
     <section class="card"><h2>Add a certification</h2><form method="post" action="/admin/certifications" enctype="multipart/form-data" class="grid-3">${csrfField(req)}
-      ${field('Employee', html`<select name="user_id" required>${options(staff.map((u) => [u.id, `${displayName(u)} (${u.employee_number})`]), null, { blank: 'Choose…' })}</select>`)}
+      ${field('Employee', html`<select name="user_id" required>${options(staff.map((u) => [u.id, `${displayName(u)}${empNo(u.employee_number, ' (', ')')}`]), null, { blank: 'Choose…' })}</select>`)}
       ${field('Certification', html`<input name="name" required maxlength="150" placeholder="e.g. First Aid and CPR">`)}${field('Issued by', html`<input name="issuer" maxlength="150">`)}
       ${field('Certificate number', html`<input name="cert_ref" maxlength="80">`)}${field('Issued', html`<input type="date" name="issued_date">`)}${field('Expires', html`<input type="date" name="expires_date">`)}
       ${field('Copy of certificate', html`<input type="file" name="files" accept="image/*,application/pdf">`)}${field('Notes', html`<input name="notes" maxlength="300">`)}

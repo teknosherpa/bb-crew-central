@@ -5,6 +5,7 @@ const fs = require('fs');
 const crypto = require('crypto');
 const { ZipArchive } = require('archiver');
 const { html, str, nowIso, fmtDate, fmtDateTime, isYmd, pacificToday, displayName, HttpError } = require('../util');
+const { empNo } = require('../util');
 const { csrfField, options, field, statusPill, empty, confirmAttr, pill, audienceFields, readAudience } = require('../ui');
 
 const r = express.Router();
@@ -220,7 +221,7 @@ function docForm(req, d, aud) {
       ${field('Issuing organization', html`<input name="issuing_org" maxlength="200" value="${v('issuing_org')}" placeholder="e.g. Washington UTC">`)}
       ${field('Document reference number', html`<input name="reference_number" maxlength="100" value="${v('reference_number')}">`)}
       ${field('Applies to location', html`<select name="location_id">${options(locs.map((l) => [l.id, l.name]), v('location_id'), { blank: 'Company-wide' })}</select>`)}
-      ${field('Applies to employee', html`<select name="subject_user_id">${options(users.map((u) => [u.id, `${displayName(u)} (${u.employee_number})${u.status === 'deactivated' ? ' – former' : ''}`]), v('subject_user_id'), { blank: '—' })}</select>`)}
+      ${field('Applies to employee', html`<select name="subject_user_id">${options(users.map((u) => [u.id, `${displayName(u)}${empNo(u.employee_number, ' (', ')')}${u.status === 'deactivated' ? ' – former' : ''}`]), v('subject_user_id'), { blank: '—' })}</select>`)}
       ${field('Applies to vehicle', html`<select name="vehicle_id">${options(db.prepare('SELECT id, unit_number, name, status FROM vehicles ORDER BY unit_number').all().map((x) => [x.id, `Unit ${x.unit_number} · ${x.name}${x.status === 'retired' ? ' (retired)' : ''}`]), d ? v('vehicle_id') : Number(req.query.vehicle) || null, { blank: '—' })}</select>`)}
     </div></fieldset>
     <fieldset class="box"><legend>Review, expiration and renewal</legend><div class="grid-3">
@@ -328,7 +329,7 @@ r.get('/admin/documents/:id', manage, (req, res, next) => {
         <dt>Assigned to</dt><dd>${svc.audienceText('document', d.id, d.audience_type)}</dd>
         <dt>Acknowledgment</dt><dd>${d.requires_ack ? `Required (version ${d.ack_version})${d.ack_due_days ? `, within ${d.ack_due_days} days` : ''}` : 'Not required'}</dd>
         ${d.issuing_org || d.reference_number || loc || subj || veh ? html`<dt>Issuing organization</dt><dd>${d.issuing_org || ''}</dd><dt>Reference number</dt><dd>${d.reference_number || ''}</dd>
-          <dt>Applies to</dt><dd>${[loc && loc.name, subj && `${subj.legal_name} (${subj.employee_number})`].filter(Boolean).join(' · ') || 'Company-wide'}${veh ? html` · <a href="/admin/fleet/${d.vehicle_id}">Unit ${veh.unit_number} ${veh.name}</a>` : ''}</dd>` : ''}
+          <dt>Applies to</dt><dd>${[loc && loc.name, subj && `${subj.legal_name}${empNo(subj.employee_number, ' (', ')')}`].filter(Boolean).join(' · ') || 'Company-wide'}${veh ? html` · <a href="/admin/fleet/${d.vehicle_id}">Unit ${veh.unit_number} ${veh.name}</a>` : ''}</dd>` : ''}
         ${d.is_regulatory ? html`<dt>Verification</dt><dd>${(VERIFY.find((x) => x[0] === d.verification_status) || [])[1]}${verifier ? ` by ${verifier.legal_name}, ${fmtDateTime(d.verified_at)}` : ''}</dd>` : ''}
       </dl>
       ${d.is_regulatory && active ? html`<form method="post" action="/admin/documents/${d.id}/verify" class="row-form">${csrfField(req)}
@@ -347,7 +348,7 @@ r.get('/admin/documents/:id', manage, (req, res, next) => {
     </div>
     <section class="card"><h2>Recipients ${recips.length ? html`<span class="muted small">(${recips.length})</span>` : ''}</h2>
       ${recips.length ? html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Employee</th><th>Viewed current version</th>${d.requires_ack ? html`<th>Acknowledgment</th>` : ''}</tr></thead><tbody>
-      ${recips.map((u) => { const k = ackBy.get(u.id); return html`<tr><td>${displayName(u)} <span class="muted small">${u.employee_number}</span>${u.status === 'deactivated' ? html` <span class="pill muted">Former</span>` : ''}</td>
+      ${recips.map((u) => { const k = ackBy.get(u.id); return html`<tr><td>${displayName(u)} ${empNo(u.employee_number) ? html`<span class="muted small">${u.employee_number}</span>` : ''}${u.status === 'deactivated' ? html` <span class="pill muted">Former</span>` : ''}</td>
         <td>${u.viewed ? fmtDateTime(u.viewed) : html`<span class="muted">Not viewed</span>`}</td>${d.requires_ack ? html`<td>${k ? html`${statusPill(k.ack_status)} ${k.ack_current ? html`<span class="small muted">${fmtDateTime(k.ack_current)}</span>` : ''}` : ''}</td>` : ''}</tr>`; })}</tbody></table></div>`
         : empty('Not assigned to anyone. This is a management record.')}
       ${d.requires_ack ? html`<div class="btn-row"><a class="btn btn-sm" href="/reports/document-acks?document=${d.id}">Acknowledgment report</a><a class="btn btn-sm" href="/reports/document-acks/download?format=pdf&document=${d.id}">Download PDF</a></div>` : ''}

@@ -3,6 +3,7 @@
 // renewal calendar, preservation holds and disposal authorizations (spec Part Seven).
 const express = require('express');
 const { html, str, nowIso, fmtDate, fmtDateTime, displayName, isYmd, pacificToday, HttpError } = require('../util');
+const { empNo } = require('../util');
 const { csrfField, options, field, empty, pill, confirmAttr } = require('../ui');
 const C = require('../compliance');
 const ops = require('../ops');
@@ -11,9 +12,9 @@ const r = express.Router();
 const perm = (...p) => (req, res, next) => req.app.locals.auth.requirePerm(...p)(req, res, next);
 const has = (req, p) => req.user.permissions.has(p);
 const VIEW = ['compliance.view', 'compliance.manage', 'audits.manage', 'drivers.manage', 'holds.manage'];
-const staff = (db) => db.prepare("SELECT id, legal_name, preferred_name, employee_number FROM users WHERE status = 'active' ORDER BY legal_name").all().map((u) => [u.id, `${displayName(u)} (${u.employee_number})`]);
+const staff = (db) => db.prepare("SELECT id, legal_name, preferred_name, employee_number FROM users WHERE status = 'active' ORDER BY legal_name").all().map((u) => [u.id, `${displayName(u)}${empNo(u.employee_number, ' (', ')')}`]);
 const admins = (db) => db.prepare(`SELECT DISTINCT u.id, u.legal_name, u.preferred_name, u.employee_number FROM users u JOIN role_permissions rp ON rp.role_id = u.role_id
-  WHERE u.status = 'active' AND rp.permission IN ('compliance.manage','audits.manage','drivers.manage','documents.regulatory','fleet.manage') ORDER BY u.legal_name`).all().map((u) => [u.id, `${displayName(u)} (${u.employee_number})`]);
+  WHERE u.status = 'active' AND rp.permission IN ('compliance.manage','audits.manage','drivers.manage','documents.regulatory','fleet.manage') ORDER BY u.legal_name`).all().map((u) => [u.id, `${displayName(u)}${empNo(u.employee_number, ' (', ')')}`]);
 
 // Sub-navigation shared by every Compliance Center page.
 function nav(req, active) {

@@ -1611,6 +1611,7 @@ const DEFAULT_SETTINGS = {
   sm_monthly_cap: '15000',
   sm_auto_sync: '1',
   allow_employee_delete: '1',
+  show_employee_numbers: '1',
   company_address: '',
   operating_authority: '',
   report_confidentiality: 'CONFIDENTIAL — Internal business record of BackBreakersNW. Do not distribute without authorization.',

@@ -2,6 +2,7 @@
 // Pre-trip and post-trip vehicle inspections, defects, corrections and management review.
 const express = require('express');
 const { html, str, nowIso, fmtDate, fmtDateTime, isYmd, pacificToday, displayName, randomToken, HttpError } = require('../util');
+const { empNo } = require('../util');
 const { csrfField, options, field, empty, pill } = require('../ui');
 const { STATUS, intOr } = require('../fleet');
 
@@ -174,7 +175,7 @@ r.get('/inspections/:id', login, (req, res, next) => {
     ${req.query.done ? html`<div data-clear-draft="insp-${i.vehicle_id}-${i.kind}-v${i.checklist_version_id}"></div>` : ''}
     <article class="card"><div class="muted small">${i.number} · checklist version ${i.checklist_version}</div><h1>${KIND[i.kind]} inspection: Unit ${i.unit_number}</h1>
       <div class="btn-row no-print"><button class="btn btn-sm" type="button" data-print>Print</button><a class="btn btn-sm" href="/inspections/${i.id}/pdf">Download PDF</a></div>
-      <dl class="kv"><dt>Driver</dt><dd>${displayName(i)} (${i.employee_number})</dd><dt>Date and time</dt><dd>${fmtDateTime(i.submitted_at)}</dd><dt>Location</dt><dd>${i.location_name || ''}</dd>
+      <dl class="kv"><dt>Driver</dt><dd>${displayName(i)}${empNo(i.employee_number, ' (', ')')}</dd><dt>Date and time</dt><dd>${fmtDateTime(i.submitted_at)}</dd><dt>Location</dt><dd>${i.location_name || ''}</dd>
         <dt>${i.kind === 'pre' ? 'Starting' : 'Ending'} mileage</dt><dd>${i.mileage !== null ? i.mileage.toLocaleString() : ''}</dd>${extra.fuel ? html`<dt>Fuel level</dt><dd>${extra.fuel}</dd>` : ''}
         <dt>Result</dt><dd>${i.critical ? pill('Critical defect', 'critical') : i.defect_count ? pill(`${i.defect_count} defect${i.defect_count > 1 ? 's' : ''}`, 'important') : pill('No defects', 'ok')}${extra.unsafe ? html` ${pill('Driver marked unsafe to drive', 'critical')}` : ''}</dd>
         <dt>Driver statement</dt><dd>${i.ack_statement}</dd></dl>
@@ -235,7 +236,7 @@ r.get('/inspections/:id/pdf', login, async (req, res, next) => {
   const { toPdf } = require('../reports/render');
   const pdf = await toPdf({
     columns: [{ key: 'item', label: 'Item', w: 1.4 }, { key: 'result', label: 'Result', w: 0.9 }, { key: 'note', label: 'Details', w: 2.6 }], rows,
-    summary: [['Vehicle', `Unit ${i.unit_number} · ${i.vehicle_name}`], ['Driver', `${displayName(i)} [${i.employee_number}]`], ['Submitted', fmtDateTime(i.submitted_at)], ['Location', i.location_name || ''],
+    summary: [['Vehicle', `Unit ${i.unit_number} · ${i.vehicle_name}`], ['Driver', `${displayName(i)}${empNo(i.employee_number, ' [', ']')}`], ['Submitted', fmtDateTime(i.submitted_at)], ['Location', i.location_name || ''],
       ['Mileage', i.mileage !== null ? i.mileage.toLocaleString() : ''], ...(extra.fuel ? [['Fuel level', extra.fuel]] : []), ['Checklist version', String(i.checklist_version)], ['Driver statement', i.ack_statement],
       ['Management review', i.reviewed_at ? `${i.reviewer}, ${fmtDateTime(i.reviewed_at)}${i.review_note ? `: ${i.review_note}` : ''}` : 'Not reviewed']],
   }, { companyName: s.company_name, title: `${KIND[i.kind]} Inspection ${i.number}`, number: i.number, period: fmtDate(i.inspection_date), filtersText: '* = critical item',

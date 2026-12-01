@@ -3,6 +3,7 @@
 // jobs here are entered or imported by management until an authorized integration exists. No billing, estimating or dispatch.
 const express = require('express');
 const { html, str, nowIso, fmtDate, fmtDateTime, displayName, isYmd, pacificToday, HttpError } = require('../util');
+const { empNo } = require('../util');
 const { csrfField, options, field, empty, pill, confirmAttr } = require('../ui');
 const ops = require('../ops');
 
@@ -136,11 +137,11 @@ r.get('/jobs/:id', login, (req, res, next) => {
 function crewForm(req, j, crew) {
   const { db } = req.app.locals;
   const staff = db.prepare("SELECT id, legal_name, preferred_name, employee_number FROM users WHERE status = 'active' ORDER BY legal_name").all();
-  const opts = staff.map((u) => [u.id, `${displayName(u)} (${u.employee_number})`]);
+  const opts = staff.map((u) => [u.id, `${displayName(u)}${empNo(u.employee_number, ' (', ')')}`]);
   const has = (role) => crew.filter((c) => c.role === role).map((c) => c.user_id);
   return html`<form method="post" action="/admin/jobs/${j.id}/crew" class="stack">${csrfField(req)}
     <div class="grid-2">${field('Crew lead', html`<select name="lead">${options(opts, has('lead')[0] || null, { blank: 'None' })}</select>`)}${field('Driver', html`<select name="driver">${options(opts, has('driver')[0] || null, { blank: 'None' })}</select>`)}</div>
-    ${field('Crew members', html`<select name="crew" multiple size="8">${staff.map((u) => html`<option value="${u.id}" ${has('crew').includes(u.id) ? 'selected' : ''}>${displayName(u)} (${u.employee_number})</option>`)}</select>`, 'Hold Ctrl (or ⌘) to choose several. On a phone, tap each name.')}
+    ${field('Crew members', html`<select name="crew" multiple size="8">${staff.map((u) => html`<option value="${u.id}" ${has('crew').includes(u.id) ? 'selected' : ''}>${displayName(u)}${empNo(u.employee_number, ' (', ')')}</option>`)}</select>`, 'Hold Ctrl (or ⌘) to choose several. On a phone, tap each name.')}
     ${field('Reason for change (optional, shown in history)', html`<input name="reason" maxlength="300">`)}
     <label class="check"><input type="checkbox" name="notify" value="1" checked> Notify people who are added or removed</label><div><button class="btn btn-primary">Save crew</button></div></form>`;
 }

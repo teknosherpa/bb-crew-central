@@ -5,6 +5,7 @@
 const express = require('express');
 const crypto = require('crypto');
 const { html, str, nowIso, fmtDate, fmtDateTime, displayName, HttpError } = require('../util');
+const { empNo } = require('../util');
 const { csrfField, options, field, empty, pill } = require('../ui');
 
 const r = express.Router();
@@ -31,7 +32,7 @@ function submitterLabel(req, db, it) {
   const u = it.submitter_id && db.prepare('SELECT legal_name, preferred_name, employee_number FROM users WHERE id = ?').get(it.submitter_id);
   if (!u) return 'Unknown';
   if (it.privacy === 'confidential' && !has(req, 'feedback.sensitive')) return 'Confidential (name visible to designated management)';
-  return `${displayName(u)} [${u.employee_number}]${it.privacy === 'confidential' ? ' (confidential)' : ''}`;
+  return `${displayName(u)}${empNo(u.employee_number, ' [', ']')}${it.privacy === 'confidential' ? ' (confidential)' : ''}`;
 }
 // Audit log actor that does not reveal a confidential or anonymous submitter to people who read the audit log.
 const actorFor = (req, privacy) => (privacy === 'identified' ? req : { systemActor: privacy === 'anonymous' ? 'Anonymous submitter' : 'Confidential submitter (identity held in the submission)' });
@@ -203,7 +204,7 @@ function loadItem(req, id) {
   return it;
 }
 const reviewers = (db, pathway) => db.prepare(`SELECT DISTINCT u.id, u.legal_name, u.preferred_name, u.employee_number FROM users u JOIN role_permissions rp ON rp.role_id = u.role_id
-  WHERE u.status = 'active' AND rp.permission IN (${pathway === 'serious' ? "'feedback.sensitive'" : "'feedback.manage','feedback.sensitive'"}) ORDER BY u.legal_name`).all().map((u) => [u.id, `${displayName(u)} (${u.employee_number})`]);
+  WHERE u.status = 'active' AND rp.permission IN (${pathway === 'serious' ? "'feedback.sensitive'" : "'feedback.manage','feedback.sensitive'"}) ORDER BY u.legal_name`).all().map((u) => [u.id, `${displayName(u)}${empNo(u.employee_number, ' (', ')')}`]);
 
 r.get('/admin/suggestions', manage, (req, res) => {
   const { db } = req.app.locals;

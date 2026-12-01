@@ -426,6 +426,11 @@ r.get('/admin/settings', perm('settings.manage'), (req, res) => {
         <p class="small muted">Non-urgent email waits until quiet hours end. Urgent safety alerts are sent right away.</p>
         ${field('Default document reminder schedule (days before expiration)', html`<input name="default_reminder_days" maxlength="60" value="${s.default_reminder_days}">`, '0 means on the day it expires; negative numbers mean after it expires.')}
         <div><button class="btn">Save email and reminder settings</button></div></form></section>`; })()}
+    ${req.user.isOwner ? html`<section class="card stack"><h2>Employee numbers</h2>
+      <form method="post" action="/admin/settings/employee-numbers" class="stack">${csrfField(req)}
+        <label class="check"><input type="checkbox" name="show_employee_numbers" value="1" ${s.show_employee_numbers !== '0' ? 'checked' : ''}> Show employee numbers on screens</label>
+        <p class="small muted">When this is off, employee numbers are hidden everywhere people look (lists, profiles, choosers). They are still kept on each record and in downloaded reports and record packages, which need a unique ID. Owners can change a person's number on their employee record.</p>
+        <div><button class="btn">Save</button></div></form></section>` : ''}
     ${req.user.isOwner ? html`<section class="card stack"><h2>Testing phase</h2>
       <form method="post" action="/admin/settings/employee-delete" class="stack">${csrfField(req)}
         <label class="check"><input type="checkbox" name="allow_employee_delete" value="1" ${s.allow_employee_delete === '1' ? 'checked' : ''}> Let Owners permanently delete employees</label>
@@ -496,6 +501,18 @@ r.post('/admin/settings/notifications', perm('settings.manage'), (req, res, next
   res.redirect('/admin/settings');
 });
 
+
+r.post('/admin/settings/employee-numbers', perm('settings.manage'), (req, res, next) => {
+  const { db, audit, settings } = req.app.locals;
+  if (!req.user.isOwner) return next(new HttpError(403, 'Owner only.'));
+  const before = settings().show_employee_numbers; const v = req.body.show_employee_numbers ? '1' : '0';
+  if (v !== before) {
+    db.prepare('INSERT INTO settings (key, value, updated_at, updated_by) VALUES (?,?,?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by').run('show_employee_numbers', v, nowIso(), req.user.id);
+    audit.log(req, 'settings.changed', { entityType: 'settings', before: { show_employee_numbers: before }, after: { show_employee_numbers: v } });
+  }
+  res.flash('ok', v === '1' ? 'Employee numbers are shown.' : 'Employee numbers are hidden on screens.');
+  res.redirect('/admin/settings');
+});
 r.post('/admin/settings/employee-delete', perm('settings.manage'), (req, res, next) => {
   const { db, audit, settings } = req.app.locals;
   if (!req.user.isOwner) return next(new HttpError(403, 'Owner only.'));

@@ -53,6 +53,7 @@ function createApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..'
   app.use(express.urlencoded({ extended: true, limit: '1mb' }));
   app.use(cookieParser());
   app.use(auth.sessionMiddleware);
+  app.use((req, res, next) => { require('./util').setShowEmpNo(svc.settings().show_employee_numbers !== '0'); next(); });
 
   // Multipart uploads: parse before CSRF check so the token field is available.
   const upload = multer({

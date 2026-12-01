@@ -4,6 +4,7 @@
 // preserved; corrections are separate records. Nothing assigns fault, liability or discipline.
 const express = require('express');
 const { html, str, nowIso, fmtDate, fmtDateTime, displayName, isYmd, randomToken, pacificToday, pacificLocalToUtc, utcToPacificLocal, HttpError } = require('../util');
+const { empNo } = require('../util');
 const { csrfField, options, field, empty, pill, confirmAttr } = require('../ui');
 const ops = require('../ops');
 
@@ -208,7 +209,7 @@ r.get('/incidents/:id', login, (req, res, next) => {
     body: html`<p><a href="${mgr ? '/admin/incidents' : '/incidents'}">← Incidents</a></p>${req.query.done ? html`<div data-clear-draft="incident-new"></div>` : ''}
     <div class="page-head"><div><div class="muted small">${i.number} · CONFIDENTIAL</div><h1>${i.category}</h1>${ipill(i.status)}${i.severity ? html` ${pill(i.severity, ['Serious', 'Critical'].includes(i.severity) ? 'critical' : 'important')}` : ''}</div>
       <div class="btn-row">${mgr ? html`<a class="btn" href="/reports/incident-report/download?format=pdf&incident=${i.id}">PDF</a><a class="btn btn-primary" href="/incidents/${i.id}/file">Download complete incident file</a>` : ''}</div></div>
-    <article class="card"><h2>Original report</h2><p class="small muted">Submitted ${fmtDateTime(i.submitted_at)} by ${displayName(i)} [${i.employee_number}]. Preserved exactly as submitted; corrections are listed separately.</p>
+    <article class="card"><h2>Original report</h2><p class="small muted">Submitted ${fmtDateTime(i.submitted_at)} by ${displayName(i)}${empNo(i.employee_number, ' [', ']')}. Preserved exactly as submitted; corrections are listed separately.</p>
       <dl class="kv">${row('When', fmtDateTime(i.occurred_at))}${row('Job', i.job_number ? html`<a href="/jobs/${i.job_id}">${i.job_number}</a>` : '')}${row('Job reference', i.job_ref)}${row('Location', [i.location_name, i.place].filter(Boolean).join(' · '))}
         ${row('Vehicle', i.unit_number ? `Unit ${i.unit_number}` : '')}${row('Employees involved', ppl.map((p) => displayName(p)).join(', '))}${row('What happened', i.description, true)}${row('Immediate actions', i.immediate_actions, true)}
         ${row('Witnesses', i.witnesses, true)}${row('Management notified', i.mgmt_notified)}${row('Follow-up needed', i.followup_needed, true)}

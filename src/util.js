@@ -125,7 +125,14 @@ class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 
+// Employee numbers can be hidden on screens (Company Settings). They are always kept in the record, exports and
+// record packages. The current choice is refreshed on every request.
+let SHOW_EMP_NO = true;
+const setShowEmpNo = (v) => { SHOW_EMP_NO = !!v; };
+const empNo = (num, before = '', after = '') => (SHOW_EMP_NO && num ? `${before}${num}${after}` : '');
+
 module.exports = {
+  setShowEmpNo, empNo,
   html, raw, esc, Safe, TZ, nowIso, fmtDateTime, fmtDate, pacificToday, longPacificDate,
   pacificLocalToUtc, utcToPacificLocal, pacificDayStartUtc, pacificDayEndUtc,
   randomToken, sha256, pad, displayName, firstName, toArray, intOrNull, str, isEmail, isYmd, HttpError,

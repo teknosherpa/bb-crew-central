@@ -1,6 +1,7 @@
 'use strict';
 const express = require('express');
 const { html, raw, esc, str, nowIso, fmtDate, fmtDateTime, isYmd, pacificToday, displayName, randomToken, toArray, HttpError } = require('../util');
+const { empNo } = require('../util');
 const { csrfField, options, field, statusPill, empty, confirmAttr, pill, audienceFields, readAudience } = require('../ui');
 const { createRequest, canSeeRequest } = require('./requests');
 
@@ -126,7 +127,7 @@ function renderField(req, f, schema) {
     case 'dropdown': input = html`<select name="${n}"${req1}>${options(f.options || [], null, { blank: 'Choose…' })}</select>`; break;
     case 'acknowledgment': input = html`<label class="check big"><input type="checkbox" name="${n}" value="1"${req1}> ${f.ack_text || 'I acknowledge and agree.'}</label>`; break;
     case 'signature': input = html`<input name="${n}" maxlength="120" autocomplete="name" placeholder="Type your full legal name"${req1}><div class="small muted">Typing your name here is your signature on this form.</div>`; break;
-    case 'employee': input = html`<select name="${n}"${req1}>${options(db.prepare("SELECT legal_name, preferred_name, employee_number FROM users WHERE status = 'active' ORDER BY legal_name").all().map((u) => `${displayName(u)} (${u.employee_number})`), null, { blank: 'Choose…' })}</select>`; break;
+    case 'employee': input = html`<select name="${n}"${req1}>${options(db.prepare("SELECT legal_name, preferred_name, employee_number FROM users WHERE status = 'active' ORDER BY legal_name").all().map((u) => `${displayName(u)}${empNo(u.employee_number, ' (', ')')}`), null, { blank: 'Choose…' })}</select>`; break;
     case 'location': input = html`<select name="${n}"${req1}>${options(db.prepare("SELECT name FROM locations WHERE status = 'active' ORDER BY name").all().map((l) => l.name), null, { blank: 'Choose…' })}</select>`; break;
     default: input = html`<input type="file" name="file_${f.id}" accept="${FILE[f.type]}" ${f.type === 'photo' ? raw('capture="environment"') : ''} ${f.multiple ? raw('multiple') : ''}${req1}>`;
   }
@@ -262,7 +263,7 @@ r.get('/forms/submissions/:sid', login, (req, res, next) => {
     body: html`<p><a href="/forms">← Forms</a>${req.user.permissions.has('forms.manage') ? html` · <a href="/admin/forms/${s.form_id}/submissions">All submissions</a>` : ''}${s.request_id ? html` · <a href="/requests/${s.request_id}">Approval request</a>` : ''}</p>
     ${req.query.done ? html`<div data-clear-draft="form-${s.form_id}-v${s.form_version}"></div>` : ''}
     <article class="card"><div class="muted small">${s.number} · ${s.form_number} version ${s.form_version}</div><h1>${versionTitle}</h1>
-      <dl class="kv"><dt>Submitted by</dt><dd>${displayName(s)} (${s.employee_number})</dd><dt>Submitted</dt><dd>${fmtDateTime(s.submitted_at)}</dd>
+      <dl class="kv"><dt>Submitted by</dt><dd>${displayName(s)}${empNo(s.employee_number, ' (', ')')}</dd><dt>Submitted</dt><dd>${fmtDateTime(s.submitted_at)}</dd>
         ${s.event_date ? html`<dt>For date</dt><dd>${fmtDate(s.event_date)}</dd>` : ''}<dt>Location</dt><dd>${s.location_name || ''}</dd>
         ${s.approval_status !== 'not_required' ? html`<dt>Approval</dt><dd>${statusPill(APPROVAL_LABEL[s.approval_status])}</dd>` : ''}</dl>
       <div class="tbl-wrap"><table class="tbl"><tbody>${schema.fields.filter(answerable).filter((f) => f.id in original || f.id in current).map((f) => {
@@ -509,7 +510,7 @@ r.get('/admin/forms/:id/submissions', manage, (req, res, next) => {
     body: html`<p><a href="/admin/forms/${form.id}">← ${form.title}</a></p><div class="page-head"><h1>Submissions</h1><div class="btn-row">
       <a class="btn" href="/reports/form-submissions?form=${form.id}">Report and downloads</a>${form.recurrence !== 'none' ? html`<a class="btn" href="/reports/form-completion?form=${form.id}">Missing submissions</a>` : ''}</div></div>
     ${subs.length ? html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Submission</th><th>Employee</th><th>Submitted</th><th>For</th><th>Version</th><th>Approval</th></tr></thead><tbody>
-    ${subs.map((s) => html`<tr><td><a href="/forms/submissions/${s.id}">${s.number}</a>${s.amends ? html` <span class="pill">Amended</span>` : ''}</td><td>${displayName(s)} <span class="muted small">${s.employee_number}</span></td>
+    ${subs.map((s) => html`<tr><td><a href="/forms/submissions/${s.id}">${s.number}</a>${s.amends ? html` <span class="pill">Amended</span>` : ''}</td><td>${displayName(s)} ${empNo(s.employee_number) ? html`<span class="muted small">${s.employee_number}</span>` : ''}</td>
       <td>${fmtDateTime(s.submitted_at)}</td><td>${s.period_key || ''}</td><td>v${s.form_version}</td><td>${s.approval_status === 'not_required' ? '—' : statusPill(APPROVAL_LABEL[s.approval_status])}</td></tr>`)}</tbody></table></div>` : empty('No submissions yet.')}`,
   });
 });

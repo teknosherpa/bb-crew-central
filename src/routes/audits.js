@@ -5,6 +5,7 @@ const express = require('express');
 const path = require('path');
 const fs = require('fs');
 const { html, str, nowIso, fmtDate, fmtDateTime, displayName, isYmd, pacificToday, toArray, HttpError } = require('../util');
+const { empNo } = require('../util');
 const { csrfField, options, field, empty, pill, confirmAttr } = require('../ui');
 const C = require('../compliance');
 const P = require('../auditpkg');
@@ -30,7 +31,7 @@ function loadCa(req, id) {
 }
 const canWork = (req, a) => has(req, 'compliance.manage') || a.responsible_id === req.user.id;
 const pickLists = (db) => ({
-  users: db.prepare("SELECT id, legal_name, employee_number, status FROM users ORDER BY legal_name").all().map((u) => [u.id, `${u.legal_name} (${u.employee_number})${u.status === 'deactivated' ? ' – former' : ''}`]),
+  users: db.prepare("SELECT id, legal_name, employee_number, status FROM users ORDER BY legal_name").all().map((u) => [u.id, `${u.legal_name}${empNo(u.employee_number, ' (', ')')}${u.status === 'deactivated' ? ' – former' : ''}`]),
   vehicles: db.prepare('SELECT id, unit_number, name FROM vehicles ORDER BY unit_number').all().map((v) => [v.id, `Unit ${v.unit_number} · ${v.name}`]),
   jobs: db.prepare('SELECT id, number, job_date FROM jobs ORDER BY job_date DESC LIMIT 400').all().map((j) => [j.id, `${j.number} · ${j.job_date}`]),
   cases: db.prepare("SELECT id, number, name, practice FROM audit_cases ORDER BY id DESC").all().map((c) => [c.id, `${c.practice ? 'PRACTICE · ' : ''}${c.number} ${c.name}`]),
@@ -449,7 +450,7 @@ function pkgForm(req, pkg, cs) {
   const v = (k) => (pkg ? pkg[k] : cs ? { name: cs.name, authority: cs.authority, reference: cs.reference, period_from: cs.period_from, period_to: cs.period_to }[k] : '') || '';
   const { REPORTS } = require('../reports/definitions'); const { canRun } = require('./reports');
   const L = pickLists(db);
-  const drivers = db.prepare('SELECT d.user_id id, u.legal_name, u.employee_number FROM driver_profiles d JOIN users u ON u.id = d.user_id ORDER BY u.legal_name').all().map((d) => [d.id, `${d.legal_name} (${d.employee_number})`]);
+  const drivers = db.prepare('SELECT d.user_id id, u.legal_name, u.employee_number FROM driver_profiles d JOIN users u ON u.id = d.user_id ORDER BY u.legal_name').all().map((d) => [d.id, `${d.legal_name}${empNo(d.employee_number, ' (', ')')}`]);
   const folders = [...new Set(P.CATEGORIES.map((c) => c.folder))];
   const practice = pkg ? pkg.practice : cs ? cs.practice : req.query.practice === '1';
   return html`<form method="post" action="${pkg ? `/compliance/packages/${pkg.id}/config` : '/compliance/packages'}" class="card stack">${csrfField(req)}

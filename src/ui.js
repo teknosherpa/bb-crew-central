@@ -1,5 +1,6 @@
 'use strict';
 const { html } = require('./util');
+const { empNo } = require('./util');
 
 const csrfField = (req) => html`<input type="hidden" name="_csrf" value="${req.session ? req.session.csrf : ''}">`;
 
@@ -54,7 +55,7 @@ function audienceFields(req, { type = 'all', selected = [], allowNone = false, n
     </div>
     <div class="aud-pick" data-for="locations">${field('Locations', html`<select name="locations" multiple size="3">${options(locs.map((l) => [l.id, l.name]), sel('location'))}</select>`)}</div>
     <div class="aud-pick" data-for="departments">${field('Departments', html`<select name="departments" multiple size="6">${options(depts.map((d) => [d.id, d.name]), sel('department'))}</select>`)}</div>
-    <div class="aud-pick" data-for="users">${field('Employees', html`<select name="users" multiple size="8">${options(users.map((u) => [u.id, `${displayName(u)} (${u.employee_number})`]), sel('user'))}</select>`, 'Hold Ctrl (Windows) or ⌘ (Mac) to choose several.')}</div>`;
+    <div class="aud-pick" data-for="users">${field('Employees', html`<select name="users" multiple size="8">${options(users.map((u) => [u.id, `${displayName(u)}${empNo(u.employee_number, ' (', ')')}`]), sel('user'))}</select>`, 'Hold Ctrl (Windows) or ⌘ (Mac) to choose several.')}</div>`;
 }
 function readAudience(body, { allowNone = false } = {}) {
   const { toArray } = require('./util');

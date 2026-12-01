@@ -3,6 +3,7 @@
 // Nothing is denied automatically. Possibly protected leave carries a warning for reviewers.
 const express = require('express');
 const { html, str, nowIso, fmtDate, fmtDateTime, displayName, isYmd, randomToken, pacificToday, HttpError } = require('../util');
+const { empNo } = require('../util');
 const { csrfField, options, field, empty, pill, confirmAttr } = require('../ui');
 const ops = require('../ops');
 
@@ -144,7 +145,7 @@ r.get('/time-off/:id', login, (req, res, next) => {
     title: q.number,
     body: html`<p><a href="${reviewer && !own ? '/admin/time-off' : '/time-off'}">← Time off</a></p>${req.query.done ? html`<div data-clear-draft="timeoff-new"></div>` : ''}
     <article class="card"><div class="muted small">${q.number}</div><h1>${q.category}: ${span(q)}</h1>
-      <dl class="kv"><dt>Employee</dt><dd>${displayName(q)} [${q.employee_number}]</dd><dt>Status</dt><dd>${tpill(q.status)}</dd>
+      <dl class="kv"><dt>Employee</dt><dd>${displayName(q)}${empNo(q.employee_number, ' [', ']')}</dd><dt>Status</dt><dd>${tpill(q.status)}</dd>
         ${q.hours !== null ? html`<dt>Hours requested</dt><dd>${q.hours}</dd>` : ''}<dt>Submitted</dt><dd>${fmtDateTime(q.created_at)}</dd>
         ${q.comment ? html`<dt>Comments</dt><dd class="pre">${q.comment}</dd>` : ''}
         ${q.decided_at ? html`<dt>Decision</dt><dd>${q.status} · ${fmtDateTime(q.decided_at)}${q.decision_note ? html`<div class="pre">${q.decision_note}</div>` : ''}</dd>` : ''}</dl>
@@ -229,7 +230,7 @@ r.get('/admin/time-off', perm('timeoff.review'), (req, res) => {
       <p class="small muted">Solid: approved. Outlined: waiting for a decision.</p>${m.grid}</section>
     <section class="card"><h2>Enter a leave balance</h2><p class="small muted">For reference only. Balances entered here are labelled as manually entered and are not official payroll records.</p>
       <form method="post" action="/admin/time-off/balances" class="grid-4">${csrfField(req)}
-        ${field('Employee', html`<select name="user_id" required>${options(staff.map((u) => [u.id, `${displayName(u)} (${u.employee_number})`]), null, { blank: 'Choose…' })}</select>`)}
+        ${field('Employee', html`<select name="user_id" required>${options(staff.map((u) => [u.id, `${displayName(u)}${empNo(u.employee_number, ' (', ')')}`]), null, { blank: 'Choose…' })}</select>`)}
         ${field('Category', html`<select name="category" required>${options(CATEGORIES, 'Sick leave')}</select>`)}
         ${field('Hours available', html`<input name="hours" inputmode="decimal" required maxlength="8">`)}${field('As of', html`<input type="date" name="as_of" required value="${pacificToday()}">`)}
         ${field('Note', html`<input name="note" maxlength="200">`)}<div><button class="btn">Save balance</button></div></form></section>`,

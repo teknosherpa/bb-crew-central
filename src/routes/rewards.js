@@ -4,6 +4,7 @@
 // and nothing rewards speed over safety. Customer feedback is entered by hand with a source reference and verified by management.
 const express = require('express');
 const { html, str, nowIso, fmtDate, fmtDateTime, displayName, isYmd, pacificToday, randomToken, toArray, HttpError } = require('../util');
+const { empNo } = require('../util');
 const { csrfField, options, field, empty, pill, confirmAttr, avatar } = require('../ui');
 const ops = require('../ops');
 
@@ -197,7 +198,7 @@ r.get('/admin/rewards', perm('rewards.manage'), (req, res) => {
     <div class="notice info small">${SAFETY_NOTE} ${PAYROLL_NOTE}</div>
     <div class="cols"><section class="card"><h2>Recognize someone</h2>
       <form method="post" action="/admin/rewards/award" enctype="multipart/form-data" class="stack">${csrfField(req)}
-        ${field('Employees (choose several for a whole crew)', html`<select name="user_ids" multiple size="6" required>${options(staff.map((u) => [u.id, `${displayName(u)} (${u.employee_number})`]))}</select>`)}
+        ${field('Employees (choose several for a whole crew)', html`<select name="user_ids" multiple size="6" required>${options(staff.map((u) => [u.id, `${displayName(u)}${empNo(u.employee_number, ' (', ')')}`]))}</select>`)}
         <div class="grid-2">${field('Category', html`<select name="category" required>${options(cats.map((c) => [c.name, `${c.name} (${c.default_points} pts)`]), null, { blank: 'Choose…' })}</select>`)}
           ${field('Points (each)', html`<input type="number" name="points" min="0" max="1000" placeholder="Category default">`)}</div>
         ${field('Reason', html`<textarea name="reason" rows="3" required maxlength="1000"></textarea>`, 'Say what they did. This is shown to the employee.')}

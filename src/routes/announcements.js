@@ -1,6 +1,7 @@
 'use strict';
 const express = require('express');
 const { html, str, nowIso, fmtDateTime, pacificLocalToUtc, utcToPacificLocal, toArray, displayName, HttpError } = require('../util');
+const { empNo } = require('../util');
 const { csrfField, options, field, priorityPill, statusPill, empty, confirmAttr } = require('../ui');
 const { ANN_CATEGORIES, ANN_PRIORITIES } = require('../services');
 const { ackRows } = require('../reports/definitions');
@@ -160,7 +161,7 @@ function annForm(req, a, aud) {
       </div>
       <div class="aud-pick" data-for="locations">${field('Locations', html`<select name="locations" multiple size="3">${options(locs.map((l) => [l.id, l.name]), sel('location'))}</select>`)}</div>
       <div class="aud-pick" data-for="departments">${field('Departments', html`<select name="departments" multiple size="6">${options(depts.map((d) => [d.id, d.name]), sel('department'))}</select>`)}</div>
-      <div class="aud-pick" data-for="users">${field('Employees', html`<select name="users" multiple size="8">${options(users.map((u) => [u.id, `${displayName(u)} (${u.employee_number})`]), sel('user'))}</select>`, 'Hold Ctrl (Windows) or ⌘ (Mac) to choose several.')}</div>`}
+      <div class="aud-pick" data-for="users">${field('Employees', html`<select name="users" multiple size="8">${options(users.map((u) => [u.id, `${displayName(u)}${empNo(u.employee_number, ' (', ')')}`]), sel('user'))}</select>`, 'Hold Ctrl (Windows) or ⌘ (Mac) to choose several.')}</div>`}
     </fieldset>
     ${published ? html`<fieldset class="box"><legend>About this change</legend>
       ${field('What changed and why?', html`<input name="change_note" required maxlength="300">`, 'The original version is kept exactly as it was. This note is saved with the new version.')}
@@ -278,7 +279,7 @@ r.get('/admin/announcements/:id', manage, (req, res, next) => {
     </div>
     <section class="card"><h2>Recipients</h2>
       ${recips.length ? html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Employee</th><th>Location</th><th>First viewed</th>${a.requires_ack ? html`<th>Acknowledgment</th>` : ''}</tr></thead><tbody>
-      ${recips.map((x) => { const k = ackBy.get(x.id); return html`<tr><td>${displayName(x)} <span class="muted small">${x.employee_number}</span>${x.status === 'deactivated' ? html` <span class="pill muted">Former</span>` : ''}</td><td>${x.location_name || ''}</td>
+      ${recips.map((x) => { const k = ackBy.get(x.id); return html`<tr><td>${displayName(x)} ${empNo(x.employee_number) ? html`<span class="muted small">${x.employee_number}</span>` : ''}${x.status === 'deactivated' ? html` <span class="pill muted">Former</span>` : ''}</td><td>${x.location_name || ''}</td>
         <td>${x.first_viewed_at ? fmtDateTime(x.first_viewed_at) : html`<span class="muted">Not viewed</span>`}</td>
         ${a.requires_ack ? html`<td>${k ? html`${statusPill(k.ack_status)} ${k.ack_current ? html`<span class="small muted">${fmtDateTime(k.ack_current)}</span>` : ''}` : ''}</td>` : ''}</tr>`; })}
       </tbody></table></div>` : empty(a.status === 'draft' || a.status === 'scheduled' ? 'Recipients are fixed when the announcement is published.' : 'No recipients matched the audience.')}

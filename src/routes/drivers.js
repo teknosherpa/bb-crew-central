@@ -3,6 +3,7 @@
 // Authorization is always a recorded management decision with a reason; the app never authorizes anyone automatically.
 const express = require('express');
 const { html, str, nowIso, fmtDate, fmtDateTime, displayName, isYmd, pacificToday, HttpError } = require('../util');
+const { empNo } = require('../util');
 const { csrfField, options, field, empty, pill, confirmAttr } = require('../ui');
 const C = require('../compliance');
 const ops = require('../ops');
@@ -37,10 +38,10 @@ r.get('/compliance/drivers', perm(...VIEW), (req, res) => {
     title: 'Driver qualification', wide: true,
     body: html`${head(req, 'drivers', 'Driver qualification files', html`${has(req, 'drivers.manage') ? html`<a class="btn" href="/compliance/drivers/items">Qualification items</a>` : ''}<a class="btn" href="/reports/driver-roster?run=1">Driver roster report</a>`)}
     <p class="muted">Each employee who drives for BackBreakersNW has a driver qualification file: their authorization status (a recorded management decision), and dated records such as license and medical certificate copies. Which items are required is set on the <a href="/compliance/requirements">requirements</a> page.</p>
-    ${candidates.length ? html`<form method="post" action="/compliance/drivers" class="card row-form">${csrfField(req)}<label class="field"><span class="lbl">Start a driver file for</span><select name="user_id" required>${options(candidates.map((u) => [u.id, `${displayName(u)} (${u.employee_number})`]), null, { blank: 'Choose an employee…' })}</select></label><button class="btn btn-primary">Start driver file</button></form>` : ''}
+    ${candidates.length ? html`<form method="post" action="/compliance/drivers" class="card row-form">${csrfField(req)}<label class="field"><span class="lbl">Start a driver file for</span><select name="user_id" required>${options(candidates.map((u) => [u.id, `${displayName(u)}${empNo(u.employee_number, ' (', ')')}`]), null, { blank: 'Choose an employee…' })}</select></label><button class="btn btn-primary">Start driver file</button></form>` : ''}
     <section class="card"><h2>Drivers <span class="count">${rows.length}</span></h2>
       ${rows.length ? html`<div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Driver</th><th>Location</th><th>Status</th><th>Vehicle classifications</th><th>Concerns</th><th>Next expiration</th></tr></thead><tbody>
-        ${rows.map((d) => html`<tr><td><a href="/compliance/drivers/${d.user_id}">${displayName(d)}</a> <span class="muted">${d.employee_number}</span>${d.user_status !== 'active' ? html` ${pill(d.user_status === 'deactivated' ? 'Former employee' : d.user_status, 'muted')}` : ''}</td>
+        ${rows.map((d) => html`<tr><td><a href="/compliance/drivers/${d.user_id}">${displayName(d)}</a> ${empNo(d.employee_number) ? html`<span class="muted">${d.employee_number}</span>` : ''}${d.user_status !== 'active' ? html` ${pill(d.user_status === 'deactivated' ? 'Former employee' : d.user_status, 'muted')}` : ''}</td>
           <td>${d.location_name || ''}</td><td>${dPill(d.status)}${d.restrictions ? html`<div class="muted">${d.restrictions}</div>` : ''}</td><td>${d.vehicle_classes || ''}</td>
           <td>${d.concerns.length ? html`<ul class="plain">${d.concerns.map((x) => html`<li>${C.statusPill(x.state)} ${x.item.name}</li>`)}</ul>` : C.CAN_DRIVE.includes(d.status) ? html`<span class="muted">None found</span>` : ''}</td>
           <td class="${d.next && d.next.expires_date < today ? 'txt-critical' : ''}">${d.next ? html`${fmtDate(d.next.expires_date)}<div class="muted">${d.next.name}</div>` : ''}</td></tr>`)}
@@ -121,7 +122,7 @@ r.get('/compliance/drivers/:uid', perm(...VIEW), (req, res, next) => {
     ${C.holdBanner(db, { employee: u.id, category: 'driver_qualification' })}
     <div class="cols">
       <section class="card"><h2>Authorization</h2>
-        <dl class="kv"><dt>Employee</dt><dd><a href="/admin/employees/${u.id}">${u.legal_name}</a> (${u.employee_number})${u.status === 'deactivated' ? ' · former employee' : ''}</dd><dt>Location</dt><dd>${u.location_name || ''}</dd>
+        <dl class="kv"><dt>Employee</dt><dd><a href="/admin/employees/${u.id}">${u.legal_name}</a>${empNo(u.employee_number, ' (', ')')}${u.status === 'deactivated' ? ' · former employee' : ''}</dd><dt>Location</dt><dd>${u.location_name || ''}</dd>
           <dt>Status</dt><dd>${dPill(dp.status)}</dd>${dp.restrictions ? html`<dt>Restrictions</dt><dd>${dp.restrictions}</dd>` : ''}<dt>Authorized vehicle classifications</dt><dd>${u.vehicle_classes || html`<span class="muted">Not recorded (edit the employee profile)</span>`}</dd>
           ${dp.notes ? html`<dt>Notes</dt><dd class="pre">${dp.notes}</dd>` : ''}</dl>
         ${concerns.length ? html`<div class="flash flash-error"><b>Qualification concerns:</b> ${concerns.map((x) => `${x.item.name} (${x.state})`).join(', ')}</div>` : ''}

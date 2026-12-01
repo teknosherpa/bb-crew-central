@@ -4,6 +4,7 @@
 // calendar feed each employee can add to Google Calendar. Nothing is simulated and nothing turns on by itself.
 const express = require('express');
 const { html, str, isEmail, nowIso, fmtDate, fmtDateTime, displayName, pacificToday, pacificLocalToUtc, HttpError } = require('../util');
+const { empNo } = require('../util');
 const { csrfField, options, field, empty, pill, confirmAttr } = require('../ui');
 const I = require('../integrations');
 const ops = require('../ops');
@@ -230,7 +231,7 @@ r.post('/admin/integrations/smartmoving/sync', perm('integrations.manage', 'sche
 r.get('/admin/integrations/smartmoving/crew', VIEW, (req, res) => {
   const { db } = req.app.locals;
   const all = db.prepare('SELECT s.*, u.legal_name, u.preferred_name, u.employee_number, m.legal_name m_legal_name, m.preferred_name m_preferred_name FROM sm_crew_members s LEFT JOIN users u ON u.id = s.user_id LEFT JOIN users m ON m.id = s.matched_by ORDER BY lower(coalesce(s.status, \'active\')) <> \'active\', s.name').all();
-  const staff = db.prepare("SELECT id, legal_name, preferred_name, employee_number, email FROM users WHERE status <> 'deactivated' ORDER BY legal_name").all().map((u) => [u.id, `${displayName(u)} (${u.employee_number})`]);
+  const staff = db.prepare("SELECT id, legal_name, preferred_name, employee_number, email FROM users WHERE status <> 'deactivated' ORDER BY legal_name").all().map((u) => [u.id, `${displayName(u)}${empNo(u.employee_number, ' (', ')')}`]);
   const can = has(req, 'integrations.manage');
   // Inactive SmartMoving crew members are hidden unless asked for. Hidden rows are left out of the forms, and saving
   // only changes the rows that were shown, so hiding never removes a match.
@@ -248,7 +249,7 @@ r.get('/admin/integrations/smartmoving/crew', VIEW, (req, res) => {
     ${toggle}
     ${rows.length ? html`<form method="post" action="/admin/integrations/smartmoving/crew${showInactive ? '?inactive=1' : ''}" class="card">${csrfField(req)}<div class="tbl-wrap"><table class="tbl"><thead><tr><th>SmartMoving crew member</th><th>Email</th><th>Branch</th><th>Status</th><th>Crew Central employee</th><th>How matched</th></tr></thead><tbody>
       ${rows.map((c) => html`<tr><td><b>${c.name}</b>${c.role ? html`<div class="small muted">${c.role}</div>` : ''}</td><td class="small">${c.email || ''}</td><td>${c.branch || ''}</td><td>${c.status || ''}</td>
-        <td>${can ? html`<select name="u_${c.sm_id}" aria-label="Employee for ${c.name}">${options(staff, c.user_id, { blank: 'Not matched' })}</select>` : c.user_id ? `${displayName(c)} (${c.employee_number})` : 'Not matched'}</td>
+        <td>${can ? html`<select name="u_${c.sm_id}" aria-label="Employee for ${c.name}">${options(staff, c.user_id, { blank: 'Not matched' })}</select>` : c.user_id ? `${displayName(c)}${empNo(c.employee_number, ' (', ')')}` : 'Not matched'}</td>
         <td class="small">${c.user_id ? (c.matched_by ? `By ${displayName({ legal_name: c.m_legal_name, preferred_name: c.m_preferred_name })} ${fmtDate(c.matched_at)}` : c.match_note || '') : ''}</td></tr>`)}</tbody></table></div>
       ${can ? html`<div class="btn-row"><button class="btn btn-primary">Save matches</button></div>` : ''}</form>`
       : html`<section class="card">${empty(all.length ? 'Only inactive SmartMoving crew members. Choose Show inactive to see them.' : 'No SmartMoving crew members yet. Run Test connection on the SmartMoving page to load them.')}</section>`}
@@ -313,7 +314,7 @@ r.post('/admin/integrations/smartmoving/crew/add', perm('employees.manage'), VIE
     body: html`<p><a href="/admin/integrations/smartmoving/crew">← Match SmartMoving crew members</a></p><h1>Employees added from SmartMoving</h1>
     <section class="card stack">
       <p>${added.length ? `${added.length} ${added.length === 1 ? 'person was' : 'people were'} added and matched to SmartMoving.` : 'Nobody was added.'}${emailed ? ` ${emailed} invitation email${emailed === 1 ? ' was' : 's were'} sent.` : ''}</p>
-      ${added.length ? html`<ul>${added.map((u) => html`<li><a href="/admin/employees/${u.id}">${displayName(u)}</a> (${u.employee_number})${failed.includes(u) ? ' · the invitation email could not be sent; create a link from their record' : ''}</li>`)}</ul>` : ''}
+      ${added.length ? html`<ul>${added.map((u) => html`<li><a href="/admin/employees/${u.id}">${displayName(u)}</a>${empNo(u.employee_number, ' (', ')')}${failed.includes(u) ? ' · the invitation email could not be sent; create a link from their record' : ''}</li>`)}</ul>` : ''}
       ${added.length && emailed < added.length ? html`<p class="small">To invite someone without email, open their record and choose <b>Create new invitation link</b>, then text them the link.</p>` : ''}
       ${problems.length ? html`<div class="flash flash-error"><p><b>Not added:</b></p><ul>${problems.map((p) => html`<li>${p}</li>`)}</ul></div>` : ''}
       <p class="small muted">Check each new person's full legal name, hire date and emergency contact on their record. SmartMoving does not provide them.</p></section>`,

@@ -6,6 +6,7 @@ const fs = require('fs');
 const QRCode = require('qrcode');
 const { ZipArchive } = require('archiver');
 const { html, raw, str, nowIso, fmtDate, fmtDateTime, isYmd, pacificToday, displayName, randomToken, HttpError } = require('../util');
+const { empNo } = require('../util');
 const { csrfField, options, field, empty, confirmAttr, pill } = require('../ui');
 const { STATUS, STATUS_TONE, KINDS, WEEKDAYS, EXPENSE_CATEGORIES, money, dollars, intOr } = require('../fleet');
 
@@ -267,7 +268,7 @@ r.get('/admin/fleet/:id', perm('fleet.view'), (req, res, next) => {
           <input name="reason" maxlength="300" placeholder="Note (optional)" aria-label="Note"><button class="btn">Change status</button></form>` : ''}
         <form method="post" action="/admin/fleet/${v.id}/assign" class="row-form">${csrfField(req)}
           <select name="location_id" aria-label="Location">${options(locs.map((l) => [l.id, l.name]), v.location_id, { blank: 'No location' })}</select>
-          <select name="assigned_user_id" aria-label="Driver">${options(drivers.map((u) => [u.id, `${displayName(u)} (${u.employee_number})`]), v.assigned_user_id, { blank: 'No assigned driver' })}</select>
+          <select name="assigned_user_id" aria-label="Driver">${options(drivers.map((u) => [u.id, `${displayName(u)}${empNo(u.employee_number, ' (', ')')}`]), v.assigned_user_id, { blank: 'No assigned driver' })}</select>
           <input name="reason" maxlength="300" placeholder="Reason (optional)" aria-label="Reason"><button class="btn" ${driveable ? '' : 'disabled title="Out-of-service vehicles cannot be assigned"'}>Save assignment</button></form>
         <form method="post" action="/admin/fleet/${v.id}/status" class="row-form">${csrfField(req)}<input type="hidden" name="to" value="retired"><input name="reason" required maxlength="300" placeholder="Reason for retiring (sold, totaled…)" aria-label="Retirement reason">
           <button class="btn btn-quiet" ${confirmAttr('Retire this vehicle? All of its records are kept.')}>Retire vehicle</button></form>` : ''}

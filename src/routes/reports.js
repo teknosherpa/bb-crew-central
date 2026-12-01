@@ -5,6 +5,7 @@ const fs = require('fs');
 const crypto = require('crypto');
 const { ZipArchive } = require('archiver');
 const { html, nowIso, fmtDate, fmtDateTime, pacificToday, displayName, isYmd, str, HttpError } = require('../util');
+const { empNo } = require('../util');
 const { options, field, empty, csrfField } = require('../ui');
 const { REPORTS, FILTER_DEFS, ackRows, STATUS_LABEL, EMP_SELECT } = require('../reports/definitions');
 const { toCsv, toXlsx, toPdf } = require('../reports/render');
@@ -122,7 +123,7 @@ function filterForm(req, def, f) {
       case 'date': return field(d.label, html`<input type="date" name="${k}" value="${v}">`);
       case 'location': return field(d.label, html`<select name="${k}">${options(db.prepare('SELECT id, name FROM locations ORDER BY name').all().map((x) => [x.id, x.name]), v, { blank: 'All' })}</select>`);
       case 'department': return field(d.label, html`<select name="${k}">${options(db.prepare('SELECT id, name FROM departments ORDER BY name').all().map((x) => [x.id, x.name]), v, { blank: 'All' })}</select>`);
-      case 'employee': return field(d.label, html`<select name="${k}">${options(db.prepare('SELECT id, legal_name, employee_number, status FROM users ORDER BY legal_name').all().map((x) => [x.id, `${x.legal_name} (${x.employee_number})${x.status === 'deactivated' ? ' – former' : ''}`]), v, { blank: 'All' })}</select>`);
+      case 'employee': return field(d.label, html`<select name="${k}">${options(db.prepare('SELECT id, legal_name, employee_number, status FROM users ORDER BY legal_name').all().map((x) => [x.id, `${x.legal_name}${empNo(x.employee_number, ' (', ')')}${x.status === 'deactivated' ? ' – former' : ''}`]), v, { blank: 'All' })}</select>`);
       case 'announcement': return field(d.label, html`<select name="${k}">${options(db.prepare('SELECT a.id, a.number, v.title FROM announcements a JOIN announcement_versions v ON v.announcement_id = a.id AND v.version = a.current_version ORDER BY a.id DESC').all().map((x) => [x.id, `${x.number} · ${x.title}`]), v, { blank: 'All' })}</select>`);
       case 'category': return field(d.label, html`<select name="${k}">${options(ANN_CATEGORIES, v, { blank: 'All' })}</select>`);
       case 'priority': return field(d.label, html`<select name="${k}">${options(ANN_PRIORITIES, v, { blank: 'All' })}</select>`);

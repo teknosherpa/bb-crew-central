@@ -1,6 +1,7 @@
 'use strict';
 const express = require('express');
 const { html, str, nowIso, fmtDate, fmtDateTime, longPacificDate, pacificToday, firstName, displayName, HttpError } = require('../util');
+const { empNo } = require('../util');
 const { csrfField, options, field, priorityPill, statusPill, empty, avatar, pill } = require('../ui');
 const { icon } = require('../layout');
 const { PRIORITY_RANK } = require('../services');
@@ -252,7 +253,7 @@ r.get('/profile', login, (req, res) => {
   const acks = db.prepare(`SELECT k.*, a.number, v.title FROM announcement_acks k JOIN announcements a ON a.id = k.announcement_id
     JOIN announcement_versions v ON v.announcement_id = a.id AND v.version = k.version WHERE k.user_id = ? ORDER BY k.id DESC LIMIT 50`).all(u.id);
   const rows = [
-    ['Employee ID', u.employee_number], ['Full legal name', u.legal_name], ['Preferred name', u.preferred_name], ['Job title', u.job_title],
+    ...(empNo(u.employee_number) ? [['Employee ID', u.employee_number]] : []), ['Full legal name', u.legal_name], ['Preferred name', u.preferred_name], ['Job title', u.job_title],
     ['Permission level', u.role.name], ['Primary location', loc && loc.name], ['Additional locations', extraLocs.join(', ')],
     ['Department', dept && dept.name], ['Additional departments', extraDepts.join(', ')], ['Hire date', fmtDate(u.hire_date)],
     ['Phone', u.phone], ['Email', u.email], ['Emergency contact', [u.emergency_name, u.emergency_relation, u.emergency_phone].filter(Boolean).join(' · ')],
@@ -261,7 +262,7 @@ r.get('/profile', login, (req, res) => {
   res.page({
     title: 'My profile',
     body: html`
-<section class="welcome">${avatar(u, 72)}<div><h1>${displayName(u)}</h1><div class="muted">${u.job_title || ''} · ${u.employee_number}</div></div></section>
+<section class="welcome">${avatar(u, 72)}<div><h1>${displayName(u)}</h1><div class="muted">${u.job_title || ''}${empNo(u.employee_number, ' · ')}</div></div></section>
 <div class="cols">
 <section class="card">
   <h2>My employee record</h2>

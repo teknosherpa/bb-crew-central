@@ -52,8 +52,11 @@ function makeServices(db, audit, email = null) {
     return `${prefix}${pad(n, width)}`;
   }
   function nextEmployeeNumber() {
-    const row = db.prepare("SELECT employee_number FROM users ORDER BY id DESC LIMIT 1").get();
-    const n = row ? parseInt(row.employee_number.replace(/\D/g, ''), 10) + 1 : 1;
+    // Next EMP-number after the highest one in use. Numbers an Owner typed in another format are skipped over.
+    const nums = db.prepare("SELECT employee_number e FROM users WHERE employee_number LIKE 'EMP-%'").all().map((r) => parseInt(r.e.slice(4), 10)).filter(Number.isFinite);
+    let n = (nums.length ? Math.max(...nums) : 0) + 1;
+    const taken = db.prepare('SELECT 1 FROM users WHERE lower(employee_number) = lower(?)');
+    while (taken.get(`EMP-${pad(n)}`)) n++;
     return `EMP-${pad(n)}`;
   }
 

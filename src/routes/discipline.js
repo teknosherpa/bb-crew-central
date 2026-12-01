@@ -4,6 +4,7 @@
 // Employees can see their issued records, sign an acknowledgment of receipt and add their own written response.
 const express = require('express');
 const { html, str, nowIso, fmtDate, fmtDateTime, displayName, isYmd, HttpError } = require('../util');
+const { empNo } = require('../util');
 const { csrfField, options, field, empty, pill, confirmAttr } = require('../ui');
 const ops = require('../ops');
 
@@ -26,7 +27,7 @@ function recordView(db, d, { forEmployee = false } = {}) {
   const ent = entries(db, d.id); const files = filesOf(db, d.id);
   return html`<section class="card discipline-record">
     <div class="page-head"><div><div class="muted small">${d.number} · ${d.action_type}</div><h2>${d.title}</h2></div>${dPill(d.status)}</div>
-    <dl class="kv"><dt>Employee</dt><dd>${displayName(d)} [${d.employee_number}]</dd>
+    <dl class="kv"><dt>Employee</dt><dd>${displayName(d)}${empNo(d.employee_number, ' [', ']')}</dd>
       ${d.incident_date ? html`<dt>Date of incident</dt><dd>${fmtDate(d.incident_date)}</dd>` : ''}
       <dt>Issued</dt><dd>${d.issued_at ? `${fmtDateTime(d.issued_at)} by ${nameOf(db, d.issued_by)}` : 'Not issued'}</dd>
       ${d.policy ? html`<dt>Policy or expectation involved</dt><dd>${d.policy}</dd>` : ''}

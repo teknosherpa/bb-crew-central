@@ -4,6 +4,7 @@
 // Crew members can never set prices or create estimates. This does not replace legally required documents or signatures.
 const express = require('express');
 const { html, str, nowIso, fmtDate, fmtDateTime, displayName, randomToken, pacificToday, pacificLocalToUtc, utcToPacificLocal, HttpError } = require('../util');
+const { empNo } = require('../util');
 const { csrfField, options, field, empty, pill, confirmAttr } = require('../ui');
 const ops = require('../ops');
 
@@ -157,7 +158,7 @@ r.get('/scope-changes/:id', login, (req, res, next) => {
     ${s.status === 'Authorized to Proceed' ? html`<div class="notice ok"><b>Authorized to proceed</b> ${s.customer_auth_at ? `(customer authorization ${fmtDateTime(s.customer_auth_at)})` : ''}.</div>` : ''}
     ${canResume ? html`<form method="post" action="/scope-changes/${s.id}/resume" class="row-form card">${csrfField(req)}<span>Record when the affected work resumed:</span><input type="datetime-local" name="at" value="${local(nowIso())}" aria-label="Resumed at"><button class="btn btn-primary">Work resumed</button></form>` : ''}
     <div class="cols"><section class="card"><h2>Report</h2><dl class="kv">${row('Job', s.job_number ? html`<a href="/jobs/${s.job_id}">${s.job_number}</a> · ${fmtDate(s.job_date)} · ${s.job_type}` : '')}${row('Job reference', s.job_ref)}${row('Customer', s.customer_name)}
-        ${row('Crew lead', s.ld_legal_name ? displayName({ legal_name: s.ld_legal_name, preferred_name: s.ld_preferred_name }) : '')}${row('Reported by', `${displayName(s)} [${s.employee_number}]`)}${row('What changed', reasons.join(', '))}
+        ${row('Crew lead', s.ld_legal_name ? displayName({ legal_name: s.ld_legal_name, preferred_name: s.ld_preferred_name }) : '')}${row('Reported by', `${displayName(s)}${empNo(s.employee_number, ' [', ']')}`)}${row('What changed', reasons.join(', '))}
         <dt>Description</dt><dd class="pre">${s.description}</dd>${row('Hours so far', s.elapsed_hours)}${row('Extra labor expected', s.add_labor_hours !== null ? `${s.add_labor_hours} hours` : '')}${row('Extra materials', s.add_materials)}
         ${row('Affected work paused', s.work_paused ? 'Yes' : 'No')}</dl></section>
       <section class="card"><h2>Estimate and authorization</h2><dl class="kv">${row('Original estimate', [s.original_estimate_ref, s.estimate_type].filter(Boolean).join(' · '))}${row('Original hours', s.original_est_hours)}${mgr ? row('Original charges', money(s.original_est_cents)) : ''}

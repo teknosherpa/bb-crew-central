@@ -1,6 +1,7 @@
 'use strict';
 const express = require('express');
 const { html, str, nowIso, fmtDate, fmtDateTime, toArray, isEmail, isYmd, displayName, pacificToday, HttpError } = require('../util');
+const { empNo } = require('../util');
 const { csrfField, options, field, statusPill, empty, avatar, confirmAttr } = require('../ui');
 const { diff } = require('../audit');
 const { ackRows, STATUS_LABEL } = require('../reports/definitions');
@@ -85,7 +86,7 @@ r.get('/admin/employees', perm('employees.view', 'team.view'), (req, res) => {
     </form>
     <p class="muted small">${list.length} ${list.length === 1 ? 'person' : 'people'}</p>
     ${list.length ? html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Employee</th><th>Title</th><th>Location</th><th>Department</th>${full ? html`<th>Level</th><th>Status</th>` : ''}</tr></thead><tbody>
-    ${list.map((u) => html`<tr><td class="who"><a href="/admin/employees/${u.id}">${avatar(u, 32)} <span>${displayName(u)}<span class="muted small"> ${u.employee_number}</span></span></a>${u.is_demo ? html` <span class="pill muted">DEMO</span>` : ''}</td>
+    ${list.map((u) => html`<tr><td class="who"><a href="/admin/employees/${u.id}">${avatar(u, 32)} <span>${displayName(u)}${empNo(u.employee_number) ? html`<span class="muted small"> ${u.employee_number}</span>` : ''}</span></a>${u.is_demo ? html` <span class="pill muted">DEMO</span>` : ''}</td>
       <td>${u.job_title || ''}</td><td>${u.location_name || ''}</td><td>${u.department_name || ''}</td>${full ? html`<td>${u.role_name}</td><td>${statusPill(u.status)}</td>` : ''}</tr>`)}
     </tbody></table></div>` : empty('No employees match.')}`,
   });
@@ -283,7 +284,7 @@ r.get('/admin/employees/:id', perm('employees.view', 'team.view'), (req, res, ne
     title: displayName(t), wide: true,
     body: html`<p><a href="/admin/employees">← Employees</a></p>
     <div class="page-head"><section class="welcome">${avatar(t, 72)}<div><h1>${displayName(t)}${t.is_demo ? html` <span class="pill muted">DEMO</span>` : ''}</h1>
-      <div class="muted">${t.job_title || ''} · ${t.employee_number} · ${role.name}</div><div>${statusPill(t.status)}</div></div></section>
+      <div class="muted">${t.job_title || ''}${empNo(t.employee_number, ' · ')} · ${role.name}</div><div>${statusPill(t.status)}</div></div></section>
       <div class="btn-row">
         ${canManage ? html`<a class="btn" href="/admin/employees/${t.id}/edit">Edit profile</a>` : ''}
         ${has('reports.confidential') ? html`<a class="btn" href="/admin/employees/${t.id}/package">Download employee file</a>` : ''}
@@ -320,6 +321,10 @@ r.get('/admin/employees/:id', perm('employees.view', 'team.view'), (req, res, ne
           ${field('Reason (required)', html`<input name="reason" required maxlength="300">`)}
           <button class="btn" ${confirmAttr('Change this employee\'s permission level?')}>Change level</button></form>` : ''}`
         : html`<p class="muted small">${self ? 'You cannot change your own status or permission level. Another authorized person must do it.' : 'You do not have authority to change this account.'}</p>`}
+        ${req.user.isOwner && t.email !== 'deleted-employee@invalid' ? html`<form method="post" action="/admin/employees/${t.id}/number" class="stack box">${csrfField(req)}<h3>Employee number</h3>
+          ${field('Employee number', html`<input name="employee_number" required maxlength="20" pattern="[A-Za-z0-9_-]{1,20}" value="${t.employee_number}">`, 'Letters, numbers and dashes, up to 20 characters. Each employee needs a different number.')}
+          ${field('Reason (optional)', html`<input name="reason" maxlength="300">`)}
+          <div><button class="btn">Save number</button></div></form>` : ''}
         ${req.user.isOwner && !self && req.app.locals.settings().allow_employee_delete === '1' && !deletableInvite(t) && t.email !== 'deleted-employee@invalid' ? html`<details class="box"><summary>Permanently delete this employee</summary>
           <form method="post" action="/admin/employees/${t.id}/purge" class="stack">${csrfField(req)}
             <p class="small">For test accounts and mistakes. This removes ${displayName(t)}'s employee record, sign-in, contact and emergency details, notifications, history and files on their record. Where they appear in company records (jobs, inspections, incidents, training, time off, approvals), they are shown as "Deleted employee". The audit log keeps its existing entries and records this deletion. <b>This cannot be undone.</b> For someone who has left the company, use Deactivate instead so their history is kept.</p>
@@ -484,6 +489,21 @@ r.post('/admin/employees/:id/purge', perm('employees.manage'), (req, res, next) 
   res.flash('ok', `${t.legal_name} was permanently deleted.`);
   res.redirect('/admin/employees');
 });
+
+r.post('/admin/employees/:id/number', perm('employees.manage'), (req, res, next) => {
+  const { db, audit } = req.app.locals;
+  if (!req.user.isOwner) return next(new HttpError(403, 'Only an Owner can change employee numbers.'));
+  const t = db.prepare('SELECT * FROM users WHERE id = ?').get(Number(req.params.id));
+  if (!t || t.email === 'deleted-employee@invalid') return next(new HttpError(404, 'Employee not found.'));
+  const num = String(req.body.employee_number || '').trim();
+  if (!/^[A-Za-z0-9_-]{1,20}$/.test(num)) return next(new HttpError(400, 'Use letters, numbers and dashes only, up to 20 characters.'));
+  if (num === t.employee_number) { res.flash('ok', 'No change.'); return res.redirect(`/admin/employees/${t.id}`); }
+  if (db.prepare('SELECT 1 FROM users WHERE lower(employee_number) = lower(?) AND id <> ?').get(num, t.id)) return next(new HttpError(400, `Another employee already has number ${num}.`));
+  db.prepare('UPDATE users SET employee_number = ?, updated_at = ? WHERE id = ?').run(num, nowIso(), t.id);
+  audit.log(req, 'employee.number_changed', { entityType: 'user', entityId: t.id, before: { employee_number: t.employee_number }, after: { employee_number: num }, reason: str(req.body.reason, 300) || null });
+  res.flash('ok', `Employee number changed to ${num}.`);
+  res.redirect(`/admin/employees/${t.id}`);
+});
 r.post('/admin/employees/:id/reset', perm('employees.manage'), (req, res, next) => {
   const { audit, auth } = req.app.locals;
   let t; try { t = loadTarget(req, req.params.id); assertCanManage(req, t); } catch (e) { return next(e); }
@@ -522,7 +542,7 @@ r.get('/admin/corrections', perm('corrections.review'), (req, res) => {
     title: 'Correction requests', wide: true,
     body: html`<h1>Employee correction requests</h1>
     <section class="card"><h2>Waiting for review</h2>${pending.length ? html`<div class="stack">${pending.map((c) => html`<div class="box">
-      <b>${displayName(c)}</b> <span class="muted small">${c.employee_number} · ${fmtDateTime(c.created_at)}</span>
+      <b>${displayName(c)}</b> <span class="muted small">${empNo(c.employee_number, '', ' · ')}${fmtDateTime(c.created_at)}</span>
       <div>${label(c.field)}: <span class="muted">“${c.current_value || 'blank'}”</span> → <b>“${c.requested_value}”</b></div>${c.reason ? html`<div class="small">Note: ${c.reason}</div>` : ''}
       <form method="post" action="/admin/corrections/${c.id}" class="row-form">${csrfField(req)}
         <input name="review_note" placeholder="Note to employee (required if denying)" maxlength="300" aria-label="Review note">
