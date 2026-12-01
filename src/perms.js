@@ -43,6 +43,8 @@ const PERMISSIONS = {
   'emergency.manage': 'Maintain emergency contacts, draft emergency procedures and start safety check-ins',
   'emergency.approve': 'Approve and publish emergency procedure guides (Owner by default)',
   'discipline.manage': 'Write, issue and view disciplinary records in employee files',
+  'integrations.manage': 'Authorize, turn on, pause and run outside connections such as SmartMoving and Google Calendar (Owner only)',
+  'integrations.view': 'See integration status, sync history, imported records and external document reports',
   'holds.manage': 'Place and release preservation holds (Owner only)',
   'retention.manage': 'Set record retention policies and record disposal authorizations (Owner only)',
   'settings.manage': 'Change company branding and application settings',
@@ -51,7 +53,7 @@ const PERMISSIONS = {
 };
 
 // Permissions that can never be held by any role except Owner.
-const OWNER_ONLY = new Set(['roles.manage', 'data.export', 'settings.manage', 'retention.manage', 'holds.manage']);
+const OWNER_ONLY = new Set(['roles.manage', 'data.export', 'settings.manage', 'retention.manage', 'holds.manage', 'integrations.manage']);
 
 const DEFAULT_ROLES = [
   { key: 'owner', name: 'Owner', rank: 100, description: 'Full authorized administrative access.', permissions: [] },
@@ -64,7 +66,7 @@ const DEFAULT_ROLES = [
       'timeoff.review', 'schedule.view', 'schedule.manage', 'incidents.manage', 'scope.manage',
       'training.manage', 'training.verify', 'messages.manage', 'messages.urgent', 'rewards.manage',
       'compliance.view', 'compliance.manage', 'audits.manage', 'drivers.view', 'drivers.manage',
-      'feedback.manage', 'emergency.manage', 'discipline.manage'],
+      'feedback.manage', 'emergency.manage', 'discipline.manage', 'integrations.view'],
   },
   {
     key: 'manager', name: 'Manager / Crew Lead', rank: 50,

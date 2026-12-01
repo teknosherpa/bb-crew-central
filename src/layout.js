@@ -31,6 +31,7 @@ const ICONS = {
   award: '<circle cx="12" cy="9" r="5"/><path d="M8.5 13 7 21l5-3 5 3-1.5-8"/>',
   book: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M8 7h7"/>',
   idea: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>',
+  link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
   roadmap: '<path d="M4 19V5M4 5h11l-2 3 2 3H4"/><circle cx="18" cy="18" r="2"/>',
 };
 const icon = (name, cls = 'ico') => raw(`<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`);
@@ -83,7 +84,8 @@ function navItems(user) {
   if (has('corrections.review')) admin.push({ href: '/admin/corrections', label: 'Correction Requests', icon: 'edit' });
   if (has('org.manage')) admin.push({ href: '/admin/locations', label: 'Locations & Departments', icon: 'map' });
   if (has('roles.manage')) admin.push({ href: '/admin/roles', label: 'Roles & Permissions', icon: 'shield' });
-  if (['reports.view', 'fleet.view', 'fleet.manage', 'maintenance.manage', 'documents.manage', 'forms.manage', 'timeoff.review', 'schedule.view', 'schedule.manage', 'incidents.manage', 'scope.manage', 'training.manage', 'training.verify', 'rewards.manage', 'compliance.view', 'audits.manage', 'drivers.view', 'feedback.manage', 'feedback.sensitive', 'emergency.manage', 'discipline.manage'].some(has)) admin.push({ href: '/reports', label: 'Reports & Downloads', icon: 'download' });
+  if (['reports.view', 'fleet.view', 'fleet.manage', 'maintenance.manage', 'documents.manage', 'forms.manage', 'timeoff.review', 'schedule.view', 'schedule.manage', 'incidents.manage', 'scope.manage', 'training.manage', 'training.verify', 'rewards.manage', 'compliance.view', 'audits.manage', 'drivers.view', 'feedback.manage', 'feedback.sensitive', 'emergency.manage', 'discipline.manage', 'integrations.view', 'integrations.manage'].some(has)) admin.push({ href: '/reports', label: 'Reports & Downloads', icon: 'download' });
+  if (has('integrations.view') || has('integrations.manage')) admin.push({ href: '/admin/integrations', label: 'Integrations', icon: 'link' });
   if (has('audit.view')) admin.push({ href: '/admin/audit-log', label: 'Audit Log', icon: 'log' });
   if (has('settings.manage')) admin.push({ href: '/admin/settings', label: 'Company Settings', icon: 'gear' });
   if (has('dashboard.admin')) admin.push({ href: '/admin/launch', label: 'Launch Readiness', icon: 'roadmap' });
@@ -149,7 +151,7 @@ function page(req, { title, body, wide = false }) {
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-192.png">
-<link rel="stylesheet" href="/app.css?v=8">
+<link rel="stylesheet" href="/app.css?v=9">
 <script src="/app.js?v=2" defer></script>
 </head>
 <body class="${user ? 'authed' : 'anon'}">

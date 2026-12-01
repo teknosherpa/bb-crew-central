@@ -1416,6 +1416,60 @@ CREATE INDEX IF NOT EXISTS idx_da_user ON disciplinary_actions(user_id);
 CREATE TABLE IF NOT EXISTS launch_checks (
   key TEXT PRIMARY KEY, done_by INTEGER NOT NULL, done_at TEXT NOT NULL, note TEXT
 );
+
+-- Phase 8: outside connections. Every connection starts off and stays off until an Owner records authorization and a
+-- security review. Credentials live only in container environment variables, never in the database.
+CREATE TABLE IF NOT EXISTS integrations (
+  key TEXT PRIMARY KEY,
+  status TEXT NOT NULL DEFAULT 'not_connected' CHECK (status IN ('not_connected','authorized','active','paused','revoked')),
+  authorized_by INTEGER REFERENCES users(id), authorized_at TEXT, authorization_note TEXT, data_scope TEXT,
+  security_json TEXT NOT NULL DEFAULT '{}', security_by INTEGER REFERENCES users(id), security_at TEXT,
+  activated_by INTEGER REFERENCES users(id), activated_at TEXT,
+  last_activity_at TEXT, last_status TEXT, last_error TEXT,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS integration_events (
+  id INTEGER PRIMARY KEY,
+  integration_key TEXT NOT NULL REFERENCES integrations(key),
+  kind TEXT NOT NULL,           -- authorized | security_review | activated | paused | revoked | import | export | feed | sync | error
+  direction TEXT,               -- in | out
+  status TEXT NOT NULL DEFAULT 'ok' CHECK (status IN ('ok','partial','error')),
+  records INTEGER NOT NULL DEFAULT 0, problems INTEGER NOT NULL DEFAULT 0,
+  message TEXT, detail TEXT,
+  actor_id INTEGER REFERENCES users(id), actor_label TEXT,
+  at TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS ie_no_update BEFORE UPDATE ON integration_events BEGIN SELECT RAISE(ABORT, 'integration history is preserved exactly'); END;
+CREATE TRIGGER IF NOT EXISTS ie_no_delete BEFORE DELETE ON integration_events BEGIN SELECT RAISE(ABORT, 'integration history is preserved exactly'); END;
+CREATE INDEX IF NOT EXISTS idx_ie_key ON integration_events(integration_key, at);
+CREATE TABLE IF NOT EXISTS imported_records (
+  id INTEGER PRIMARY KEY,
+  event_id INTEGER NOT NULL REFERENCES integration_events(id),
+  integration_key TEXT NOT NULL,
+  entity_type TEXT NOT NULL, entity_id INTEGER NOT NULL,
+  external_ref TEXT, imported_by INTEGER REFERENCES users(id), imported_at TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS ir_no_update BEFORE UPDATE ON imported_records BEGIN SELECT RAISE(ABORT, 'import history is preserved exactly'); END;
+CREATE TRIGGER IF NOT EXISTS ir_no_delete BEFORE DELETE ON imported_records BEGIN SELECT RAISE(ABORT, 'import history is preserved exactly'); END;
+CREATE INDEX IF NOT EXISTS idx_ir_entity ON imported_records(entity_type, entity_id);
+CREATE TABLE IF NOT EXISTS external_doc_refs (
+  id INTEGER PRIMARY KEY,
+  entity_type TEXT NOT NULL, entity_id INTEGER NOT NULL,
+  system TEXT NOT NULL, doc_type TEXT NOT NULL,
+  reference TEXT, location_url TEXT, note TEXT, file_id INTEGER REFERENCES files(id),
+  added_by INTEGER NOT NULL REFERENCES users(id), added_at TEXT NOT NULL,
+  removed_by INTEGER, removed_at TEXT, removed_reason TEXT
+);
+CREATE TRIGGER IF NOT EXISTS edr_no_delete BEFORE DELETE ON external_doc_refs BEGIN SELECT RAISE(ABORT, 'document references are preserved; mark them removed instead'); END;
+CREATE TRIGGER IF NOT EXISTS edr_core_locked BEFORE UPDATE OF entity_type, entity_id, system, doc_type, reference, location_url, file_id, added_by, added_at ON external_doc_refs
+BEGIN SELECT RAISE(ABORT, 'document references are preserved; add a new one instead'); END;
+CREATE INDEX IF NOT EXISTS idx_edr_entity ON external_doc_refs(entity_type, entity_id);
+CREATE TABLE IF NOT EXISTS calendar_feeds (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id),
+  token_hash TEXT NOT NULL UNIQUE,
+  include_timeoff INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL, last_access_at TEXT, access_count INTEGER NOT NULL DEFAULT 0
+);
 `;
 
 // Starting equipment catalogue and inspection items listed in the specification (Part Three §17-18).
@@ -1526,6 +1580,7 @@ const DEFAULT_SETTINGS = {
   slogan: "We break our backs so you don't have to.",
   company_phone: '',
   company_email: '',
+  required_job_docs: '',
   company_address: '',
   operating_authority: '',
   report_confidentiality: 'CONFIDENTIAL — Internal business record of BackBreakersNW. Do not distribute without authorization.',
@@ -1572,6 +1627,7 @@ const RETENTION_CATEGORIES = [
   ['messages', 'Messages and group chats'], ['rewards_records', 'Recognition and rewards records'], ['customer_feedback', 'Customer feedback records'],
   ['corrective_actions', 'Corrective action records'], ['audit_cases', 'Regulatory audit case records'],
   ['employee_feedback', 'Employee suggestions and concerns'], ['emergency_records', 'Emergency procedures and response records'], ['disciplinary_records', 'Disciplinary records'],
+  ['integration_records', 'Integration, import and synchronization history'],
 ];
 
 function open(dataDir) {
@@ -1585,6 +1641,9 @@ function open(dataDir) {
   seedSystem(db);
   return db;
 }
+
+// Outside connections from the specification (Part Two §15, Phase 8).
+const INTEGRATION_KEYS = require('./integrations').KEYS;
 
 function seedSystem(db) {
   const now = new Date().toISOString();
@@ -1728,6 +1787,14 @@ function seedSystem(db) {
       });
       db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (8, ?)').run(now);
     }
+    // Migration 9 (Phase 8): integration records (all start switched off) and the integrations.view permission.
+    if (!db.prepare('SELECT 1 FROM schema_migrations WHERE version = 9').get()) {
+      const admin = db.prepare("SELECT id FROM roles WHERE key = 'admin'").get();
+      insPerm.run(admin.id, 'integrations.view');
+      db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (9, ?)').run(now);
+    }
+    const insInt = db.prepare('INSERT OR IGNORE INTO integrations (key, updated_at) VALUES (?, ?)');
+    INTEGRATION_KEYS.forEach((k) => insInt.run(k, now));
     db.exec('CREATE INDEX IF NOT EXISTS idx_docs_vehicle ON documents(vehicle_id)');
     const insRet = db.prepare('INSERT OR IGNORE INTO retention_policies (category, label) VALUES (?, ?)');
     RETENTION_CATEGORIES.forEach(([k, l]) => insRet.run(k, l));

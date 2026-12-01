@@ -1,7 +1,7 @@
 'use strict';
 // Phase 3 reports: fleet, inspections, equipment and maintenance.
 // Missing-inspection rows are computed from the schedule and the permanent status history; nothing is ever filled in or invented.
-const { fmtDate, fmtDateTime, pacificDayStartUtc, pacificDayEndUtc, pacificToday, displayName } = require('../util');
+const { fmtDate, fmtDateTime, pacificDayStartUtc, pacificDayEndUtc, pacificToday, utcToPacificLocal, displayName } = require('../util');
 const { makeFleet, STATUS, dollars } = require('../fleet');
 
 const FLEET = ['fleet.view', 'fleet.manage', 'maintenance.manage'];
@@ -136,7 +136,7 @@ const REPORTS = [
       const rows = []; let due = 0;
       for (const v of vehicles(db, user, f)) {
         const days = fleet.requiredDays(v, settings);
-        const start = [from, v.acquired_date, v.created_at && v.created_at.slice(0, 10)].filter(Boolean).sort().pop();
+        const start = [from, v.acquired_date, v.created_at && utcToPacificLocal(v.created_at).slice(0, 10)].filter(Boolean).sort().pop();
         for (let d = start; d <= to; d = addDays(d, 1)) {
           if (!days.has(weekday(d))) continue;
           const st = fleet.statusOn(v.id, d, v.status);

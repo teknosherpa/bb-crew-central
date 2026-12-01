@@ -34,6 +34,10 @@ The bottom bar on your phone takes you to Home, My Work, Messages, Rewards and y
 - **Injury, damage or near miss:** use **Report Damage or Incident** as soon as it is safe. You will not be penalized for reporting an injury.
 - **Truck problem:** use **Request Maintenance** and do not drive a truck that is unsafe.
 
+## Your schedule in your phone's calendar
+
+If the company has turned it on, open **My schedule, then Add my schedule to Google Calendar or my phone** to get a private link for Google Calendar, Apple Calendar or Outlook. It shows your jobs and approved time off, never customer details. Keep the link to yourself; you can replace or turn it off any time. Crew Central is still the official schedule.
+
 ## Time off and requests
 
 Use **Request Time Off** for vacation, sick leave or other leave. You can see your request's status any time. Sick leave you are entitled to is never automatically denied.

@@ -80,6 +80,7 @@ r.get('/schedule', login, (req, res) => {
     title: 'My schedule',
     body: html`<div class="page-head"><h1>My schedule</h1>${req.user.permissions.has('schedule.view') || req.user.permissions.has('schedule.manage') ? html`<a class="btn" href="/admin/schedule">Crew schedule</a>` : ''}</div>
     <p class="small muted">Assignments entered by the office. SmartMoving remains the official schedule; if something here doesn't match, raise a concern on the job.</p>
+    ${require('../integrations').isActive(db, 'google_calendar') ? html`<p><a class="btn btn-sm" href="/calendar">Add my schedule to Google Calendar or my phone</a></p>` : ''}
     <section class="card"><h2>Upcoming</h2>${upcoming.length ? html`<ul class="job-list">${upcoming.map(card)}</ul>` : empty('No upcoming assignments.')}</section>
     ${past.length ? html`<details class="card"><summary>Last two weeks</summary><ul class="job-list">${past.map(card)}</ul></details>` : ''}`,
   });
@@ -96,6 +97,7 @@ r.get('/jobs/:id', login, (req, res, next) => {
   const incs = mgr ? db.prepare("SELECT id, number, category, status FROM incidents WHERE job_id = ? AND status <> 'Draft' ORDER BY id").all(j.id) : [];
   const addrs = String(j.addresses || '').split('\n').map((x) => x.trim()).filter(Boolean);
   const cs = mgr ? conflicts(db, j) : [];
+  const imported = mgr ? db.prepare("SELECT * FROM imported_records WHERE entity_type = 'job' AND entity_id = ? ORDER BY id LIMIT 1").get(j.id) : null;
   res.page({
     title: `${j.job_type} ${fmtDate(j.job_date)}`, wide: mgr,
     body: html`<p><a href="${mgr ? `/admin/schedule?date=${j.job_date}` : '/schedule'}">← Schedule</a></p>
@@ -124,6 +126,8 @@ r.get('/jobs/:id', login, (req, res, next) => {
       <section class="card"><h2>Job and driver documents</h2><p class="small muted">Upload or reference authorized driver duty records, time records, logging records and transportation documents. Scheduled hours shown here are not actual or verified hours worked, and Crew Central is not an electronic logging device or hours-of-service system.</p>
         ${docs.length ? html`<ul class="plain">${docs.map((d) => html`<li><a href="/files/${d.id}" target="_blank" rel="noopener">${d.original_name}</a> · ${d.label || ''} · ${fmtDateTime(d.uploaded_at)}</li>`)}</ul>` : ''}
         ${edit ? html`<form method="post" action="/admin/jobs/${j.id}/files" enctype="multipart/form-data" class="row-form">${csrfField(req)}<select name="label" aria-label="Document type">${options(DOC_LABELS, 'Job document')}</select><input type="file" name="files" multiple required><button class="btn btn-sm">Upload</button></form>` : ''}</section>
+      ${require('./integrations').docRefsSection(req, j, edit)}
+      ${imported ? html`<p class="small muted">Imported ${fmtDateTime(imported.imported_at)} from ${imported.integration_key === 'smartmoving' ? 'a SmartMoving export' : 'a spreadsheet'}${imported.external_ref ? ` (reference ${imported.external_ref})` : ''}.</p>` : ''}
       <section class="card"><h2>Schedule change history</h2>${changes.length ? html`<ul class="timeline">${changes.map((c) => html`<li><span class="muted small">${fmtDateTime(c.at)} · ${c.legal_name ? displayName(c) : 'System'}</span><div><b>${c.kind}</b> ${c.detail || ''}</div></li>`)}</ul>` : empty('No changes.')}</section>` : ''}`,
   });
 });
@@ -256,7 +260,10 @@ r.get('/admin/jobs/import', perm('schedule.manage'), (req, res) => {
     <p class="muted">Paste rows exported from SmartMoving or a spreadsheet, one job per line, with these columns separated by commas or tabs. The first line can be a header.</p>
     <pre class="small">job_ref, job_date (YYYY-MM-DD), report_time (HH:MM), job_type, location, est_hours, customer_name, address, instructions</pre>
     <p class="small muted">Job type must match one of: ${JOB_TYPES.join(', ')}. Location must match a location name. Crew is assigned afterwards. Jobs with a SmartMoving reference that already exists are skipped.</p>
-    <form method="post" action="/admin/jobs/import" class="card stack">${csrfField(req)}<textarea name="rows" rows="10" required maxlength="200000"></textarea><div><button class="btn btn-primary">Import</button></div></form>`,
+    <form method="post" action="/admin/jobs/import" class="card stack">${csrfField(req)}
+      ${field('Where the rows came from', html`<select name="system"><option value="smartmoving">SmartMoving export</option><option value="spreadsheet">Another spreadsheet</option></select>`)}
+      <textarea name="rows" rows="10" required maxlength="200000" aria-label="Rows to import"></textarea><div><button class="btn btn-primary">Import</button></div></form>
+    <p class="small muted">Every import is recorded under Integrations with what was created and any problems.</p>`,
   });
 });
 function splitRow(line) {
@@ -274,6 +281,8 @@ r.post('/admin/jobs/import', perm('schedule.manage'), (req, res) => {
   const locs = db.prepare('SELECT id, name FROM locations').all(); const scope = ops.scopeOf(db, req.user);
   const lines = String(req.body.rows || '').split(/\r?\n/).filter((l) => l.trim()).slice(0, 500);
   const made = []; const errs = [];
+  const system = req.body.system === 'spreadsheet' ? 'spreadsheet' : 'smartmoving';
+  const I = require('../integrations');
   db.transaction(() => {
     lines.forEach((line, i) => {
       const [ref, date, time, type, loc, hours, cust, addr, instr] = splitRow(line);
@@ -286,10 +295,13 @@ r.post('/admin/jobs/import', perm('schedule.manage'), (req, res) => {
       const id = Number(db.prepare(`INSERT INTO jobs (number, job_ref, job_date, report_time, job_type, location_id, est_hours, customer_name, addresses, instructions, source, created_by, created_at, updated_at)
         VALUES (?,?,?,?,?,?,?,?,?,?,'Imported',?,?,?)`).run(svc.nextNumber('jobs', 'JOB-', 6), ref || null, date, ops.hhmm(time), jt, l.id, ops.num(hours, 200), cust || null, addr || null, instr || null, req.user.id, now, now).lastInsertRowid);
       change(db, id, req.user.id, 'created', 'Imported');
-      made.push(id);
+      made.push([id, ref]);
     });
+    const ev = I.logEvent(db, 'smartmoving', { kind: 'import', direction: 'in', status: errs.length ? (made.length ? 'partial' : 'error') : 'ok', records: made.length, problems: errs.length,
+      message: `Jobs imported from ${system === 'smartmoving' ? 'a SmartMoving export' : 'a spreadsheet'} (manual, no live connection)`, detail: errs.join('\n'), user: req.user });
+    made.forEach(([id, ref]) => I.recordImported(db, ev, system === 'smartmoving' ? 'smartmoving' : 'spreadsheet', 'job', id, ref, req.user.id));
   })();
-  audit.log(req, 'job.imported', { entityType: 'job', after: { created: made.length, problems: errs.length } });
+  audit.log(req, 'job.imported', { entityType: 'job', after: { created: made.length, problems: errs.length, system } });
   res.flash(errs.length ? 'error' : 'ok', `Imported ${made.length} job${made.length === 1 ? '' : 's'}.${errs.length ? ` ${errs.slice(0, 6).join('. ')}${errs.length > 6 ? '…' : ''}` : ''}`);
   res.redirect('/admin/schedule');
 });

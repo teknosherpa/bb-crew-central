@@ -1,7 +1,7 @@
 'use strict';
 // Phase 2 reports: documents, forms, requests, notifications, retention.
 // Route modules are required lazily inside run() to avoid load-order cycles.
-const { fmtDate, fmtDateTime, pacificDayStartUtc, pacificDayEndUtc, pacificToday, displayName } = require('../util');
+const { fmtDate, fmtDateTime, pacificDayStartUtc, pacificDayEndUtc, pacificToday, utcToPacificLocal, displayName } = require('../util');
 
 const docs = () => require('../routes/documents');
 const forms = () => require('../routes/forms');
@@ -191,7 +191,7 @@ const REPORTS = [
       const list = db.prepare(`SELECT * FROM forms WHERE recurrence <> 'none' AND status <> 'draft' ${f.form ? 'AND id = ?' : ''} ORDER BY title`).all(...(f.form ? [f.form] : []));
       const rows = [];
       for (const fm of list) {
-        const started = fm.activated_at ? fm.activated_at.slice(0, 10) : null;
+        const started = fm.activated_at ? utcToPacificLocal(fm.activated_at).slice(0, 10) : null;
         const users = db.prepare(`SELECT id, legal_name, preferred_name, employee_number, primary_location_id, created_at, status FROM users WHERE id IN (${svc.resolveAudience(fm.id, 'form').map(Number).join(',') || 0})
           ${f.location ? 'AND (primary_location_id = ? OR id IN (SELECT user_id FROM user_locations WHERE location_id = ?))' : ''} ORDER BY legal_name`).all(...(f.location ? [f.location, f.location] : []));
         const periods = F.periodsBetween(started && started > from ? started : from, to, fm.recurrence);

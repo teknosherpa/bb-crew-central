@@ -13,7 +13,7 @@ This follows Part Nine of the [master specification](SPEC.md). The spec stays th
 | 5. Training & Company Culture | **Built** |
 | 6. UTC Audit & Compliance Center | **Built** |
 | 7. Employee Experience & Launch | **Built** |
-| 8. External Integrations | Next (each needs ownership authorization) |
+| 8. External Integrations | **Built** (framework, calendar feed, imports and exports; live SmartMoving, Google Business Profile, payroll and accounting links wait on API access and ownership authorization) |
 
 ## What Phase 1 includes
 
@@ -131,5 +131,12 @@ Limitations: the app does not know which regulations apply to BackBreakersNW. Ow
 
 Ownership must still: write and approve the emergency procedures, enter emergency contacts, decide who holds the sensitive-feedback and disciplinary permissions, and work through the Launch readiness page before real employee information is entered.
 
-## Next up (Phase 8)
-External integrations, each only after ownership authorizes it and provides access: SmartMoving, Google Business Profile, Google Calendar, payroll and accounting.
+## What Phase 8 includes
+- **Integrations center** (Admin, then Integrations): every outside connection (SmartMoving, Google Calendar, Google Business Profile, payroll, accounting, cloud storage, fleet software) with its purpose, exactly what it shares, whether a live link exists, which container settings it needs (shown as set or not set, never the value), and a permanent history. Each connection starts off. An Owner must record an authorization (reason and the information it may use) and a six-point security review before it can be turned on; it can be paused, and withdrawing authorization turns it off at once. Integration history cannot be edited or deleted.
+- **Google Calendar (and Apple Calendar, Outlook) feed:** once an Owner turns it on, each employee can create a private, read-only calendar link for their own assignments and approved time off. Only job date, report time, job type, reporting location, role and job number are sent. Customer names, addresses and notes are never included. Links are stored only as a hash, can be replaced or turned off by the employee, and all stop working if the connection is paused or withdrawn.
+- **SmartMoving, without a live link yet:** job imports now record where the rows came from, what was created and every problem, and each imported job shows its source. Jobs can reference SmartMoving estimates, revised estimates, bills of lading, inventories, customer authorizations and other transportation documents by number and https link, with an optional copy. References are never deleted; removal needs a reason. Management can choose which documents every completed job should have.
+- **Payroll and accounting exports:** a Payroll Time-Off Export (approved leave by pay period, Crew Rewards never included) and an Accounting Cost Export (maintenance parts and labor, reward fulfillment costs). Each download is recorded in the integration history.
+- 9 new reports: integration status, integration activity, synchronization history, synchronization errors, imported record history, external document references, missing external documentation, and the two exports.
+- Fixed: the missing-inspection and missing-checklist reports used the UTC date for when a vehicle or checklist started, so in the evening (Pacific) a vehicle added that day was briefly left out.
+
+Not built, on purpose: a live SmartMoving connection needs SmartMoving to grant BackBreakersNW API access and documentation; Google Business Profile needs Google's API approval and a sign-in client created by the account owner; direct payroll and accounting links depend on which providers the company uses. Nothing is simulated in the meantime.

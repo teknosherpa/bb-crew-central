@@ -192,6 +192,7 @@ r.get('/reports/:key/download', async (req, res, next) => {
     const f = parseFilters(def, req.query);
     const result = runReport(req, def, f);
     const number = recordRun(req, def, format, f, result.rows.length);
+    if (def.integration) require('../integrations').logEvent(req.app.locals.db, def.integration, { kind: 'export', direction: 'out', records: result.rows.length, message: `${def.title} downloaded (${format.toUpperCase()}, ${number})`, user: req.user });
     const m = meta(req, def, f, number);
     const base = fileBase(def.title, number);
     res.set('Cache-Control', 'private, no-store');

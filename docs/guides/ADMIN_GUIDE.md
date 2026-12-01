@@ -46,6 +46,15 @@ Disciplinary records are written by a person, never created automatically.
 - **Procedures:** Crew Central starts with 12 procedure titles but **no instructions**. Management must write each one. A procedure can only be published by someone with emergency approval permission, after confirming it was reviewed and approved. Employees are asked to acknowledge each new version.
 - **Safety check-ins:** start one during an emergency or as a drill. Affected employees get an urgent notice and report Safe, Need help or Not affected. Watch the status board and record answers for people who call in. End the check-in with a note. Crew Central never tracks location.
 
+## Integrations
+
+**Admin, then Integrations** lists every outside system. Each one starts off. To turn one on, an Owner records why the company wants it and what information it may use, then ticks all six security review items. Only connections that really exist can be turned on; the others say "Manual for now" and explain what is needed.
+
+- **Calendar feed:** when it is on, employees open **My schedule, then Add my schedule to Google Calendar or my phone**. Customer details are never sent.
+- **SmartMoving:** until a live connection exists, import jobs from a SmartMoving export (Schedule, then Import jobs) and reference estimates, bills of lading and customer authorizations on each job. Choose which documents every completed job should have on the Integrations page.
+- **Payroll and accounting:** download the Payroll Time-Off Export and the Accounting Cost Export from Reports. Crew Rewards are never part of payroll.
+- Passwords and keys for outside systems go only in the container settings on the server, never in Crew Central, email or messages.
+
 ## Reports
 
 Every report can be viewed on screen or downloaded as PDF, spreadsheet or CSV. Phase 7 adds employee feedback reports, emergency reports, the confidential disciplinary register and the **Consolidated Employee Activity Report** (one employee's whole history in date order). Downloads are logged.

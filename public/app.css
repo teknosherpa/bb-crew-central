@@ -400,3 +400,11 @@ fieldset.plain { border: 0; padding: 0; margin: 0; min-width: 0; }
 .my-workday .ann-card { border-left: 4px solid var(--lime); }
 .bottomnav a { min-width: 0; } .bottomnav a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 @media print { .discipline-record { border-left: 0; } .emergency-checkin form { display: none; } }
+
+/* Phase 8: integrations */
+.int-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; margin-bottom: 16px; }
+a.int-card { display: block; color: var(--text); text-decoration: none; margin: 0; }
+a.int-card:hover { border-color: var(--blue); }
+a.int-card h2 { color: var(--blue); margin: 0 0 6px; font-size: 1.1rem; }
+a.int-card p { margin: 6px 0; }
+@media (prefers-color-scheme: dark) { a.int-card h2 { color: var(--lime); } }
