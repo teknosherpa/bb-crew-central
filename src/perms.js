@@ -44,6 +44,7 @@ const PERMISSIONS = {
   'emergency.approve': 'Approve and publish emergency procedure guides (Owner by default)',
   'discipline.manage': 'Write, issue and view disciplinary records in employee files',
   'integrations.manage': 'Authorize, turn on, pause and run outside connections such as SmartMoving and Google Calendar (Owner only)',
+  'calendar.company': 'Subscribe to the company job calendar, which shows every scheduled job and its crew (Owners and Administrators by default)',
   'integrations.view': 'See integration status, sync history, imported records and external document reports',
   'holds.manage': 'Place and release preservation holds (Owner only)',
   'retention.manage': 'Set record retention policies and record disposal authorizations (Owner only)',
@@ -66,7 +67,7 @@ const DEFAULT_ROLES = [
       'timeoff.review', 'schedule.view', 'schedule.manage', 'incidents.manage', 'scope.manage',
       'training.manage', 'training.verify', 'messages.manage', 'messages.urgent', 'rewards.manage',
       'compliance.view', 'compliance.manage', 'audits.manage', 'drivers.view', 'drivers.manage',
-      'feedback.manage', 'emergency.manage', 'discipline.manage', 'integrations.view'],
+      'feedback.manage', 'emergency.manage', 'discipline.manage', 'integrations.view', 'calendar.company'],
   },
   {
     key: 'manager', name: 'Manager / Crew Lead', rank: 50,

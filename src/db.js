@@ -1471,6 +1471,14 @@ CREATE TABLE IF NOT EXISTS calendar_feeds (
   created_at TEXT NOT NULL, last_access_at TEXT, access_count INTEGER NOT NULL DEFAULT 0
 );
 
+-- Company job calendar link (every job), for people with calendar.company. Only a hash of the link's secret is stored.
+CREATE TABLE IF NOT EXISTS company_calendar_feeds (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id),
+  token_hash TEXT NOT NULL UNIQUE,
+  include_customer INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL, last_access_at TEXT, access_count INTEGER NOT NULL DEFAULT 0
+);
+
 -- SmartMoving read-only sync: crew member matching (confirmed by a person) and monthly API call counts.
 CREATE TABLE IF NOT EXISTS sm_crew_members (
   sm_id TEXT PRIMARY KEY,
@@ -1822,6 +1830,12 @@ function seedSystem(db) {
       if (!cols('job_crew').includes('source')) db.exec('ALTER TABLE job_crew ADD COLUMN source TEXT');
       db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_jobs_external ON jobs(external_id) WHERE external_id IS NOT NULL');
       db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (10, ?)').run(now);
+    }
+    // Migration 11: company job calendar permission for Administrators (Owners have every permission).
+    if (!db.prepare('SELECT 1 FROM schema_migrations WHERE version = 11').get()) {
+      const admin = db.prepare("SELECT id FROM roles WHERE key = 'admin'").get();
+      if (admin) insPerm.run(admin.id, 'calendar.company');
+      db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (11, ?)').run(now);
     }
     const insInt = db.prepare('INSERT OR IGNORE INTO integrations (key, updated_at) VALUES (?, ?)');
     INTEGRATION_KEYS.forEach((k) => insInt.run(k, now));

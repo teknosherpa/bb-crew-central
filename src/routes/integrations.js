@@ -164,7 +164,7 @@ r.post('/admin/integrations/:key/revoke', MANAGE, ownerAction((req, def, x) => {
   if (!x.authorized_at || x.status === 'revoked') throw new HttpError(400, 'It is not authorized.');
   db.transaction(() => {
     db.prepare("UPDATE integrations SET status = 'revoked', updated_at = ? WHERE key = ?").run(nowIso(), x.key);
-    if (x.key === 'google_calendar') db.prepare('DELETE FROM calendar_feeds').run();
+    if (x.key === 'google_calendar') { db.prepare('DELETE FROM calendar_feeds').run(); db.prepare('DELETE FROM company_calendar_feeds').run(); }
   })();
   I.logEvent(db, x.key, { kind: 'revoked', user: req.user, message: reason });
   audit.log(req, 'integration.revoked', { entityType: 'integration', entityId: x.key, reason, before: { status: x.status }, after: { status: 'revoked' } });
@@ -359,6 +359,7 @@ function calendarPage(req, res, fresh = null) {
       <form method="post" action="/calendar/link" class="stack">${csrfField(req)}<label class="check"><input type="checkbox" name="include_timeoff" value="1" ${!f || f.include_timeoff ? 'checked' : ''}> Include my approved time off</label>
         <div class="btn-row"><button class="btn btn-primary" ${f ? confirmAttr('Make a new link? The old link stops working and you will need to add the new one to your calendar.') : ''}>${f ? 'Make a new link' : 'Create my calendar link'}</button></div></form>
       ${f ? html`<form method="post" action="/calendar/link/delete">${csrfField(req)}<button class="btn btn-quiet">Turn off my calendar link</button></form>` : ''}</section>
+    ${has(req, 'calendar.company') ? html`<section class="card"><h2>Company job calendar</h2><p>See every scheduled job, not just yours, in your calendar app. <a class="btn btn-sm" href="/calendar/company">Set up the company job calendar</a></p></section>` : ''}
     <section class="card"><h2>How to add it</h2>
       <h3>Google Calendar</h3><ol><li>On a computer, open Google Calendar.</li><li>Next to "Other calendars", choose the plus sign, then "From URL".</li><li>Paste your link and choose "Add calendar". It appears on your phone too.</li></ol>
       <h3>iPhone</h3><ol><li>Open Settings, then Calendar, then Accounts, then Add Account, then Other.</li><li>Choose "Add Subscribed Calendar", paste your link and save.</li></ol>
@@ -414,6 +415,88 @@ function buildIcs(db, user, includeTimeoff, base) {
   L.push('END:VCALENDAR');
   return { text: `${L.map(fold).join('\r\n')}\r\n`, count: jobs.length };
 }
+
+// ================= Company job calendar (every job; Owners and Administrators by default) =================
+const COMPANY = perm('calendar.company');
+const roleHas = (db, user, p) => user.role_key === 'owner' || !!db.prepare('SELECT 1 FROM role_permissions WHERE role_id = ? AND permission = ?').get(user.role_id, p);
+function companyCalendarPage(req, res, fresh = null) {
+  const { db } = req.app.locals;
+  const on = I.isActive(db, 'google_calendar');
+  const f = db.prepare('SELECT * FROM company_calendar_feeds WHERE user_id = ?').get(req.user.id);
+  res.page({
+    title: 'Company job calendar',
+    body: html`<p><a href="/calendar">← My calendar</a></p><h1>Company job calendar</h1>
+    ${!on ? html`<section class="card">${empty('Calendar links are not turned on yet. An Owner turns them on under Integrations, then Google Calendar.')}</section>` : html`
+    <section class="card stack"><p>A private, read-only link that shows <b>every</b> job in the Crew Central schedule (including jobs brought in from SmartMoving) in Google Calendar, Apple Calendar or Outlook. Only people with the company job calendar permission (Owners and Administrators by default) can create one, and it stops working if that permission is removed or the person is no longer active.</p>
+      <p class="small">Each job shows its number, SmartMoving job number, job type, status, report time or customer arrival window, estimated hours, location, truck and assigned crew with their roles. Cancelled jobs stay on the calendar marked CANCELLED. Jobs from 30 days ago to 6 months ahead are included.</p>
+      ${fresh ? html`<div class="flash flash-ok"><p><b>Your private company calendar link:</b></p><p class="receipt-code">${fresh}</p><p class="small">Copy it now. For safety it is shown only once. Anyone with this link can see the whole company schedule, so never share it.</p></div>` : ''}
+      ${f ? html`<p>${pill('Link created', 'ok')} ${fmtDateTime(f.created_at)}${f.include_customer ? ' · includes customer details' : ''}${f.last_access_at ? ` · last read by your calendar ${fmtDateTime(f.last_access_at)}` : ' · not used yet'}</p>` : ''}
+      <form method="post" action="/calendar/company/link" class="stack">${csrfField(req)}
+        <label class="check"><input type="checkbox" name="include_customer" value="1" ${f && f.include_customer ? 'checked' : ''}> Include customer names and job addresses, where Crew Central has them</label>
+        <p class="small muted">Leave this off unless you need it: customer details would then be stored by your calendar provider (for example Google). Customer details are only in Crew Central if they were entered by hand or the SmartMoving setting to bring them in is on.</p>
+        <div class="btn-row"><button class="btn btn-primary" ${f ? confirmAttr('Make a new link? The old link stops working and you will need to add the new one to your calendar.') : ''}>${f ? 'Make a new link' : 'Create company calendar link'}</button></div></form>
+      ${f ? html`<form method="post" action="/calendar/company/link/delete">${csrfField(req)}<button class="btn btn-quiet">Turn off my company calendar link</button></form>` : ''}</section>
+    <section class="card"><h2>How to add it</h2><p>The same way as a personal schedule link: in Google Calendar on a computer, next to "Other calendars" choose the plus sign, then "From URL", paste the link and choose "Add calendar". On an iPhone: Settings, Calendar, Accounts, Add Account, Other, Add Subscribed Calendar.</p>
+      <p class="small muted">Calendar apps check for changes on their own schedule (Google can take several hours). For the latest, use the Schedule page in Crew Central.</p></section>`}`,
+  });
+}
+r.get('/calendar/company', COMPANY, (req, res) => companyCalendarPage(req, res));
+r.post('/calendar/company/link', COMPANY, (req, res, next) => {
+  const { db, audit, settings } = req.app.locals;
+  if (!I.isActive(db, 'google_calendar')) return next(new HttpError(400, 'Calendar links are not turned on.'));
+  const token = I.newFeedToken(); const inc = req.body.include_customer ? 1 : 0;
+  db.prepare('INSERT INTO company_calendar_feeds (user_id, token_hash, include_customer, created_at) VALUES (?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET token_hash = excluded.token_hash, include_customer = excluded.include_customer, created_at = excluded.created_at, last_access_at = NULL, access_count = 0')
+    .run(req.user.id, I.feedHash(token), inc, nowIso());
+  audit.log(req, 'company_calendar_feed.created', { entityType: 'user', entityId: req.user.id, after: { include_customer: !!inc } });
+  I.logEvent(db, 'google_calendar', { kind: 'settings', user: req.user, message: `Company job calendar link created${inc ? ' (with customer details)' : ''}` });
+  const base = (process.env.APP_URL || settings().app_url || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
+  res.set('Cache-Control', 'no-store');
+  companyCalendarPage(req, res, `${base}/calendar/feed/${token}.ics`);
+});
+r.post('/calendar/company/link/delete', login, (req, res) => {
+  const { db, audit } = req.app.locals;
+  db.prepare('DELETE FROM company_calendar_feeds WHERE user_id = ?').run(req.user.id);
+  audit.log(req, 'company_calendar_feed.deleted', { entityType: 'user', entityId: req.user.id });
+  res.flash('ok', 'Your company calendar link is turned off.');
+  res.redirect(has(req, 'calendar.company') ? '/calendar/company' : '/calendar');
+});
+function buildCompanyIcs(db, includeCustomer, base) {
+  const ROLE = { lead: 'Crew lead', driver: 'Driver', crew: 'Crew' };
+  const from = ops.addDays(pacificToday(), -30); const to = ops.addDays(pacificToday(), 180);
+  const jobs = db.prepare(`SELECT j.*, l.name location_name, v.unit_number, v.name vehicle_name FROM jobs j LEFT JOIN locations l ON l.id = j.location_id LEFT JOIN vehicles v ON v.id = j.vehicle_id
+    WHERE j.job_date BETWEEN ? AND ? ORDER BY j.job_date, j.report_time`).all(from, to);
+  const crewQ = db.prepare(`SELECT c.role, u.legal_name, u.preferred_name FROM job_crew c JOIN users u ON u.id = c.user_id WHERE c.job_id = ? AND c.removed_at IS NULL
+    ORDER BY CASE c.role WHEN 'lead' THEN 0 WHEN 'driver' THEN 1 ELSE 2 END, u.legal_name`);
+  const stamp = icsTime(nowIso());
+  const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//BackBreakersNW//Crew Central//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', `X-WR-CALNAME:${icsEsc('BackBreakersNW company jobs')}`, 'X-WR-TIMEZONE:America/Los_Angeles', 'REFRESH-INTERVAL;VALUE=DURATION:PT1H', 'X-PUBLISHED-TTL:PT1H'];
+  for (const j of jobs) {
+    const crew = crewQ.all(j.id);
+    L.push('BEGIN:VEVENT', `UID:company-job-${j.id}@crew-central`, `DTSTAMP:${stamp}`, `LAST-MODIFIED:${icsTime(j.updated_at)}`);
+    if (j.report_time) {
+      const start = pacificLocalToUtc(`${j.job_date}T${j.report_time}`);
+      const end = new Date(Date.parse(start) + Math.round((j.est_hours || 1) * 3600e3)).toISOString();
+      L.push(`DTSTART:${icsTime(start)}`, `DTEND:${icsTime(end)}`);
+    } else L.push(`DTSTART;VALUE=DATE:${j.job_date.replace(/-/g, '')}`, `DTEND;VALUE=DATE:${ops.addDays(j.job_date, 1).replace(/-/g, '')}`);
+    const title = `${j.status === 'cancelled' ? 'CANCELLED: ' : j.status === 'completed' ? 'Done: ' : ''}${j.job_type}${j.job_ref ? ` ${j.job_ref}` : ''}${includeCustomer && j.customer_name ? ` · ${j.customer_name}` : ''}${crew.length ? ` (${crew.length} crew)` : ' (no crew yet)'}`;
+    const lines = [
+      `${j.number}${j.job_ref ? ` · SmartMoving ${j.job_ref}` : ''} · ${j.status === 'scheduled' ? 'Scheduled' : j.status === 'completed' ? 'Completed' : 'Cancelled'}`,
+      j.report_time ? `Report time ${j.report_time}` : 'Report time not set yet',
+      j.arrival_window ? `Customer arrival window ${j.arrival_window}` : '',
+      j.est_hours ? `Estimated ${j.est_hours} hours` : '',
+      `Location: ${j.report_location || j.location_name || 'not set'}`,
+      `Truck: ${j.unit_number ? `${j.unit_number} ${j.vehicle_name}` : 'not assigned'}`,
+      `Crew: ${crew.length ? crew.map((c) => `${displayName(c)} (${ROLE[c.role]})`).join(', ') : 'none assigned'}`,
+      includeCustomer && j.customer_name ? `Customer: ${j.customer_name}` : '',
+      includeCustomer && j.addresses ? `Addresses: ${j.addresses}` : '',
+      base ? `Details: ${base}/jobs/${j.id}` : '',
+      'Crew Central is the official schedule.',
+    ].filter(Boolean);
+    L.push(`SUMMARY:${icsEsc(title)}`, `LOCATION:${icsEsc(includeCustomer && j.addresses ? j.addresses.split(/\r?\n/)[0] : (j.report_location || j.location_name || ''))}`, `DESCRIPTION:${icsEsc(lines.join('\n'))}`,
+      `STATUS:${j.status === 'cancelled' ? 'CANCELLED' : 'CONFIRMED'}`, 'TRANSP:TRANSPARENT', 'END:VEVENT');
+  }
+  L.push('END:VCALENDAR');
+  return { text: `${L.map(fold).join('\r\n')}\r\n`, count: jobs.length };
+}
 // Public by design: calendar apps cannot sign in. The secret link is the only key, and it works only while the
 // connection is on and the employee is active.
 r.get('/calendar/feed/:file', (req, res) => {
@@ -421,8 +504,23 @@ r.get('/calendar/feed/:file', (req, res) => {
   const token = String(req.params.file || '').replace(/\.ics$/, '');
   const notFound = () => res.status(404).type('text').send('Not found');
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return notFound();
-  const f = db.prepare('SELECT * FROM calendar_feeds WHERE token_hash = ?').get(I.feedHash(token));
-  if (!f || !I.isActive(db, 'google_calendar')) return notFound();
+  if (!I.isActive(db, 'google_calendar')) return notFound();
+  const hash = I.feedHash(token);
+  const cf = db.prepare('SELECT * FROM company_calendar_feeds WHERE token_hash = ?').get(hash);
+  if (cf) {
+    // Checked on every read: the person must still be active and still hold the company calendar permission.
+    const u = db.prepare("SELECT u.id, u.legal_name, u.preferred_name, u.role_id, r.key role_key FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = ? AND u.status = 'active'").get(cf.user_id);
+    if (!u || !roleHas(db, u, 'calendar.company')) return notFound();
+    const base = (process.env.APP_URL || settings().app_url || '').replace(/\/$/, '');
+    const out = buildCompanyIcs(db, !!cf.include_customer, base);
+    const now = nowIso();
+    if (!cf.last_access_at || cf.last_access_at.slice(0, 10) !== now.slice(0, 10)) I.logEvent(db, 'google_calendar', { kind: 'feed', direction: 'out', records: out.count, message: `Company job calendar read by ${displayName(u)}'s calendar`, label: 'Calendar app' });
+    db.prepare('UPDATE company_calendar_feeds SET last_access_at = ?, access_count = access_count + 1 WHERE user_id = ?').run(now, cf.user_id);
+    res.set('Cache-Control', 'private, max-age=900'); res.set('X-Robots-Tag', 'noindex');
+    return res.type('text/calendar; charset=utf-8').send(out.text);
+  }
+  const f = db.prepare('SELECT * FROM calendar_feeds WHERE token_hash = ?').get(hash);
+  if (!f) return notFound();
   const user = db.prepare("SELECT id, legal_name, preferred_name FROM users WHERE id = ? AND status = 'active'").get(f.user_id);
   if (!user) return notFound();
   const base = (process.env.APP_URL || settings().app_url || '').replace(/\/$/, '');

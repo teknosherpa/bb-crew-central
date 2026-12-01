@@ -35,7 +35,7 @@ const INTEGRATIONS = {
     purpose: 'Lets each employee see their own Crew Central assignments in Google Calendar, Apple Calendar or Outlook.',
     manual: ['Employees can always see their schedule in Crew Central.'],
     needs: 'Works without a Google account connection: each employee gets a private, read-only calendar link they add to their own calendar app. Turn it on below once authorized.',
-    shares: 'Sent to the employee\'s own calendar app: job date, report time, job type, reporting location, crew role and job number, and (if they choose) their approved time off. Customer names, addresses, phone numbers and notes are never included.',
+    shares: 'Sent to the employee\'s own calendar app: job date, report time, job type, reporting location, crew role and job number, and (if they choose) their approved time off. Customer names, addresses, phone numbers and notes are never included. Owners and Administrators can also create a company job calendar link showing every job with its crew and truck; customer names and addresses are added to that one only if the person creating it chooses to.',
   },
   google_business: {
     name: 'Google Business Profile', live: false, env: ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'],
