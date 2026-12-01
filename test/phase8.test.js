@@ -23,7 +23,8 @@ test('every connection starts off; only an Owner can authorize; nothing turns on
 
   const owner = await as(t.base, 'owner');
   const page = await owner.get('/admin/integrations/smartmoving');
-  assert.match(page.text, /Manual for now/);
+  assert.match(page.text, /Live connection available/);
+  assert.match((await owner.get('/admin/integrations/payroll')).text, /Manual for now/);
   assert.match(page.text, /SMARTMOVING_API_KEY/);
   assert.equal((await owner.post('/admin/integrations/google_calendar/activate', {})).status, 400, 'cannot turn on before authorization');
   assert.equal((await owner.post('/admin/integrations/google_calendar/authorize', { note: 'Crew asked for calendar sync', scope: 'Job date, time, type' })).status, 400, 'authorization box required');
@@ -35,7 +36,7 @@ test('every connection starts off; only an Owner can authorize; nothing turns on
   assert.equal((await owner.post('/admin/integrations/google_calendar/activate', {})).status, 302);
   assert.equal(intRow('google_calendar').status, 'active');
 
-  // SmartMoving has no live connection, so it can be authorized but never turned on.
+  // SmartMoving cannot be turned on until its API key is set in the container (not set in tests).
   await owner.post('/admin/integrations/smartmoving/authorize', { note: 'Evaluate API', scope: 'Jobs', confirm: '1' });
   await owner.post('/admin/integrations/smartmoving/security', { checks: ALL_CHECKS });
   assert.equal((await owner.post('/admin/integrations/smartmoving/activate', {})).status, 400);

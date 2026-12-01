@@ -13,7 +13,7 @@ This follows Part Nine of the [master specification](SPEC.md). The spec stays th
 | 5. Training & Company Culture | **Built** |
 | 6. UTC Audit & Compliance Center | **Built** |
 | 7. Employee Experience & Launch | **Built** |
-| 8. External Integrations | **Built** (framework, calendar feed, imports and exports; live SmartMoving, Google Business Profile, payroll and accounting links wait on API access and ownership authorization) |
+| 8. External Integrations | **Built** (framework, calendar feed, imports and exports, read-only SmartMoving sync; Google Business Profile, payroll and accounting links wait on API access and ownership authorization) |
 
 ## What Phase 1 includes
 
@@ -68,7 +68,7 @@ This follows Part Nine of the [master specification](SPEC.md). The spec stays th
 15. **Which days need inspections.** By default Monday to Saturday (Company Settings, `default_inspection_days`), overridable per vehicle. The missing-inspection report compares these days against the records and the vehicle's status history; out-of-service and retired days are skipped. It reports gaps, and never creates or fills in inspections.
 16. **Equipment checklists don't charge employees.** Missing or damaged equipment creates a discrepancy for management and, for consumables, a restocking request. Nothing assigns cost or responsibility to an employee.
 17. **QR labels need APP_URL.** Labels encode `APP_URL/v/<code>`. Set `APP_URL` to the Cloudflare Tunnel address before printing labels; scanning always requires sign-in. A label can be reissued from the vehicle page if one is lost.
-18. **Jobs are entered by hand until SmartMoving is connected (Phase 8).** Jobs can be typed in or pasted from a SmartMoving export (CSV or tab-separated) under Schedule → Import. Nothing is pulled from SmartMoving automatically.
+18. **SmartMoving sync is read-only and needs the API key.** Until it is set up and turned on, jobs are typed in or pasted from a SmartMoving export under Schedule → Import. Trucks, report times and crew lead/driver roles are always set in Crew Central.
 19. **Scope change thresholds need ownership confirmation.** The 125% authorization threshold, the 110% early warning, and the 8-step crew instructions are in Company Settings → Operations policies. They are starting values only; confirm them against UTC rules and company policy before relying on them.
 20. **Injury and medical details are Owner-only by default.** The `incidents.medical` permission controls who sees injury descriptions and medical treatment. Grant it to other roles only after deciding who has a need to know.
 21. **Leave balances are entered manually.** Until payroll is connected (Phase 8), managers enter balances by hand. The app never auto-denies protected leave (sick leave by default, configurable); denying a protected category needs an explicit confirmation and reason.
@@ -139,4 +139,6 @@ Ownership must still: write and approve the emergency procedures, enter emergenc
 - 9 new reports: integration status, integration activity, synchronization history, synchronization errors, imported record history, external document references, missing external documentation, and the two exports.
 - Fixed: the missing-inspection and missing-checklist reports used the UTC date for when a vehicle or checklist started, so in the evening (Pacific) a vehicle added that day was briefly left out.
 
-Not built, on purpose: a live SmartMoving connection needs SmartMoving to grant BackBreakersNW API access and documentation; Google Business Profile needs Google's API approval and a sign-in client created by the account owner; direct payroll and accounting links depend on which providers the company uses. Nothing is simulated in the meantime.
+- **SmartMoving live sync (read-only):** uses SmartMoving's published External API v1 with a key kept only in the SMARTMOVING_API_KEY container setting. Brings in upcoming jobs (2 days back to 14 days ahead), job numbers, dates, job types, estimated hours, arrival windows, assigned crew, completion, cancellation and document names. Crew members are matched by identical email or by hand. Customer names and addresses only if turned on. Trucks, report times and crew lead/driver roles stay in Crew Central. Hourly from 6 AM to 8 PM plus Sync now, with a monthly request limit (default 15,000, under the free plan's 20,000). Every run is recorded in the integration history and sync reports. Nothing is written to SmartMoving.
+
+Not built, on purpose: Google Business Profile needs Google's API approval and a sign-in client created by the account owner; direct payroll and accounting links depend on which providers the company uses. Nothing is simulated in the meantime.

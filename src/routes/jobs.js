@@ -107,7 +107,7 @@ r.get('/jobs/:id', login, (req, res, next) => {
     ${conflictList(cs)}
     ${me && j.status === 'scheduled' ? html`<section class="card">${me.ack_at ? html`<p>${pill('Acknowledged', 'ok')} You acknowledged this assignment ${fmtDateTime(me.ack_at)}.</p>` : html`<form method="post" action="/jobs/${j.id}/ack" class="row-form">${csrfField(req)}<span>Please confirm you've seen this assignment.</span><button class="btn btn-primary">Acknowledge assignment</button></form>`}</section>` : ''}
     <div class="cols"><section class="card"><h2>When and where</h2><dl class="kv">
-      <dt>Report time</dt><dd>${j.report_time ? ops.fmtTime(j.report_time) : 'Not set'}</dd><dt>Report to</dt><dd>${j.report_location || j.location_name || ''}</dd>
+      <dt>Report time</dt><dd>${j.report_time ? ops.fmtTime(j.report_time) : 'Not set'}</dd>${j.arrival_window ? html`<dt>Customer arrival window</dt><dd>${j.arrival_window} <span class="small muted">(SmartMoving)</span></dd>` : ''}<dt>Report to</dt><dd>${j.report_location || j.location_name || ''}</dd>
       <dt>Estimated duration</dt><dd>${j.est_hours ? `${j.est_hours} hours` : ''}</dd><dt>Vehicle</dt><dd>${j.vehicle_id ? html`<a href="/fleet/${j.vehicle_id}">Unit ${j.unit_number}</a> · ${j.vehicle_name}${['out_of_service', 'retired'].includes(j.vehicle_status) ? html` ${pill('Out of service', 'critical')}` : ''}` : 'None'}</dd></dl></section>
       <section class="card"><h2>Crew</h2><ul class="plain">${crew.map((c) => html`<li><b>${displayName(c)}</b> · ${ROLE[c.role]}${mgr ? html` · ${c.ack_at ? pill('Acknowledged', 'ok') : pill('Not acknowledged', 'important')}` : ''}</li>`)}</ul>${crew.length ? '' : empty('Nobody assigned yet.')}</section></div>
     <section class="card"><h2>Customer and addresses</h2>${showCust ? html`<dl class="kv"><dt>Customer</dt><dd>${j.customer_name || ''}</dd>
@@ -127,6 +127,7 @@ r.get('/jobs/:id', login, (req, res, next) => {
         ${docs.length ? html`<ul class="plain">${docs.map((d) => html`<li><a href="/files/${d.id}" target="_blank" rel="noopener">${d.original_name}</a> · ${d.label || ''} · ${fmtDateTime(d.uploaded_at)}</li>`)}</ul>` : ''}
         ${edit ? html`<form method="post" action="/admin/jobs/${j.id}/files" enctype="multipart/form-data" class="row-form">${csrfField(req)}<select name="label" aria-label="Document type">${options(DOC_LABELS, 'Job document')}</select><input type="file" name="files" multiple required><button class="btn btn-sm">Upload</button></form>` : ''}</section>
       ${require('./integrations').docRefsSection(req, j, edit)}
+      ${j.external_id ? html`<p class="small muted">Comes from SmartMoving${j.synced_at ? `, last checked ${fmtDateTime(j.synced_at)}` : ''}. Date, job type, estimated hours, arrival window, SmartMoving crew and status are updated from SmartMoving; change them there. Truck, report time, crew lead and driver are set here.</p>` : ''}
       ${imported ? html`<p class="small muted">Imported ${fmtDateTime(imported.imported_at)} from ${imported.integration_key === 'smartmoving' ? 'a SmartMoving export' : 'a spreadsheet'}${imported.external_ref ? ` (reference ${imported.external_ref})` : ''}.</p>` : ''}
       <section class="card"><h2>Schedule change history</h2>${changes.length ? html`<ul class="timeline">${changes.map((c) => html`<li><span class="muted small">${fmtDateTime(c.at)} · ${c.legal_name ? displayName(c) : 'System'}</span><div><b>${c.kind}</b> ${c.detail || ''}</div></li>`)}</ul>` : empty('No changes.')}</section>` : ''}`,
   });
@@ -309,7 +310,7 @@ r.post('/admin/jobs/import', perm('schedule.manage'), (req, res) => {
 const editGuard = (req, next) => { try { const j = loadJob(req, req.params.id); if (!canEdit(req, j)) throw new HttpError(403, 'You cannot change this job.'); return j; } catch (e) { next(e); return null; } };
 r.get('/admin/jobs/:id/edit', perm('schedule.manage'), (req, res, next) => {
   const j = editGuard(req, next); if (!j) return;
-  res.page({ title: `Edit ${j.number}`, body: html`<p><a href="/jobs/${j.id}">← ${j.number}</a></p><h1>Edit ${j.number}</h1>${jobForm(req, j)}` });
+  res.page({ title: `Edit ${j.number}`, body: html`<p><a href="/jobs/${j.id}">← ${j.number}</a></p><h1>Edit ${j.number}</h1>${j.external_id ? html`<div class="flash flash-info">This job comes from SmartMoving. The next sync replaces the date, job type, estimated hours and status with SmartMoving's, so change those in SmartMoving.</div>` : ''}${jobForm(req, j)}` });
 });
 r.post('/admin/jobs/:id/edit', perm('schedule.manage'), (req, res, next) => {
   const { db, svc, audit } = req.app.locals;

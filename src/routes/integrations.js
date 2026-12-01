@@ -16,7 +16,7 @@ const VIEW = perm('integrations.view', 'integrations.manage');
 const MANAGE = perm('integrations.manage');
 const statusPill = (s) => pill(I.STATUS[s][0], I.STATUS[s][1]);
 const loadKey = (req) => { const def = I.INTEGRATIONS[req.params.key]; if (!def) throw new HttpError(404, 'Integration not found.'); return def; };
-const KIND = { authorized: 'Authorized', security_review: 'Security review recorded', activated: 'Turned on', paused: 'Paused', revoked: 'Authorization withdrawn', import: 'Import', export: 'Export', feed: 'Calendar feed read', sync: 'Sync', error: 'Error', settings: 'Settings changed' };
+const KIND = { test: 'Connection test', authorized: 'Authorized', security_review: 'Security review recorded', activated: 'Turned on', paused: 'Paused', revoked: 'Authorization withdrawn', import: 'Import', export: 'Export', feed: 'Calendar feed read', sync: 'Sync', error: 'Error', settings: 'Settings changed' };
 
 // ================= Integrations center =================
 r.get('/admin/integrations', VIEW, (req, res) => {
@@ -59,7 +59,8 @@ r.get('/admin/integrations/:key', VIEW, (req, res, next) => {
   const feeds = k === 'google_calendar' ? db.prepare('SELECT COUNT(*) c FROM calendar_feeds').get().c : 0;
   const env = I.envState(def);
   const authorized = !!x.authorized_at && x.status !== 'revoked';
-  const ready = authorized && I.securityComplete(x);
+  const envOk = env.every(([, ok]) => ok);
+  const ready = authorized && I.securityComplete(x) && envOk;
   res.page({
     title: def.name, wide: true,
     body: html`<p><a href="/admin/integrations">← Integrations</a></p>
@@ -73,6 +74,7 @@ r.get('/admin/integrations/:key', VIEW, (req, res, next) => {
       ${k === 'smartmoving' ? html`<div class="btn-row"><a class="btn" href="/admin/jobs/import">Import jobs</a><a class="btn" href="/reports/imported-records?run=1">Imported records</a></div>` : ''}
       ${k === 'payroll' ? html`<a class="btn" href="/reports/payroll-timeoff-export">Payroll time-off export</a>` : ''}${k === 'accounting' ? html`<a class="btn" href="/reports/accounting-cost-export">Accounting cost export</a>` : ''}</section></div>
 
+    ${k === 'smartmoving' ? smPanel(req, x, authorized, envOk) : ''}
     <section class="card"><h2>1. Owner authorization</h2>
       ${authorized ? html`<p>${pill('Authorized', 'ok')} by ${who(x.authorized_by)} on ${fmtDateTime(x.authorized_at)}</p><dl class="kv"><dt>Reason</dt><dd class="pre">${x.authorization_note}</dd><dt>Information it may use</dt><dd class="pre">${x.data_scope}</dd></dl>`
         : can ? html`<form method="post" action="/admin/integrations/${k}/authorize" class="stack">${csrfField(req)}
@@ -90,7 +92,7 @@ r.get('/admin/integrations/:key', VIEW, (req, res, next) => {
     <section class="card"><h2>3. On or off</h2>
       ${!def.live ? html`<p>There is no live connection to turn on yet. ${def.needs}</p>`
         : x.status === 'active' ? html`<p>${pill('On', 'ok')} since ${fmtDateTime(x.activated_at)} (${who(x.activated_by)}).</p>`
-        : html`<p>${ready ? 'Ready to turn on.' : 'Authorization and every security review item are needed before this can be turned on.'}</p>`}
+        : html`<p>${ready ? 'Ready to turn on.' : `Authorization${env.length ? ', the container setting' : ''} and every security review item are needed before this can be turned on.`}</p>`}
       ${can && def.live ? html`<div class="btn-row">
         ${x.status !== 'active' ? html`<form method="post" action="/admin/integrations/${k}/activate">${csrfField(req)}<button class="btn btn-primary" ${ready ? '' : 'disabled'}>Turn on</button></form>` : ''}
         ${x.status === 'active' ? html`<form method="post" action="/admin/integrations/${k}/pause" class="row-form">${csrfField(req)}<input name="reason" required maxlength="300" placeholder="Reason" aria-label="Reason for pausing"><button class="btn">Pause</button></form>` : ''}</div>` : ''}
@@ -140,6 +142,7 @@ r.post('/admin/integrations/:key/activate', MANAGE, ownerAction((req, def, x) =>
   const { db, audit } = req.app.locals;
   if (!def.live) throw new HttpError(400, 'There is no live connection to turn on yet.');
   if (!x.authorized_at || x.status === 'revoked' || !I.securityComplete(x)) throw new HttpError(400, 'Record the authorization and complete the security review first.');
+  if (!I.envState(def).every(([, ok]) => ok)) throw new HttpError(400, `Add the ${def.env.join(', ')} container setting first.`);
   db.prepare("UPDATE integrations SET status = 'active', activated_by = ?, activated_at = ?, updated_at = ? WHERE key = ?").run(req.user.id, nowIso(), nowIso(), x.key);
   I.logEvent(db, x.key, { kind: 'activated', user: req.user });
   audit.log(req, 'integration.activated', { entityType: 'integration', entityId: x.key, before: { status: x.status }, after: { status: 'active' } });
@@ -166,6 +169,101 @@ r.post('/admin/integrations/:key/revoke', MANAGE, ownerAction((req, def, x) => {
   audit.log(req, 'integration.revoked', { entityType: 'integration', entityId: x.key, reason, before: { status: x.status }, after: { status: 'revoked' } });
   req.res.flash('ok', 'Authorization withdrawn. The connection is off.');
 }));
+
+// ================= SmartMoving read-only sync =================
+const SM = require('../smartmoving');
+function smPanel(req, x, authorized, envOk) {
+  const { db, settings } = req.app.locals; const s = settings();
+  const can = has(req, 'integrations.manage');
+  const crew = db.prepare("SELECT COUNT(*) n, SUM(user_id IS NOT NULL) m FROM sm_crew_members WHERE status IS NULL OR lower(status) = 'active'").get();
+  const last = db.prepare("SELECT * FROM integration_events WHERE integration_key = 'smartmoving' AND kind IN ('sync','test') ORDER BY id DESC LIMIT 1").get();
+  const locs = db.prepare("SELECT id, name FROM locations WHERE status = 'active' ORDER BY name").all().map((l) => [l.id, l.name]);
+  const canTest = can && authorized && envOk;
+  return html`<section class="card"><h2>SmartMoving sync</h2>
+    <dl class="kv"><dt>Requests this month</dt><dd>${SM.usage(db)} of the ${SM.cap(db)} limit set here (SmartMoving's free tier allows 20,000)</dd>
+      <dt>Crew members matched</dt><dd>${crew.m || 0} of ${crew.n || 0} active SmartMoving crew members · <a href="/admin/integrations/smartmoving/crew">Match crew members</a></dd>
+      <dt>Last run</dt><dd>${last ? html`${fmtDateTime(last.at)} · ${last.status === 'ok' ? pill('OK', 'ok') : pill(last.status === 'partial' ? 'Partly' : 'Error', last.status === 'partial' ? 'important' : 'critical')} <span class="small">${last.message}</span>` : 'Never'}</dd></dl>
+    <div class="btn-row">${canTest ? html`<form method="post" action="/admin/integrations/smartmoving/test" data-once>${csrfField(req)}<button class="btn">Test connection</button></form>` : ''}
+      ${(can || has(req, 'schedule.manage')) && x.status === 'active' ? html`<form method="post" action="/admin/integrations/smartmoving/sync" data-once>${csrfField(req)}<button class="btn btn-primary">Sync now</button></form>` : ''}</div>
+    ${!envOk ? html`<p class="small">Add the key in Unraid: open the crew-central container, add a Variable named <code>SMARTMOVING_API_KEY</code>, paste the key from SmartMoving (Settings > Integrations > Integration Library > SmartMoving API Integration > Manage > API tab) and choose Apply. Never send the key by chat or email.</p>` : ''}
+    ${can ? html`<form method="post" action="/admin/integrations/smartmoving/settings" class="stack"><h3>Settings</h3>${csrfField(req)}
+      <div class="grid-2">${field('Location for SmartMoving branches with no matching Crew Central location', html`<select name="sm_default_location">${options(locs, Number(s.sm_default_location) || null, { blank: 'None (skip those jobs)' })}</select>`)}
+        ${field('Days ahead to bring in', html`<input name="sm_days_ahead" type="number" min="1" max="60" value="${s.sm_days_ahead || 14}">`)}
+        ${field('Monthly request limit in Crew Central', html`<input name="sm_monthly_cap" type="number" min="100" max="1000000" value="${s.sm_monthly_cap || 15000}">`, 'Syncing stops for the month at this number, so the SmartMoving allowance is never exceeded.')}</div>
+      <label class="check"><input type="checkbox" name="sm_auto_sync" value="1" ${s.sm_auto_sync === '1' ? 'checked' : ''}> Sync automatically every hour from 6 AM to 8 PM Pacific</label>
+      <label class="check"><input type="checkbox" name="sm_include_customer" value="1" ${s.sm_include_customer === '1' ? 'checked' : ''}> Bring in customer names and job addresses (shown only to the assigned crew while the job is current, and to schedulers)</label>
+      <div><button class="btn">Save settings</button></div></form>` : ''}</section>`;
+}
+const smGuard = (req) => { const x = I.row(req.app.locals.db, 'smartmoving'); if (!x.authorized_at || x.status === 'revoked') throw new HttpError(400, 'Authorize the SmartMoving connection first.'); if (!SM.hasKey()) throw new HttpError(400, 'Add the SMARTMOVING_API_KEY container setting first.'); return x; };
+r.post('/admin/integrations/smartmoving/settings', MANAGE, (req, res) => {
+  const { db, audit, settings } = req.app.locals; const before = settings();
+  const b = req.body; const locOk = Number(b.sm_default_location) && db.prepare('SELECT 1 FROM locations WHERE id = ?').get(Number(b.sm_default_location));
+  const v = { sm_default_location: locOk ? String(Number(b.sm_default_location)) : '', sm_days_ahead: String(Math.min(60, Math.max(1, Number(b.sm_days_ahead) || 14))), sm_monthly_cap: String(Math.min(1000000, Math.max(100, Number(b.sm_monthly_cap) || 15000))), sm_auto_sync: b.sm_auto_sync ? '1' : '0', sm_include_customer: b.sm_include_customer ? '1' : '0' };
+  const up = db.prepare('INSERT INTO settings (key, value, updated_at) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at');
+  Object.entries(v).forEach(([k, val]) => up.run(k, val, nowIso()));
+  audit.log(req, 'integration.settings', { entityType: 'integration', entityId: 'smartmoving', before: Object.fromEntries(Object.keys(v).map((k) => [k, before[k]])), after: v });
+  I.logEvent(db, 'smartmoving', { kind: 'settings', user: req.user, message: `Customer details ${v.sm_include_customer === '1' ? 'on' : 'off'}; ${v.sm_days_ahead} days ahead; automatic sync ${v.sm_auto_sync === '1' ? 'on' : 'off'}; limit ${v.sm_monthly_cap}` });
+  res.flash('ok', 'Saved.');
+  res.redirect('/admin/integrations/smartmoving');
+});
+r.post('/admin/integrations/smartmoving/test', MANAGE, async (req, res, next) => {
+  const { db } = req.app.locals;
+  try { smGuard(req); } catch (e) { return next(e); }
+  try {
+    await SM.ping(db); const c = await SM.syncCrew(db);
+    I.logEvent(db, 'smartmoving', { kind: 'test', direction: 'in', records: c.crew, message: `Connected. ${c.crew} crew member(s) found${c.autoMatched ? `, ${c.autoMatched} matched by email` : ''}.`, user: req.user });
+    res.flash('ok', `Connected to SmartMoving. ${c.crew} crew member(s) found. Check the crew matches next.`);
+  } catch (e) {
+    I.logEvent(db, 'smartmoving', { kind: 'test', status: 'error', problems: 1, message: e.message, user: req.user });
+    res.flash('error', `Connection test failed: ${e.message}`);
+  }
+  res.redirect('/admin/integrations/smartmoving');
+});
+r.post('/admin/integrations/smartmoving/sync', perm('integrations.manage', 'schedule.manage'), async (req, res, next) => {
+  try {
+    const out = await SM.runSync(req.app.locals, { user: req.user, reason: 'Sync now' });
+    res.flash(out.status === 'error' ? 'error' : 'ok', out.message);
+  } catch (e) { res.flash('error', e.message); }
+  res.redirect(req.get('referer') && /\/admin\/schedule/.test(req.get('referer')) ? '/admin/schedule' : '/admin/integrations/smartmoving');
+});
+r.get('/admin/integrations/smartmoving/crew', VIEW, (req, res) => {
+  const { db } = req.app.locals;
+  const rows = db.prepare('SELECT s.*, u.legal_name, u.preferred_name, u.employee_number, m.legal_name m_legal_name, m.preferred_name m_preferred_name FROM sm_crew_members s LEFT JOIN users u ON u.id = s.user_id LEFT JOIN users m ON m.id = s.matched_by ORDER BY lower(coalesce(s.status, \'active\')) <> \'active\', s.name').all();
+  const staff = db.prepare("SELECT id, legal_name, preferred_name, employee_number, email FROM users WHERE status <> 'deactivated' ORDER BY legal_name").all().map((u) => [u.id, `${displayName(u)} (${u.employee_number})`]);
+  const can = has(req, 'integrations.manage');
+  res.page({
+    title: 'Match SmartMoving crew members', wide: true,
+    body: html`<p><a href="/admin/integrations/smartmoving">← SmartMoving</a></p><h1>Match SmartMoving crew members</h1>
+    <p class="muted">Jobs are only brought in for crew members matched to a Crew Central employee, and only matched people are added to job crews. Matches by identical email address are made automatically; check each one.</p>
+    ${rows.length ? html`<form method="post" action="/admin/integrations/smartmoving/crew" class="card">${csrfField(req)}<div class="tbl-wrap"><table class="tbl"><thead><tr><th>SmartMoving crew member</th><th>Email</th><th>Branch</th><th>Status</th><th>Crew Central employee</th><th>How matched</th></tr></thead><tbody>
+      ${rows.map((c) => html`<tr><td><b>${c.name}</b>${c.role ? html`<div class="small muted">${c.role}</div>` : ''}</td><td class="small">${c.email || ''}</td><td>${c.branch || ''}</td><td>${c.status || ''}</td>
+        <td>${can ? html`<select name="u_${c.sm_id}" aria-label="Employee for ${c.name}">${options(staff, c.user_id, { blank: 'Not matched' })}</select>` : c.user_id ? `${displayName(c)} (${c.employee_number})` : 'Not matched'}</td>
+        <td class="small">${c.user_id ? (c.matched_by ? `By ${displayName({ legal_name: c.m_legal_name, preferred_name: c.m_preferred_name })} ${fmtDate(c.matched_at)}` : c.match_note || '') : ''}</td></tr>`)}</tbody></table></div>
+      ${can ? html`<div class="btn-row"><button class="btn btn-primary">Save matches</button></div>` : ''}</form>`
+      : html`<section class="card">${empty('No SmartMoving crew members yet. Run Test connection on the SmartMoving page to load them.')}</section>`}`,
+  });
+});
+r.post('/admin/integrations/smartmoving/crew', MANAGE, (req, res, next) => {
+  const { db, audit } = req.app.locals;
+  const rows = db.prepare('SELECT * FROM sm_crew_members').all();
+  const valid = new Set(db.prepare("SELECT id FROM users WHERE status <> 'deactivated'").all().map((u) => u.id));
+  const picks = new Map(rows.map((c) => { const v = Number(req.body[`u_${c.sm_id}`]); return [c.sm_id, valid.has(v) ? v : null]; }));
+  const used = [...picks.values()].filter(Boolean);
+  if (new Set(used).size !== used.length) return next(new HttpError(400, 'Each employee can be matched to only one SmartMoving crew member.'));
+  let changed = 0; const now = nowIso();
+  db.transaction(() => {
+    for (const c of rows) {
+      const v = picks.get(c.sm_id);
+      if ((c.user_id || null) === v) continue;
+      db.prepare('UPDATE sm_crew_members SET user_id = ?, matched_by = ?, matched_at = ?, match_note = ? WHERE sm_id = ?').run(v, req.user.id, now, v ? 'Matched by a person' : 'Match removed by a person', c.sm_id);
+      changed++;
+    }
+  })();
+  audit.log(req, 'integration.crew_matched', { entityType: 'integration', entityId: 'smartmoving', after: { changed } });
+  if (changed) I.logEvent(db, 'smartmoving', { kind: 'settings', user: req.user, message: `${changed} crew member match(es) changed` });
+  res.flash('ok', changed ? `${changed} match${changed === 1 ? '' : 'es'} saved.` : 'No changes.');
+  res.redirect('/admin/integrations/smartmoving/crew');
+});
 
 // ================= Calendar feed (Google Calendar, Apple Calendar, Outlook) =================
 function calendarPage(req, res, fresh = null) {
@@ -215,7 +313,7 @@ const fold = (line) => { const out = []; let s = line; while (Buffer.byteLength(
 function buildIcs(db, user, includeTimeoff, base) {
   const ROLE = { lead: 'Crew lead', driver: 'Driver', crew: 'Crew' };
   const from = ops.addDays(pacificToday(), -30); const to = ops.addDays(pacificToday(), 180);
-  const jobs = db.prepare(`SELECT j.id, j.number, j.job_date, j.report_time, j.est_hours, j.job_type, j.report_location, j.status, j.updated_at, l.name location_name, c.role
+  const jobs = db.prepare(`SELECT j.id, j.number, j.job_date, j.report_time, j.est_hours, j.job_type, j.report_location, j.arrival_window, j.status, j.updated_at, l.name location_name, c.role
     FROM job_crew c JOIN jobs j ON j.id = c.job_id LEFT JOIN locations l ON l.id = j.location_id WHERE c.user_id = ? AND c.removed_at IS NULL AND j.job_date BETWEEN ? AND ? ORDER BY j.job_date`).all(user.id, from, to);
   const stamp = icsTime(nowIso());
   const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//BackBreakersNW//Crew Central//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', `X-WR-CALNAME:${icsEsc('BackBreakersNW work schedule')}`, 'X-WR-TIMEZONE:America/Los_Angeles', 'REFRESH-INTERVAL;VALUE=DURATION:PT2H', 'X-PUBLISHED-TTL:PT2H'];
@@ -227,7 +325,7 @@ function buildIcs(db, user, includeTimeoff, base) {
       L.push(`DTSTART:${icsTime(start)}`, `DTEND:${icsTime(end)}`);
     } else L.push(`DTSTART;VALUE=DATE:${j.job_date.replace(/-/g, '')}`, `DTEND;VALUE=DATE:${ops.addDays(j.job_date, 1).replace(/-/g, '')}`);
     L.push(`SUMMARY:${icsEsc(`${j.status === 'cancelled' ? 'CANCELLED: ' : ''}${j.job_type} (${ROLE[j.role]})`)}`, `LOCATION:${icsEsc(j.report_location || j.location_name || '')}`,
-      `DESCRIPTION:${icsEsc(`${j.number}. Report time and details in Crew Central${base ? `: ${base}/jobs/${j.id}` : ''}. Crew Central is the official schedule.`)}`,
+      `DESCRIPTION:${icsEsc(`${j.number}.${j.report_time ? '' : j.arrival_window ? ` Customer arrival window ${j.arrival_window}.` : ''} Report time and details in Crew Central${base ? `: ${base}/jobs/${j.id}` : ''}. Crew Central is the official schedule.`)}`,
       `STATUS:${j.status === 'cancelled' ? 'CANCELLED' : 'CONFIRMED'}`, 'TRANSP:OPAQUE', 'END:VEVENT');
   }
   if (includeTimeoff) {

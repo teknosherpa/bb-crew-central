@@ -106,6 +106,16 @@ Also in that box:
 
 Each employee chooses how much email they get on their **My Profile** page: everything, only things they need to act on (the default), or urgent safety alerts only.
 
+## SmartMoving connection (optional)
+
+Crew Central can read upcoming jobs and crew assignments from SmartMoving. It only reads; it never changes anything in SmartMoving.
+
+1. In SmartMoving, go to **Settings > Integrations > Integration Library > SmartMoving API Integration > Manage**, turn on the API, and copy the key from the **API** tab.
+2. On the `crew-central` container, click **Edit**, then **Add another Path, Port, Variable…**, then **Variable**. Name: `SMARTMOVING_API_KEY`. Value: paste the key. Apply.
+3. In Crew Central, open **Integrations, then SmartMoving** and follow the steps there.
+
+Paste the key only into that container setting. Never put it in a message, email, text or document. If it is ever exposed, make a new key in SmartMoving and replace the variable.
+
 ## Backups: how they work and what you should do
 
 - **Automatic:** every night at 2 AM Pacific the app saves a verified copy of the database and all uploaded files into the backups folder. The newest 30 are kept. You can see them, and run one on demand, under **Company Settings, then Backups**. If a nightly backup fails, Owners get an urgent notification.

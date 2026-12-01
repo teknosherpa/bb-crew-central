@@ -153,6 +153,21 @@ function createApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..'
   }, 60 * 1000);
   timer.unref();
 
+  // SmartMoving read-only sync: hourly from 6 AM to 8 PM Pacific while the connection is on and automatic sync is enabled.
+  let lastSmHour = null;
+  const smTimer = setInterval(() => {
+    try {
+      const I = require('./integrations'); const SM = require('./smartmoving');
+      if (!I.isActive(db, 'smartmoving') || !SM.hasKey() || svc.settings().sm_auto_sync !== '1') return;
+      const local = require('./util').utcToPacificLocal(new Date().toISOString());
+      const hour = Number(local.slice(11, 13)); const key = local.slice(0, 13);
+      if (hour < 6 || hour > 20 || lastSmHour === key) return;
+      lastSmHour = key;
+      SM.runSync(app.locals, { reason: 'automatic hourly sync' }).catch((e) => console.error('SmartMoving sync failed', e));
+    } catch (e) { console.error('SmartMoving scheduler failed', e); }
+  }, 5 * 60 * 1000);
+  smTimer.unref();
+
   // Automatic nightly backup (Pacific time). BACKUP_HOUR=off disables it.
   const backupDir = process.env.BACKUP_DIR || path.join(dataDir, 'backups');
   const backupHour = process.env.BACKUP_HOUR === 'off' ? null : Number(process.env.BACKUP_HOUR ?? 2);
@@ -176,7 +191,7 @@ function createApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..'
     }
   }, 10 * 60 * 1000);
   backupTimer.unref();
-  app.locals.close = () => { clearInterval(timer); clearInterval(backupTimer); db.close(); };
+  app.locals.close = () => { clearInterval(timer); clearInterval(smTimer); clearInterval(backupTimer); db.close(); };
   return app;
 }
 

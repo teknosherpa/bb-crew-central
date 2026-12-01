@@ -24,11 +24,11 @@ const SECURITY_CHECKS = [
 // live: Crew Central really exchanges data in the way described. manual: what works today without a connection.
 const INTEGRATIONS = {
   smartmoving: {
-    name: 'SmartMoving', live: false, env: ['SMARTMOVING_API_KEY'],
-    purpose: 'Upcoming jobs, crew assignments, vehicles, job references, completion information, customer feedback and transportation documents.',
+    name: 'SmartMoving', live: true, env: ['SMARTMOVING_API_KEY'],
+    purpose: 'Bring upcoming jobs, crew assignments, job numbers, arrival windows, completion and SmartMoving document names into the Crew Central schedule.',
     manual: ['Import jobs from a SmartMoving export (Schedule, then Import jobs). Every import is recorded here.', 'Reference SmartMoving estimates, bills of lading and customer authorizations on each job, with an optional copy.', 'Enter verified customer feedback by hand with its SmartMoving reference (Crew Rewards).'],
-    needs: 'A live connection needs SmartMoving to grant BackBreakersNW API access and provide its API documentation. Then the key goes in the SMARTMOVING_API_KEY container setting and the connection is built against that documentation. Nothing is guessed or simulated before then.',
-    shares: 'Read from SmartMoving: job reference, date, report time, job type, location, crew and vehicle assignments, completion status. Nothing is written back to SmartMoving.',
+    needs: 'Read-only connection to SmartMoving\'s published External API (v1). It needs the SmartMoving API turned on in SmartMoving (Settings > Integrations > Integration Library > SmartMoving API Integration) and the key placed in the SMARTMOVING_API_KEY container setting. SmartMoving\'s API does not provide truck assignments or crew lead/driver roles, so those stay manual in Crew Central.',
+    shares: 'Read from SmartMoving: crew member names and email addresses (for matching), job numbers, dates, job types, estimated hours, arrival windows, assigned crew, branch, completion and cancellation, and document names. Customer names and job addresses only if you turn that on. Nothing is ever written back to SmartMoving.',
   },
   google_calendar: {
     name: 'Google Calendar (calendar feed)', live: true, env: [],

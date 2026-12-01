@@ -1470,6 +1470,19 @@ CREATE TABLE IF NOT EXISTS calendar_feeds (
   include_timeoff INTEGER NOT NULL DEFAULT 1,
   created_at TEXT NOT NULL, last_access_at TEXT, access_count INTEGER NOT NULL DEFAULT 0
 );
+
+-- SmartMoving read-only sync: crew member matching (confirmed by a person) and monthly API call counts.
+CREATE TABLE IF NOT EXISTS sm_crew_members (
+  sm_id TEXT PRIMARY KEY,
+  name TEXT, email TEXT, phone TEXT, branch TEXT, role TEXT, status TEXT,
+  user_id INTEGER REFERENCES users(id),
+  match_note TEXT, matched_by INTEGER REFERENCES users(id), matched_at TEXT,
+  first_seen_at TEXT NOT NULL, last_seen_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS integration_usage (
+  integration_key TEXT NOT NULL, month TEXT NOT NULL, calls INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (integration_key, month)
+);
 `;
 
 // Starting equipment catalogue and inspection items listed in the specification (Part Three §17-18).
@@ -1581,6 +1594,11 @@ const DEFAULT_SETTINGS = {
   company_phone: '',
   company_email: '',
   required_job_docs: '',
+  sm_include_customer: '0',
+  sm_default_location: '',
+  sm_days_ahead: '14',
+  sm_monthly_cap: '15000',
+  sm_auto_sync: '1',
   company_address: '',
   operating_authority: '',
   report_confidentiality: 'CONFIDENTIAL — Internal business record of BackBreakersNW. Do not distribute without authorization.',
@@ -1792,6 +1810,18 @@ function seedSystem(db) {
       const admin = db.prepare("SELECT id FROM roles WHERE key = 'admin'").get();
       insPerm.run(admin.id, 'integrations.view');
       db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (9, ?)').run(now);
+    }
+    // Migration 10: SmartMoving sync columns on jobs and crew assignments.
+    if (!db.prepare('SELECT 1 FROM schema_migrations WHERE version = 10').get()) {
+      const cols = (t) => db.prepare(`PRAGMA table_info(${t})`).all().map((c) => c.name);
+      const jc = cols('jobs');
+      if (!jc.includes('external_id')) db.exec('ALTER TABLE jobs ADD COLUMN external_id TEXT');
+      if (!jc.includes('external_opportunity_id')) db.exec('ALTER TABLE jobs ADD COLUMN external_opportunity_id TEXT');
+      if (!jc.includes('synced_at')) db.exec('ALTER TABLE jobs ADD COLUMN synced_at TEXT');
+      if (!jc.includes('arrival_window')) db.exec('ALTER TABLE jobs ADD COLUMN arrival_window TEXT');
+      if (!cols('job_crew').includes('source')) db.exec('ALTER TABLE job_crew ADD COLUMN source TEXT');
+      db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_jobs_external ON jobs(external_id) WHERE external_id IS NOT NULL');
+      db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (10, ?)').run(now);
     }
     const insInt = db.prepare('INSERT OR IGNORE INTO integrations (key, updated_at) VALUES (?, ?)');
     INTEGRATION_KEYS.forEach((k) => insInt.run(k, now));
