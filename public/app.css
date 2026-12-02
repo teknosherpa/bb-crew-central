@@ -430,3 +430,5 @@ a.int-card p { margin: 6px 0; }
 tr.dragging{opacity:.65;background:rgba(59,130,246,.10)}
 tr.dragging .drag-handle{cursor:grabbing}
 .drag-status{font-weight:600}
+.welcome-logo{margin-left:auto;height:78px;width:auto;flex:none}
+@media (max-width:600px){.welcome-logo{height:72px}}

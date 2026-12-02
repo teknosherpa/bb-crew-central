@@ -103,6 +103,7 @@ r.get('/', login, (req, res) => {
     <h1>Welcome, ${firstName(u)}</h1>
     <div class="muted">${u.job_title || u.role.name}${loc ? ` · ${loc.name}` : ''}</div>
   </div>
+  <img class="welcome-logo" src="/crew-central-logo.svg" alt="Crew Central" width="78" height="78">
 </section>
 
 ${!u.details_confirmed_at ? html`<a class="alert-banner important" href="/profile/details">${icon('id')}<div><b>Add your phone number and emergency contact</b><div class="small">It takes a minute. Tap here.</div></div></a>` : ''}
