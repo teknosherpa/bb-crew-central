@@ -445,3 +445,5 @@ tr.dragging .drag-handle{cursor:grabbing}
 .nav-sec>summary:hover{background:#2c3238}
 .nav-n{margin-left:auto;font-weight:400;color:#8a939b;font-size:.75rem}
 .sidebar nav .nav-sec a{padding-left:30px}
+/* Sidebar icons in brand green (Kris, 2026-12-02) */
+.sidebar .ico{color:var(--lime)}
