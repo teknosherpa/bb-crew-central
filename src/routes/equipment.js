@@ -296,8 +296,12 @@ const itemRow = (req, i, withCat = false) => html`<tr data-id="${i.id}">${i.stat
 // Expand all / Collapse all buttons for the category groups (works without JavaScript too: each group opens on its own).
 const groupTools = (cats) => (cats.length > 1 ? html`<p class="cat-tools"><button type="button" class="btn btn-sm" data-expand-all>Expand all</button><button type="button" class="btn btn-sm" data-collapse-all>Collapse all</button></p>` : '');
 r.get('/admin/equipment/catalog', perm('fleet.manage'), (req, res) => {
-  const items = req.app.locals.db.prepare('SELECT * FROM equipment_items ORDER BY status, category, sort, name').all();
-  const cats = [...new Set(items.map((i) => i.category))].sort((a, b) => a.localeCompare(b));
+  const { db } = req.app.locals;
+  const items = db.prepare('SELECT * FROM equipment_items ORDER BY status, category, sort, name').all();
+  const sections = db.prepare('SELECT name FROM equipment_categories').all().map((c) => c.name);
+  const cats = [...new Set([...items.map((i) => i.category), ...sections])].sort((a, b) => a.localeCompare(b));
+  const addInSection = (cat) => html`<form method="post" action="/admin/equipment/catalog" class="row-form cat-add">${csrfField(req)}<input type="hidden" name="category" value="${cat}">
+      <input name="name" required maxlength="120" placeholder="Add an item to ${cat}" aria-label="New item in ${cat}"><label class="check"><input type="checkbox" name="consumable" value="1"> Consumable</label><label class="check"><input type="checkbox" name="safety" value="1"> Safety</label><button class="btn btn-sm">Add</button></form>`;
   res.page({
     title: 'Equipment catalogue', wide: true,
     body: html`<p><a href="/admin/equipment">← Equipment</a></p><h1>Equipment catalogue</h1>
@@ -305,14 +309,33 @@ r.get('/admin/equipment/catalog', perm('fleet.manage'), (req, res) => {
       <input name="name" required maxlength="120" placeholder="Item name" aria-label="Item name"><label class="check"><input type="checkbox" name="consumable" value="1"> Consumable</label><label class="check"><input type="checkbox" name="safety" value="1"> Safety equipment</label><button class="btn btn-primary">Add item</button></form>
     ${items.some((i) => i.status === 'active') ? html`<p class="small muted">Drag the ⠿ handle to put items in the order your crews load and check them. Truck checklists and standard lists follow this order. <span class="drag-status" role="status" aria-live="polite"></span></p>` : ''}
     ${groupTools(cats)}
-    ${cats.filter((cat) => items.some((i) => i.category === cat && i.status === 'active')).map((cat) => { const list = items.filter((i) => i.category === cat && i.status === 'active');
+    ${cats.filter((cat) => sections.includes(cat) || items.some((i) => i.category === cat && i.status === 'active')).map((cat) => { const list = items.filter((i) => i.category === cat && i.status === 'active');
       return html`<details class="cat-group" open><summary>${cat} <span class="cat-count">${list.length} item${list.length === 1 ? '' : 's'}</span></summary>
-      <div class="tbl-wrap"><table class="tbl small tbl-fixed"><colgroup><col style="width:2.5rem"><col style="width:52%"><col style="width:25%"><col style="width:20%"></colgroup><thead><tr><th><span class="sr-only">Order</span></th><th>Item</th><th>Type</th><th class="num"><span class="sr-only">Action</span></th></tr></thead><tbody data-sortable="/admin/equipment/catalog/order" data-category="${cat}">
-      ${list.map((i) => itemRow(req, i))}</tbody></table></div></details>`; })}
+      ${list.length ? '' : html`<div class="small muted cat-empty">Nothing in this section yet. Add the first item below.${!items.some((i) => i.category === cat) ? html` <form method="post" action="/admin/equipment/categories/delete" class="inline">${csrfField(req)}<input type="hidden" name="name" value="${cat}"><button class="btn btn-sm btn-quiet">Remove this empty section</button></form>` : ''}</div>`}
+      ${list.length ? html`<div class="tbl-wrap"><table class="tbl small tbl-fixed"><colgroup><col style="width:2.5rem"><col style="width:52%"><col style="width:25%"><col style="width:20%"></colgroup><thead><tr><th><span class="sr-only">Order</span></th><th>Item</th><th>Type</th><th class="num"><span class="sr-only">Action</span></th></tr></thead><tbody data-sortable="/admin/equipment/catalog/order" data-category="${cat}">
+      ${list.map((i) => itemRow(req, i))}</tbody></table></div>` : ''}${addInSection(cat)}</details>`; })}
+    <form method="post" action="/admin/equipment/categories" class="row-form cat-new">${csrfField(req)}<input name="name" required maxlength="80" placeholder="New section name, e.g. Ladders" aria-label="New section name"><button class="btn">Add section</button></form>
     ${archivedSection(req, items.filter((i) => i.status !== 'active').length, html`<div class="tbl-wrap"><table class="tbl small tbl-fixed"><colgroup><col style="width:35%"><col style="width:25%"><col style="width:20%"><col style="width:20%"></colgroup><thead><tr><th>Item</th><th>Category</th><th>Type</th><th class="num"><span class="sr-only">Action</span></th></tr></thead><tbody>
       ${items.filter((i) => i.status !== 'active').sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name)).map((i) => itemRow(req, i, true))}</tbody></table></div>`, 'Archived items')}
-    ${items.length ? '' : empty('No items yet. Add the first one above.')}`,
+    ${items.length || cats.length ? '' : empty('No items yet. Add the first one above.')}`,
   });
+});
+r.post('/admin/equipment/categories', perm('fleet.manage'), (req, res, next) => {
+  const { db, audit } = req.app.locals;
+  const name = str(req.body.name, 80);
+  if (!name) return next(new HttpError(400, 'Enter a section name.'));
+  const exists = db.prepare('SELECT 1 FROM equipment_categories WHERE name = ? COLLATE NOCASE').get(name) || db.prepare('SELECT 1 FROM equipment_items WHERE category = ? COLLATE NOCASE').get(name);
+  if (exists) return next(new HttpError(400, 'That section already exists.'));
+  db.prepare('INSERT INTO equipment_categories (name, created_at) VALUES (?, ?)').run(name, nowIso());
+  audit.log(req, 'equipment.category_created', { entityType: 'equipment_category', after: { name } });
+  res.redirect('/admin/equipment/catalog');
+});
+r.post('/admin/equipment/categories/delete', perm('fleet.manage'), (req, res, next) => {
+  const { db, audit } = req.app.locals;
+  const name = str(req.body.name, 80);
+  if (db.prepare('SELECT 1 FROM equipment_items WHERE category = ?').get(name)) return next(new HttpError(400, 'Only empty sections can be removed. Archive or move the items first.'));
+  if (db.prepare('DELETE FROM equipment_categories WHERE name = ?').run(name).changes) audit.log(req, 'equipment.category_removed', { entityType: 'equipment_category', before: { name } });
+  res.redirect('/admin/equipment/catalog');
 });
 r.post('/admin/equipment/catalog', perm('fleet.manage'), (req, res, next) => {
   const { db, audit } = req.app.locals;

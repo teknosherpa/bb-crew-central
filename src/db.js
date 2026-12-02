@@ -1866,6 +1866,12 @@ BEGIN SELECT RAISE(ABORT, 'status history is immutable'); END;`);
       db.exec(`UPDATE equipment_items SET sort = (SELECT COUNT(*) FROM equipment_items o WHERE o.category = equipment_items.category AND o.name < equipment_items.name)`);
       db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (14, ?)').run(now);
     }
+    if (!db.prepare('SELECT 1 FROM schema_migrations WHERE version = 15').get()) {
+      // Catalogue sections that can exist before they have items (Kris asked for a Tool Box section).
+      db.exec('CREATE TABLE IF NOT EXISTS equipment_categories (name TEXT PRIMARY KEY, created_at TEXT NOT NULL)');
+      db.prepare('INSERT OR IGNORE INTO equipment_categories (name, created_at) VALUES (?, ?)').run('Tool Box', now);
+      db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (15, ?)').run(now);
+    }
     const insInt = db.prepare('INSERT OR IGNORE INTO integrations (key, updated_at) VALUES (?, ?)');
     INTEGRATION_KEYS.forEach((k) => insInt.run(k, now));
     db.exec('CREATE INDEX IF NOT EXISTS idx_docs_vehicle ON documents(vehicle_id)');

@@ -108,3 +108,23 @@ test('only Owners and Admins change standard lists; everyone else sees them read
     assert.equal(t.db.prepare('SELECT name FROM equipment_profiles WHERE id = ?').get(p).name, 'Junk truck');
   } finally { await t.stop(); }
 });
+
+test('the catalogue has a Tool Box section, and sections can be added before they have items', async () => {
+  const t = await startApp();
+  try {
+    const owner = await as(t.base, 'owner');
+    let page = (await owner.get('/admin/equipment/catalog')).text;
+    assert.match(page, /<summary>Tool Box <span class="cat-count">0 items/);
+    assert.match(page, /placeholder="Add an item to Tool Box"/);
+    await owner.post('/admin/equipment/catalog', { category: 'Tool Box', name: 'Cordless drill' });
+    page = (await owner.get('/admin/equipment/catalog')).text;
+    assert.match(page, /<summary>Tool Box <span class="cat-count">1 item</);
+    assert.match(page, /data-category="Tool Box"/);
+    await owner.post('/admin/equipment/categories', { name: 'Ladders' });
+    assert.match((await owner.get('/admin/equipment/catalog')).text, /<summary>Ladders <span class="cat-count">0 items/);
+    assert.equal((await owner.post('/admin/equipment/categories', { name: 'tool box' })).status, 400);
+    assert.equal((await owner.post('/admin/equipment/categories/delete', { name: 'Tool Box' })).status, 400, 'non-empty section cannot be removed');
+    await owner.post('/admin/equipment/categories/delete', { name: 'Ladders' });
+    assert.doesNotMatch((await owner.get('/admin/equipment/catalog')).text, /<summary>Ladders /);
+  } finally { await t.stop(); }
+});
