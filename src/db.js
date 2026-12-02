@@ -1860,6 +1860,12 @@ WHEN NOT EXISTS (SELECT 1 FROM users WHERE id = OLD.user_id AND status = 'invite
 BEGIN SELECT RAISE(ABORT, 'status history is immutable'); END;`);
       db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (13, ?)').run(now);
     }
+    if (!db.prepare('SELECT 1 FROM schema_migrations WHERE version = 14').get()) {
+      // Owners can drag equipment items into their own order within each category; start alphabetical.
+      if (!db.prepare("SELECT 1 FROM pragma_table_info('equipment_items') WHERE name = 'sort'").get()) db.exec('ALTER TABLE equipment_items ADD COLUMN sort INTEGER NOT NULL DEFAULT 0');
+      db.exec(`UPDATE equipment_items SET sort = (SELECT COUNT(*) FROM equipment_items o WHERE o.category = equipment_items.category AND o.name < equipment_items.name)`);
+      db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (14, ?)').run(now);
+    }
     const insInt = db.prepare('INSERT OR IGNORE INTO integrations (key, updated_at) VALUES (?, ?)');
     INTEGRATION_KEYS.forEach((k) => insInt.run(k, now));
     db.exec('CREATE INDEX IF NOT EXISTS idx_docs_vehicle ON documents(vehicle_id)');

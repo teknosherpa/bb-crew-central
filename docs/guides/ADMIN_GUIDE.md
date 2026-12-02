@@ -46,6 +46,12 @@ Disciplinary records are written by a person, never created automatically.
 - **Procedures:** Crew Central starts with 12 procedure titles but **no instructions**. Management must write each one. A procedure can only be published by someone with emergency approval permission, after confirming it was reviewed and approved. Employees are asked to acknowledge each new version.
 - **Safety check-ins:** start one during an emergency or as a drill. Affected employees get an urgent notice and report Safe, Need help or Not affected. Watch the status board and record answers for people who call in. End the check-in with a note. Crew Central never tracks location.
 
+## Truck equipment
+
+- **Admin → Equipment → Equipment catalogue** lists every item, grouped by category. Drag the ⠿ handle next to an item to change its order within its category (on a phone, press and drag; on a keyboard, focus the handle and use the up and down arrows). The order saves on its own.
+- Truck equipment checklists, standard lists and inventories show items in that same order, so put them in the order your crews load and count them.
+- Set required quantities for each type of truck under **Standard equipment lists**, then choose the list on each vehicle's record.
+
 ## Integrations
 
 **Admin, then Integrations** lists every outside system. Each one starts off. To turn one on, an Owner records why the company wants it and what information it may use, then ticks all six security review items. Only connections that really exist can be turned on; the others say "Manual for now" and explain what is needed.

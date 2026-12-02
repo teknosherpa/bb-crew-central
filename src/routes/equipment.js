@@ -44,7 +44,7 @@ r.get('/equipment/check/:vehicleId', login, (req, res, next) => {
   const v = fleet.get(req.params.vehicleId);
   if (!v || v.status === 'retired') return next(new HttpError(404, 'Vehicle not found.'));
   const lines = db.prepare(`SELECT s.*, i.name, i.category, i.consumable, i.safety FROM equipment_stock s JOIN equipment_items i ON i.id = s.item_id
-    WHERE s.holder_type = 'vehicle' AND s.holder_id = ? AND (s.required_qty > 0 OR s.on_hand > 0) ORDER BY i.category, i.name`).all(v.id);
+    WHERE s.holder_type = 'vehicle' AND s.holder_id = ? AND (s.required_qty > 0 OR s.on_hand > 0) ORDER BY i.category, i.sort, i.name`).all(v.id);
   const cats = [...new Set(lines.map((l) => l.category))];
   res.page({
     title: `Equipment: Unit ${v.unit_number}`,
@@ -152,7 +152,7 @@ r.get('/admin/equipment', perm('fleet.view'), (req, res) => {
           <input name="note" maxlength="300" placeholder="Note" aria-label="Note"><button class="btn btn-sm" ${confirmAttr('Fulfilled adds the quantities to the vehicle stock. Continue?')}>Save</button></form></td>` : ''}</tr>`)}</tbody></table></div>` : empty('No open restocking requests.')}
       ${manage ? html`<details><summary>New restocking request</summary><form method="post" action="/admin/equipment/restock" class="stack">${csrfField(req)}
         <div class="grid-3">${field('For', html`<select name="holder" required>${options(holders(db), null, { blank: 'Choose…' })}</select>`)}
-          ${field('Item', html`<select name="item_id" required>${options(db.prepare("SELECT id, category, name FROM equipment_items WHERE status = 'active' ORDER BY category, name").all().map((i) => [i.id, `${i.category}: ${i.name}`]), null, { blank: 'Choose…' })}</select>`)}
+          ${field('Item', html`<select name="item_id" required>${options(db.prepare("SELECT id, category, name FROM equipment_items WHERE status = 'active' ORDER BY category, sort, name").all().map((i) => [i.id, `${i.category}: ${i.name}`]), null, { blank: 'Choose…' })}</select>`)}
           ${field('Quantity', html`<input name="qty" type="number" min="1" required>`)}</div>${field('Note', html`<input name="note" maxlength="300">`)}<div><button class="btn">Create</button></div></form></details>` : ''}</section>`,
   });
 });
@@ -208,7 +208,7 @@ r.get('/admin/equipment/stock', perm('fleet.view'), (req, res) => {
   const h = parseHolder(db, req.query.holder) || (all[0] && parseHolder(db, all[0][0]));
   const manage = req.user.permissions.has('fleet.manage');
   const rows = h && fleet.inScope(req.user, h.locationId) ? db.prepare(`SELECT i.id item_id, i.name, i.category, i.safety, i.consumable, COALESCE(s.required_qty, 0) required_qty, COALESCE(s.on_hand, 0) on_hand, COALESCE(s.damaged, 0) damaged, s.updated_at
-    FROM equipment_items i LEFT JOIN equipment_stock s ON s.item_id = i.id AND s.holder_type = ? AND s.holder_id = ? WHERE i.status = 'active' OR s.on_hand > 0 ORDER BY i.category, i.name`).all(h.type, h.id) : [];
+    FROM equipment_items i LEFT JOIN equipment_stock s ON s.item_id = i.id AND s.holder_type = ? AND s.holder_id = ? WHERE i.status = 'active' OR s.on_hand > 0 ORDER BY i.category, i.sort, i.name`).all(h.type, h.id) : [];
   res.page({
     title: 'Equipment inventories', wide: true,
     body: html`<p><a href="/admin/equipment">← Equipment</a></p><h1>Equipment inventory</h1>
@@ -264,7 +264,7 @@ r.get('/admin/equipment/transfer', perm('fleet.manage'), (req, res) => {
     body: html`<p><a href="/admin/equipment">← Equipment</a></p><h1>Transfer equipment</h1>
     <form method="post" action="/admin/equipment/transfer" class="card stack">${csrfField(req)}
       <div class="grid-2">${field('From', html`<select name="from" required>${options(hs, null, { blank: 'Choose…' })}</select>`)}${field('To', html`<select name="to" required>${options(hs, null, { blank: 'Choose…' })}</select>`)}</div>
-      <div class="grid-2">${field('Item', html`<select name="item_id" required>${options(db.prepare("SELECT id, category, name FROM equipment_items WHERE status = 'active' ORDER BY category, name").all().map((i) => [i.id, `${i.category}: ${i.name}`]), null, { blank: 'Choose…' })}</select>`)}
+      <div class="grid-2">${field('Item', html`<select name="item_id" required>${options(db.prepare("SELECT id, category, name FROM equipment_items WHERE status = 'active' ORDER BY category, sort, name").all().map((i) => [i.id, `${i.category}: ${i.name}`]), null, { blank: 'Choose…' })}</select>`)}
         ${field('Quantity', html`<input type="number" name="qty" min="1" required>`)}</div>
       ${field('Reason', html`<input name="reason" maxlength="300" required>`)}<div><button class="btn btn-primary">Transfer</button></div></form>
     <section class="card"><h2>Recent movements</h2>${recent.length ? html`<ul class="plain small">${recent.map((t) => html`<li>${fmtDateTime(t.transferred_at)} · ${t.qty} × ${t.name} · ${holderName(db, t.from_type, t.from_id)} → ${holderName(db, t.to_type, t.to_id)} (${t.kind}) · ${t.legal_name}${t.reason ? `: ${t.reason}` : ''}</li>`)}</ul>` : empty('None yet.')}
@@ -290,22 +290,24 @@ r.post('/admin/equipment/transfer', perm('fleet.manage'), (req, res, next) => {
 });
 
 // ---------- Catalogue and standard lists ----------
-const itemRow = (req, i, withCat = false) => html`<tr><td>${i.name}</td>${withCat ? html`<td>${i.category}</td>` : ''}<td>${[i.consumable && 'Consumable', i.safety && 'Safety'].filter(Boolean).join(', ')}</td>
+const dragCell = (i) => html`<td class="drag-cell"><button type="button" class="drag-handle" data-drag-handle aria-label="Move ${i.name}. Drag, or use the up and down arrow keys." title="Drag to reorder">⠿</button></td>`;
+const itemRow = (req, i, withCat = false) => html`<tr data-id="${i.id}">${i.status === 'active' && !withCat ? dragCell(i) : ''}<td>${i.name}</td>${withCat ? html`<td>${i.category}</td>` : ''}<td>${[i.consumable && 'Consumable', i.safety && 'Safety'].filter(Boolean).join(', ')}</td>
   <td class="num"><form method="post" action="/admin/equipment/catalog/${i.id}/${i.status === 'active' ? 'archive' : 'restore'}" class="inline">${csrfField(req)}<button class="btn btn-sm btn-quiet">${i.status === 'active' ? 'Archive' : 'Restore'}</button></form></td></tr>`;
 // Expand all / Collapse all buttons for the category groups (works without JavaScript too: each group opens on its own).
 const groupTools = (cats) => (cats.length > 1 ? html`<p class="cat-tools"><button type="button" class="btn btn-sm" data-expand-all>Expand all</button><button type="button" class="btn btn-sm" data-collapse-all>Collapse all</button></p>` : '');
 r.get('/admin/equipment/catalog', perm('fleet.manage'), (req, res) => {
-  const items = req.app.locals.db.prepare('SELECT * FROM equipment_items ORDER BY status, category, name').all();
+  const items = req.app.locals.db.prepare('SELECT * FROM equipment_items ORDER BY status, category, sort, name').all();
   const cats = [...new Set(items.map((i) => i.category))].sort((a, b) => a.localeCompare(b));
   res.page({
     title: 'Equipment catalogue', wide: true,
     body: html`<p><a href="/admin/equipment">← Equipment</a></p><h1>Equipment catalogue</h1>
     <form method="post" action="/admin/equipment/catalog" class="card row-form">${csrfField(req)}<input name="category" list="eq-cats" required maxlength="80" placeholder="Category" aria-label="Category"><datalist id="eq-cats">${cats.map((c) => html`<option value="${c}">`)}</datalist>
       <input name="name" required maxlength="120" placeholder="Item name" aria-label="Item name"><label class="check"><input type="checkbox" name="consumable" value="1"> Consumable</label><label class="check"><input type="checkbox" name="safety" value="1"> Safety equipment</label><button class="btn btn-primary">Add item</button></form>
+    ${items.some((i) => i.status === 'active') ? html`<p class="small muted">Drag the ⠿ handle to put items in the order your crews load and check them. Truck checklists and standard lists follow this order. <span class="drag-status" role="status" aria-live="polite"></span></p>` : ''}
     ${groupTools(cats)}
-    ${cats.filter((cat) => items.some((i) => i.category === cat && i.status === 'active')).map((cat) => { const list = items.filter((i) => i.category === cat && i.status === 'active').sort((a, b) => a.name.localeCompare(b.name));
+    ${cats.filter((cat) => items.some((i) => i.category === cat && i.status === 'active')).map((cat) => { const list = items.filter((i) => i.category === cat && i.status === 'active');
       return html`<details class="cat-group" open><summary>${cat} <span class="cat-count">${list.length} item${list.length === 1 ? '' : 's'}</span></summary>
-      <div class="tbl-wrap"><table class="tbl small tbl-fixed"><colgroup><col style="width:55%"><col style="width:25%"><col style="width:20%"></colgroup><thead><tr><th>Item</th><th>Type</th><th class="num"><span class="sr-only">Action</span></th></tr></thead><tbody>
+      <div class="tbl-wrap"><table class="tbl small tbl-fixed"><colgroup><col style="width:2.5rem"><col style="width:52%"><col style="width:25%"><col style="width:20%"></colgroup><thead><tr><th><span class="sr-only">Order</span></th><th>Item</th><th>Type</th><th class="num"><span class="sr-only">Action</span></th></tr></thead><tbody data-sortable="/admin/equipment/catalog/order" data-category="${cat}">
       ${list.map((i) => itemRow(req, i))}</tbody></table></div></details>`; })}
     ${archivedSection(req, items.filter((i) => i.status !== 'active').length, html`<div class="tbl-wrap"><table class="tbl small tbl-fixed"><colgroup><col style="width:35%"><col style="width:25%"><col style="width:20%"><col style="width:20%"></colgroup><thead><tr><th>Item</th><th>Category</th><th>Type</th><th class="num"><span class="sr-only">Action</span></th></tr></thead><tbody>
       ${items.filter((i) => i.status !== 'active').sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name)).map((i) => itemRow(req, i, true))}</tbody></table></div>`, 'Archived items')}
@@ -317,8 +319,27 @@ r.post('/admin/equipment/catalog', perm('fleet.manage'), (req, res, next) => {
   const cat = str(req.body.category, 80); const name = str(req.body.name, 120);
   if (!cat || !name) return next(new HttpError(400, 'Enter a category and name.'));
   if (db.prepare('SELECT 1 FROM equipment_items WHERE category = ? AND name = ?').get(cat, name)) return next(new HttpError(400, 'That item already exists.'));
-  const id = db.prepare('INSERT INTO equipment_items (category, name, consumable, safety, created_at, updated_at) VALUES (?,?,?,?,?,?)').run(cat, name, req.body.consumable ? 1 : 0, req.body.safety ? 1 : 0, nowIso(), nowIso()).lastInsertRowid;
+  const sort = db.prepare('SELECT COALESCE(MAX(sort), -1) + 1 n FROM equipment_items WHERE category = ?').get(cat).n;
+  const id = db.prepare('INSERT INTO equipment_items (category, name, consumable, safety, sort, created_at, updated_at) VALUES (?,?,?,?,?,?,?)').run(cat, name, req.body.consumable ? 1 : 0, req.body.safety ? 1 : 0, sort, nowIso(), nowIso()).lastInsertRowid;
   audit.log(req, 'equipment.item_created', { entityType: 'equipment_item', entityId: id, after: { category: cat, name } });
+  res.redirect('/admin/equipment/catalog');
+});
+// Save a new order for the items in one category (sent by the drag handles). Items not listed keep their place after the listed ones.
+r.post('/admin/equipment/catalog/order', perm('fleet.manage'), (req, res, next) => {
+  const { db, audit } = req.app.locals;
+  const cat = str(req.body.category, 80);
+  const ids = String(req.body.ids || '').split(',').filter((x) => /^\d+$/.test(x)).map(Number);
+  if (!cat || !ids.length || ids.length > 1000) return next(new HttpError(400, 'Nothing to reorder.'));
+  const inCat = db.prepare('SELECT id, name FROM equipment_items WHERE category = ? ORDER BY sort, name').all(cat);
+  const known = new Set(inCat.map((i) => i.id));
+  if (ids.some((id) => !known.has(id)) || new Set(ids).size !== ids.length) return next(new HttpError(400, 'Those items are not all in that category. Reload the page and try again.'));
+  const order = [...ids, ...inCat.map((i) => i.id).filter((id) => !ids.includes(id))];
+  const before = inCat.map((i) => i.id);
+  const upd = db.prepare('UPDATE equipment_items SET sort = ?, updated_at = ? WHERE id = ?');
+  db.transaction(() => order.forEach((id, n) => upd.run(n, nowIso(), id)))();
+  const names = new Map(inCat.map((i) => [i.id, i.name]));
+  audit.log(req, 'equipment.items_reordered', { entityType: 'equipment_category', entityId: null, before: { category: cat, order: before.map((id) => names.get(id)) }, after: { category: cat, order: order.map((id) => names.get(id)) } });
+  if (req.get('x-csrf-token')) return res.json({ ok: true });
   res.redirect('/admin/equipment/catalog');
 });
 for (const [a, st] of [['archive', 'archived'], ['restore', 'active']]) {
@@ -334,7 +355,7 @@ r.get('/admin/equipment/profiles', perm('fleet.manage'), (req, res) => {
   const { db } = req.app.locals;
   const profiles = db.prepare("SELECT p.*, (SELECT COUNT(*) FROM vehicles v WHERE v.equipment_profile_id = p.id AND v.status <> 'retired') vehicles FROM equipment_profiles p ORDER BY name").all();
   const sel = profiles.find((p) => p.id === Number(req.query.id)) || profiles[0];
-  const items = db.prepare(`SELECT i.*, pi.required_qty FROM equipment_items i LEFT JOIN equipment_profile_items pi ON pi.item_id = i.id AND pi.profile_id = ? WHERE i.status = 'active' ORDER BY i.category, i.name`).all(sel ? sel.id : 0);
+  const items = db.prepare(`SELECT i.*, pi.required_qty FROM equipment_items i LEFT JOIN equipment_profile_items pi ON pi.item_id = i.id AND pi.profile_id = ? WHERE i.status = 'active' ORDER BY i.category, i.sort, i.name`).all(sel ? sel.id : 0);
   res.page({
     title: 'Standard equipment lists', wide: true,
     body: html`<p><a href="/admin/equipment">← Equipment</a></p><h1>Standard equipment lists</h1><p class="muted">Set the required quantities for each type of vehicle. Choose the list on each vehicle's record.</p>

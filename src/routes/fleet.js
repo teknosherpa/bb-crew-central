@@ -60,7 +60,7 @@ r.get('/fleet/:id', login, (req, res, next) => {
   if (!/^\d+$/.test(req.params.id)) return next('route');
   const { db } = req.app.locals;
   let v; try { v = loadVehicle(req, req.params.id); } catch (e) { return next(e); }
-  const stock = db.prepare(`SELECT s.*, i.name, i.category FROM equipment_stock s JOIN equipment_items i ON i.id = s.item_id WHERE s.holder_type = 'vehicle' AND s.holder_id = ? AND (s.required_qty > 0 OR s.on_hand > 0) ORDER BY i.category, i.name`).all(v.id);
+  const stock = db.prepare(`SELECT s.*, i.name, i.category FROM equipment_stock s JOIN equipment_items i ON i.id = s.item_id WHERE s.holder_type = 'vehicle' AND s.holder_id = ? AND (s.required_qty > 0 OR s.on_hand > 0) ORDER BY i.category, i.sort, i.name`).all(v.id);
   const defects = db.prepare("SELECT d.*, i.number FROM inspection_defects d JOIN inspections i ON i.id = d.inspection_id WHERE d.vehicle_id = ? AND d.status = 'open' ORDER BY d.critical DESC, d.id DESC").all(v.id);
   const today = pacificToday();
   const doneToday = db.prepare('SELECT kind, number, submitted_at FROM inspections WHERE vehicle_id = ? AND inspection_date = ? ORDER BY id').all(v.id, today);

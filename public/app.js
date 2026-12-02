@@ -93,6 +93,57 @@
     };
     auto.addEventListener('input', save); auto.addEventListener('change', save);
   }
+  // Drag to reorder rows (mouse, touch and pen), or focus the handle and use the arrow keys. Saves to the URL in data-sortable.
+  document.querySelectorAll('tbody[data-sortable]').forEach(function (body) {
+    const status = document.querySelector('.drag-status');
+    const say = function (t) { if (status) status.textContent = t; };
+    const save = function () {
+      const tokenEl = document.querySelector('input[name="_csrf"]');
+      const ids = Array.prototype.map.call(body.querySelectorAll('tr[data-id]'), function (tr) { return tr.getAttribute('data-id'); });
+      const data = new URLSearchParams({ category: body.getAttribute('data-category') || '', ids: ids.join(',') });
+      say('Saving order…');
+      fetch(body.getAttribute('data-sortable'), { method: 'POST', credentials: 'same-origin', headers: { 'x-csrf-token': tokenEl ? tokenEl.value : '', 'content-type': 'application/x-www-form-urlencoded' }, body: data.toString() })
+        .then(function (r) { if (!r.ok) throw new Error(); say('Order saved.'); })
+        .catch(function () { say('Could not save the new order. Reload the page and try again.'); });
+    };
+    let row = null; let moved = false;
+    body.addEventListener('pointerdown', function (e) {
+      const h = e.target.closest('[data-drag-handle]');
+      if (!h || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      e.preventDefault();
+      row = h.closest('tr'); moved = false;
+      row.classList.add('dragging');
+      h.setPointerCapture(e.pointerId);
+    });
+    body.addEventListener('pointermove', function (e) {
+      if (!row) return;
+      const rows = Array.prototype.slice.call(body.querySelectorAll('tr[data-id]'));
+      for (let i = 0; i < rows.length; i++) {
+        const r = rows[i]; if (r === row) continue;
+        const box = r.getBoundingClientRect();
+        if (e.clientY > box.top && e.clientY < box.bottom) {
+          const after = e.clientY > box.top + box.height / 2;
+          const idx = rows.indexOf(row);
+          if (after && i > idx) { r.after(row); moved = true; } else if (!after && i < idx) { r.before(row); moved = true; }
+          break;
+        }
+      }
+    });
+    const end = function () { if (!row) return; row.classList.remove('dragging'); row = null; if (moved) save(); };
+    body.addEventListener('pointerup', end);
+    body.addEventListener('pointercancel', end);
+    body.addEventListener('keydown', function (e) {
+      const h = e.target.closest('[data-drag-handle]');
+      if (!h || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+      e.preventDefault();
+      const tr = h.closest('tr');
+      const sib = e.key === 'ArrowUp' ? tr.previousElementSibling : tr.nextElementSibling;
+      if (!sib) return;
+      if (e.key === 'ArrowUp') sib.before(tr); else sib.after(tr);
+      h.focus();
+      save();
+    });
+  });
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(function () {});
   // "Install app" button on the install help page (Android/Chrome offer a prompt; iPhone uses Share > Add to Home Screen)
   const installBtn = document.querySelector('[data-install]');
