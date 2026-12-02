@@ -15,6 +15,8 @@
     }
   });
   document.addEventListener('click', function (e) {
+    const ex = e.target.closest('[data-expand-all], [data-collapse-all]');
+    if (ex) { const open = ex.hasAttribute('data-expand-all'); document.querySelectorAll('details.cat-group').forEach(function (d) { d.open = open; }); return; }
     const p = e.target.closest('[data-print]');
     if (p) { window.print(); return; }
     const c = e.target.closest('[data-copy]');

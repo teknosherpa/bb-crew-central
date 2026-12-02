@@ -408,3 +408,13 @@ a.int-card:hover { border-color: var(--blue); }
 a.int-card h2 { color: var(--blue); margin: 0 0 6px; font-size: 1.1rem; }
 a.int-card p { margin: 6px 0; }
 @media (prefers-color-scheme: dark) { a.int-card h2 { color: var(--lime); } }
+/* Collapsible category groups (equipment catalogue and standard lists) */
+.cat-group { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); margin: 12px 0; }
+.cat-group > summary { list-style: none; display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 14px; font-weight: 700; font-size: 1rem; color: inherit; background: var(--surface-2); border-radius: 12px; }
+.cat-group[open] > summary { border-bottom: 1px solid var(--border); border-radius: 12px 12px 0 0; }
+.cat-group > summary::-webkit-details-marker { display: none; }
+.cat-group > summary::before { content: '\25B6'; color: var(--blue); font-size: .75rem; width: 1em; display: inline-block; transform: none; }
+.cat-group[open] > summary::before { content: '\25BC'; transform: none; }
+.cat-group > summary .cat-count { font-weight: 400; color: var(--muted); font-size: .9rem; }
+.cat-group .tbl-wrap { margin: 0; padding: 4px 8px 8px; }
+.cat-tools { display: flex; gap: 8px; flex-wrap: wrap; }

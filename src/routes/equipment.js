@@ -286,17 +286,23 @@ r.post('/admin/equipment/transfer', perm('fleet.manage'), (req, res, next) => {
 });
 
 // ---------- Catalogue and standard lists ----------
+// Expand all / Collapse all buttons for the category groups (works without JavaScript too: each group opens on its own).
+const groupTools = (cats) => (cats.length > 1 ? html`<p class="cat-tools"><button type="button" class="btn btn-sm" data-expand-all>Expand all</button><button type="button" class="btn btn-sm" data-collapse-all>Collapse all</button></p>` : '');
 r.get('/admin/equipment/catalog', perm('fleet.manage'), (req, res) => {
   const items = req.app.locals.db.prepare('SELECT * FROM equipment_items ORDER BY status, category, name').all();
-  const cats = [...new Set(items.map((i) => i.category))];
+  const cats = [...new Set(items.map((i) => i.category))].sort((a, b) => a.localeCompare(b));
   res.page({
     title: 'Equipment catalogue', wide: true,
     body: html`<p><a href="/admin/equipment">← Equipment</a></p><h1>Equipment catalogue</h1>
     <form method="post" action="/admin/equipment/catalog" class="card row-form">${csrfField(req)}<input name="category" list="eq-cats" required maxlength="80" placeholder="Category" aria-label="Category"><datalist id="eq-cats">${cats.map((c) => html`<option value="${c}">`)}</datalist>
       <input name="name" required maxlength="120" placeholder="Item name" aria-label="Item name"><label class="check"><input type="checkbox" name="consumable" value="1"> Consumable</label><label class="check"><input type="checkbox" name="safety" value="1"> Safety equipment</label><button class="btn btn-primary">Add item</button></form>
-    <div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Category</th><th>Item</th><th>Type</th><th>Status</th><th></th></tr></thead><tbody>
-    ${items.map((i) => html`<tr><td>${i.category}</td><td>${i.name}</td><td>${[i.consumable && 'Consumable', i.safety && 'Safety'].filter(Boolean).join(', ')}</td><td>${i.status === 'active' ? 'Active' : 'Archived'}</td>
-      <td><form method="post" action="/admin/equipment/catalog/${i.id}/${i.status === 'active' ? 'archive' : 'restore'}" class="inline">${csrfField(req)}<button class="btn btn-sm btn-quiet">${i.status === 'active' ? 'Archive' : 'Restore'}</button></form></td></tr>`)}</tbody></table></div>`,
+    ${groupTools(cats)}
+    ${cats.map((cat) => { const list = items.filter((i) => i.category === cat).sort((a, b) => (a.status === b.status ? a.name.localeCompare(b.name) : a.status === 'active' ? -1 : 1)); const active = list.filter((i) => i.status === 'active').length;
+      return html`<details class="cat-group" open><summary>${cat} <span class="cat-count">${active} item${active === 1 ? '' : 's'}${list.length > active ? `, ${list.length - active} archived` : ''}</span></summary>
+      <div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Item</th><th>Type</th><th>Status</th><th></th></tr></thead><tbody>
+      ${list.map((i) => html`<tr><td>${i.name}</td><td>${[i.consumable && 'Consumable', i.safety && 'Safety'].filter(Boolean).join(', ')}</td><td>${i.status === 'active' ? 'Active' : 'Archived'}</td>
+        <td><form method="post" action="/admin/equipment/catalog/${i.id}/${i.status === 'active' ? 'archive' : 'restore'}" class="inline">${csrfField(req)}<button class="btn btn-sm btn-quiet">${i.status === 'active' ? 'Archive' : 'Restore'}</button></form></td></tr>`)}</tbody></table></div></details>`; })}
+    ${items.length ? '' : empty('No items yet. Add the first one above.')}`,
   });
 });
 r.post('/admin/equipment/catalog', perm('fleet.manage'), (req, res, next) => {
@@ -328,8 +334,11 @@ r.get('/admin/equipment/profiles', perm('fleet.manage'), (req, res) => {
     <form method="post" action="/admin/equipment/profiles" class="card row-form">${csrfField(req)}<input name="name" required maxlength="80" placeholder="e.g. 26-ft moving truck" aria-label="List name"><button class="btn btn-primary">Create list</button></form>
     ${profiles.length ? html`<nav class="tabs">${profiles.map((p) => html`<a class="${sel && sel.id === p.id ? 'active' : ''}" href="/admin/equipment/profiles?id=${p.id}">${p.name} (${p.vehicles})</a>`)}</nav>
     <form method="post" action="/admin/equipment/profiles/${sel.id}" class="card stack">${csrfField(req)}<h2>${sel.name}</h2>
-      <div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Category</th><th>Item</th><th>Required quantity</th></tr></thead><tbody>
-      ${items.map((i) => html`<tr><td>${i.category}</td><td>${i.name}</td><td><input type="number" min="0" max="10000" name="q_${i.id}" value="${i.required_qty ?? ''}" style="width:6em" aria-label="${i.name}"></td></tr>`)}</tbody></table></div>
+      ${groupTools([...new Set(items.map((i) => i.category))])}
+      ${[...new Set(items.map((i) => i.category))].map((cat) => { const list = items.filter((i) => i.category === cat); const req = list.filter((i) => i.required_qty).length;
+        return html`<details class="cat-group" open><summary>${cat} <span class="cat-count">${req} of ${list.length} required</span></summary>
+        <div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Item</th><th>Required quantity</th></tr></thead><tbody>
+        ${list.map((i) => html`<tr><td>${i.name}</td><td><input type="number" min="0" max="10000" name="q_${i.id}" value="${i.required_qty ?? ''}" style="width:6em" aria-label="${i.name}"></td></tr>`)}</tbody></table></div></details>`; })}
       <label class="check"><input type="checkbox" name="apply" value="1" checked> Update the required quantities on the ${sel.vehicles} vehicle${sel.vehicles === 1 ? '' : 's'} using this list (counts on hand are not changed)</label>
       <div><button class="btn btn-primary">Save list</button></div></form>` : empty('No standard lists yet.')}`,
   });
