@@ -291,7 +291,7 @@ r.post('/admin/equipment/transfer', perm('fleet.manage'), (req, res, next) => {
 
 // ---------- Catalogue and standard lists ----------
 const itemRow = (req, i, withCat = false) => html`<tr><td>${i.name}</td>${withCat ? html`<td>${i.category}</td>` : ''}<td>${[i.consumable && 'Consumable', i.safety && 'Safety'].filter(Boolean).join(', ')}</td>
-  <td><form method="post" action="/admin/equipment/catalog/${i.id}/${i.status === 'active' ? 'archive' : 'restore'}" class="inline">${csrfField(req)}<button class="btn btn-sm btn-quiet">${i.status === 'active' ? 'Archive' : 'Restore'}</button></form></td></tr>`;
+  <td class="num"><form method="post" action="/admin/equipment/catalog/${i.id}/${i.status === 'active' ? 'archive' : 'restore'}" class="inline">${csrfField(req)}<button class="btn btn-sm btn-quiet">${i.status === 'active' ? 'Archive' : 'Restore'}</button></form></td></tr>`;
 // Expand all / Collapse all buttons for the category groups (works without JavaScript too: each group opens on its own).
 const groupTools = (cats) => (cats.length > 1 ? html`<p class="cat-tools"><button type="button" class="btn btn-sm" data-expand-all>Expand all</button><button type="button" class="btn btn-sm" data-collapse-all>Collapse all</button></p>` : '');
 r.get('/admin/equipment/catalog', perm('fleet.manage'), (req, res) => {
@@ -305,9 +305,9 @@ r.get('/admin/equipment/catalog', perm('fleet.manage'), (req, res) => {
     ${groupTools(cats)}
     ${cats.filter((cat) => items.some((i) => i.category === cat && i.status === 'active')).map((cat) => { const list = items.filter((i) => i.category === cat && i.status === 'active').sort((a, b) => a.name.localeCompare(b.name));
       return html`<details class="cat-group" open><summary>${cat} <span class="cat-count">${list.length} item${list.length === 1 ? '' : 's'}</span></summary>
-      <div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Item</th><th>Type</th><th></th></tr></thead><tbody>
+      <div class="tbl-wrap"><table class="tbl small tbl-fixed"><colgroup><col style="width:55%"><col style="width:25%"><col style="width:20%"></colgroup><thead><tr><th>Item</th><th>Type</th><th class="num"><span class="sr-only">Action</span></th></tr></thead><tbody>
       ${list.map((i) => itemRow(req, i))}</tbody></table></div></details>`; })}
-    ${archivedSection(req, items.filter((i) => i.status !== 'active').length, html`<div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Item</th><th>Category</th><th>Type</th><th></th></tr></thead><tbody>
+    ${archivedSection(req, items.filter((i) => i.status !== 'active').length, html`<div class="tbl-wrap"><table class="tbl small tbl-fixed"><colgroup><col style="width:35%"><col style="width:25%"><col style="width:20%"><col style="width:20%"></colgroup><thead><tr><th>Item</th><th>Category</th><th>Type</th><th class="num"><span class="sr-only">Action</span></th></tr></thead><tbody>
       ${items.filter((i) => i.status !== 'active').sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name)).map((i) => itemRow(req, i, true))}</tbody></table></div>`, 'Archived items')}
     ${items.length ? '' : empty('No items yet. Add the first one above.')}`,
   });
@@ -344,7 +344,7 @@ r.get('/admin/equipment/profiles', perm('fleet.manage'), (req, res) => {
       ${groupTools([...new Set(items.map((i) => i.category))])}
       ${[...new Set(items.map((i) => i.category))].map((cat) => { const list = items.filter((i) => i.category === cat); const req = list.filter((i) => i.required_qty).length;
         return html`<details class="cat-group" open><summary>${cat} <span class="cat-count">${req} of ${list.length} required</span></summary>
-        <div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Item</th><th>Required quantity</th></tr></thead><tbody>
+        <div class="tbl-wrap"><table class="tbl small tbl-fixed"><colgroup><col style="width:70%"><col style="width:30%"></colgroup><thead><tr><th>Item</th><th>Required quantity</th></tr></thead><tbody>
         ${list.map((i) => html`<tr><td>${i.name}</td><td><input type="number" min="0" max="10000" name="q_${i.id}" value="${i.required_qty ?? ''}" style="width:6em" aria-label="${i.name}"></td></tr>`)}</tbody></table></div></details>`; })}
       <label class="check"><input type="checkbox" name="apply" value="1" checked> Update the required quantities on the ${sel.vehicles} vehicle${sel.vehicles === 1 ? '' : 's'} using this list (counts on hand are not changed)</label>
       <div><button class="btn btn-primary">Save list</button></div></form>` : empty('No standard lists yet.')}`,
