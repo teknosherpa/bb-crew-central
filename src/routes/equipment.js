@@ -3,7 +3,7 @@
 // checklists, discrepancies, transfers and restocking. Never assigns financial responsibility to employees.
 const express = require('express');
 const { html, str, nowIso, fmtDateTime, displayName, randomToken, HttpError } = require('../util');
-const { csrfField, options, field, empty, pill, confirmAttr, archivedSection } = require('../ui');
+const { csrfField, options, field, empty, pill, confirmAttr, archivedSection, seesArchived } = require('../ui');
 
 const r = express.Router();
 const login = (req, res, next) => req.app.locals.auth.requireLogin(req, res, next);
@@ -351,14 +351,29 @@ for (const [a, st] of [['archive', 'archived'], ['restore', 'active']]) {
   });
 }
 
-r.get('/admin/equipment/profiles', perm('fleet.manage'), (req, res) => {
+// Standard lists: everyone signed in can view them and suggest changes; only Owners and Admins can change them.
+const listEditor = (req, res, next) => (seesArchived(req) ? next() : next(new HttpError(403, 'Only Owners and Admins can change standard equipment lists. Use “Suggest an edit” instead.')));
+const suggestHref = (name) => `/feedback/new?category=${encodeURIComponent('Equipment recommendation')}&title=${encodeURIComponent(`Suggested edit: ${name} standard equipment list`.slice(0, 150))}`;
+// Everyone signed in: /equipment/lists (read-only). Owners and Admins are sent to the editable page.
+r.get('/equipment/lists', login, (req, res, next) => (seesArchived(req) ? res.redirect(`/admin/equipment/profiles${req.query.id ? `?id=${Number(req.query.id)}` : ''}`) : profilesPage(req, res, next)));
+r.get('/admin/equipment/profiles', perm('fleet.manage'), (req, res, next) => profilesPage(req, res, next));
+function profilesPage(req, res) {
   const { db } = req.app.locals;
+  const editor = seesArchived(req);
   const profiles = db.prepare("SELECT p.*, (SELECT COUNT(*) FROM vehicles v WHERE v.equipment_profile_id = p.id AND v.status <> 'retired') vehicles FROM equipment_profiles p ORDER BY name").all();
   const sel = profiles.find((p) => p.id === Number(req.query.id)) || profiles[0];
   const items = db.prepare(`SELECT i.*, pi.required_qty FROM equipment_items i LEFT JOIN equipment_profile_items pi ON pi.item_id = i.id AND pi.profile_id = ? WHERE i.status = 'active' ORDER BY i.category, i.sort, i.name`).all(sel ? sel.id : 0);
   res.page({
     title: 'Standard equipment lists', wide: true,
-    body: html`<p><a href="/admin/equipment">← Equipment</a></p><h1>Standard equipment lists</h1><p class="muted">Set the required quantities for each type of vehicle. Choose the list on each vehicle's record.</p>
+    body: !editor ? html`<h1>Standard equipment lists</h1><p class="muted">What each type of vehicle should carry. Only Owners and Admins can change these lists. If something should be added, removed or changed, tap “Suggest an edit”.</p>
+    ${profiles.length ? html`<nav class="tabs">${profiles.map((p) => html`<a class="${sel && sel.id === p.id ? 'active' : ''}" href="/equipment/lists?id=${p.id}">${p.name}</a>`)}</nav>
+    <section class="card stack"><div class="row-between"><h2>${sel.name}</h2><a class="btn btn-primary" href="${suggestHref(sel.name)}">Suggest an edit</a></div>
+      ${(() => { const have = items.filter((i) => i.required_qty); const cats = [...new Set(have.map((i) => i.category))];
+        return have.length ? html`${groupTools(cats)}${cats.map((cat) => { const list = have.filter((i) => i.category === cat);
+          return html`<details class="cat-group" open><summary>${cat} <span class="cat-count">${list.length} item${list.length === 1 ? '' : 's'}</span></summary>
+          <div class="tbl-wrap"><table class="tbl small tbl-fixed"><colgroup><col style="width:70%"><col style="width:30%"></colgroup><thead><tr><th>Item</th><th>Required</th></tr></thead><tbody>
+          ${list.map((i) => html`<tr><td>${i.name}</td><td>${i.required_qty}</td></tr>`)}</tbody></table></div></details>`; })}` : empty('Nothing is on this list yet.'); })()}
+    </section>` : empty('No standard lists yet.')}` : html`<p><a href="/admin/equipment">← Equipment</a></p><h1>Standard equipment lists</h1><p class="muted">Set the required quantities for each type of vehicle. Choose the list on each vehicle's record.</p>
     <form method="post" action="/admin/equipment/profiles" class="card row-form">${csrfField(req)}<input name="name" required maxlength="80" placeholder="e.g. 26-ft moving truck" aria-label="List name"><button class="btn btn-primary">Create list</button></form>
     ${profiles.length ? html`<nav class="tabs">${profiles.map((p) => html`<a class="${sel && sel.id === p.id ? 'active' : ''}" href="/admin/equipment/profiles?id=${p.id}">${p.name} (${p.vehicles})</a>`)}</nav>
     <form method="post" action="/admin/equipment/profiles/${sel.id}" class="card stack">${csrfField(req)}<h2>${sel.name}</h2>
@@ -369,10 +384,14 @@ r.get('/admin/equipment/profiles', perm('fleet.manage'), (req, res) => {
         <div class="tbl-wrap"><table class="tbl small tbl-fixed"><colgroup><col style="width:2.5rem"><col style="width:66%"><col style="width:30%"></colgroup><thead><tr><th><span class="sr-only">Order</span></th><th>Item</th><th>Required quantity</th></tr></thead><tbody data-sortable="/admin/equipment/catalog/order" data-category="${cat}">
         ${list.map((i) => html`<tr data-id="${i.id}">${dragCell(i)}<td>${i.name}</td><td><input type="number" min="0" max="10000" name="q_${i.id}" value="${i.required_qty ?? ''}" style="width:6em" aria-label="${i.name}"></td></tr>`)}</tbody></table></div></details>`; })}
       <label class="check"><input type="checkbox" name="apply" value="1" checked> Update the required quantities on the ${sel.vehicles} vehicle${sel.vehicles === 1 ? '' : 's'} using this list (counts on hand are not changed)</label>
-      <div><button class="btn btn-primary">Save list</button></div></form>` : empty('No standard lists yet.')}`,
+      <div><button class="btn btn-primary">Save list</button></div></form>
+    <div class="card stack"><h2>Rename or delete “${sel.name}”</h2>
+      <form method="post" action="/admin/equipment/profiles/${sel.id}/rename" class="row-form">${csrfField(req)}<input name="name" required maxlength="80" value="${sel.name}" aria-label="New list name"><button class="btn">Rename list</button></form>
+      <form method="post" action="/admin/equipment/profiles/${sel.id}/delete">${csrfField(req)}<p class="small muted">${sel.vehicles ? `${sel.vehicles} vehicle${sel.vehicles === 1 ? ' uses' : 's use'} this list. Deleting it unlinks ${sel.vehicles === 1 ? 'that vehicle' : 'those vehicles'}; their current equipment and required counts stay as they are until you choose a new list.` : 'No vehicles use this list.'}</p>
+        <button class="btn btn-danger" data-confirm="Delete the standard list “${sel.name}”? This cannot be undone.">Delete list</button></form></div>` : empty('No standard lists yet.')}`,
   });
-});
-r.post('/admin/equipment/profiles', perm('fleet.manage'), (req, res, next) => {
+}
+r.post('/admin/equipment/profiles', perm('fleet.manage'), listEditor, (req, res, next) => {
   const { db, audit } = req.app.locals;
   const name = str(req.body.name, 80);
   if (!name || db.prepare('SELECT 1 FROM equipment_profiles WHERE name = ?').get(name)) return next(new HttpError(400, 'Enter a new list name.'));
@@ -380,7 +399,32 @@ r.post('/admin/equipment/profiles', perm('fleet.manage'), (req, res, next) => {
   audit.log(req, 'equipment.profile_created', { entityType: 'equipment_profile', entityId: id, after: { name } });
   res.redirect(`/admin/equipment/profiles?id=${id}`);
 });
-r.post('/admin/equipment/profiles/:id', perm('fleet.manage'), (req, res, next) => {
+r.post('/admin/equipment/profiles/:id/rename', perm('fleet.manage'), listEditor, (req, res, next) => {
+  const { db, audit } = req.app.locals;
+  const p = db.prepare('SELECT * FROM equipment_profiles WHERE id = ?').get(Number(req.params.id));
+  if (!p) return next(new HttpError(404, 'List not found.'));
+  const name = str(req.body.name, 80);
+  if (!name) return next(new HttpError(400, 'Enter a list name.'));
+  if (db.prepare('SELECT 1 FROM equipment_profiles WHERE name = ? AND id <> ?').get(name, p.id)) return next(new HttpError(400, 'Another list already has that name.'));
+  db.prepare('UPDATE equipment_profiles SET name = ?, updated_at = ? WHERE id = ?').run(name, nowIso(), p.id);
+  audit.log(req, 'equipment.profile_renamed', { entityType: 'equipment_profile', entityId: p.id, before: { name: p.name }, after: { name } });
+  res.redirect(`/admin/equipment/profiles?id=${p.id}`);
+});
+r.post('/admin/equipment/profiles/:id/delete', perm('fleet.manage'), listEditor, (req, res, next) => {
+  const { db, audit } = req.app.locals;
+  const p = db.prepare('SELECT * FROM equipment_profiles WHERE id = ?').get(Number(req.params.id));
+  if (!p) return next(new HttpError(404, 'List not found.'));
+  const vehicles = db.prepare('SELECT id, unit_number FROM vehicles WHERE equipment_profile_id = ?').all(p.id);
+  const items = db.prepare('SELECT i.name, pi.required_qty FROM equipment_profile_items pi JOIN equipment_items i ON i.id = pi.item_id WHERE pi.profile_id = ?').all(p.id);
+  db.transaction(() => {
+    db.prepare('UPDATE vehicles SET equipment_profile_id = NULL WHERE equipment_profile_id = ?').run(p.id);
+    db.prepare('DELETE FROM equipment_profile_items WHERE profile_id = ?').run(p.id);
+    db.prepare('DELETE FROM equipment_profiles WHERE id = ?').run(p.id);
+  })();
+  audit.log(req, 'equipment.profile_deleted', { entityType: 'equipment_profile', entityId: p.id, before: { name: p.name, items, vehicles: vehicles.map((v) => v.unit_number) } });
+  res.redirect('/admin/equipment/profiles');
+});
+r.post('/admin/equipment/profiles/:id', perm('fleet.manage'), listEditor, (req, res, next) => {
   const { db, audit } = req.app.locals;
   const p = db.prepare('SELECT * FROM equipment_profiles WHERE id = ?').get(Number(req.params.id));
   if (!p) return next(new HttpError(404, 'List not found.'));

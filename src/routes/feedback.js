@@ -90,8 +90,8 @@ r.get('/feedback/new', login, (req, res) => {
     ${serious ? html`<div class="flash flash-info">${s.serious_concern_note}</div>` : ''}
     <form method="post" action="/feedback" enctype="multipart/form-data" class="card stack">${csrfField(req)}
       <input type="hidden" name="pathway" value="${serious ? 'serious' : 'standard'}">
-      ${field('What is it about?', html`<select name="category" required>${options((serious ? SERIOUS : CATEGORIES).map((c) => [c, c]), '', { blank: 'Choose…' })}</select>`)}
-      ${field('Short title', html`<input name="title" required maxlength="150">`)}
+      ${field('What is it about?', html`<select name="category" required>${options((serious ? SERIOUS : CATEGORIES).map((c) => [c, c]), (serious ? SERIOUS : CATEGORIES).includes(req.query.category) ? req.query.category : '', { blank: 'Choose…' })}</select>`)}
+      ${field('Short title', html`<input name="title" required maxlength="150" value="${str(req.query.title, 150) || ''}">`)}
       ${field('Describe it', html`<textarea name="description" rows="6" required maxlength="8000"></textarea>`)}
       ${serious ? '' : field('Your suggested solution (optional)', html`<textarea name="proposed_solution" rows="3" maxlength="4000"></textarea>`)}
       ${field('Location', html`<select name="location_id">${options(locs, req.user.primary_location_id, { blank: 'Not location specific' })}</select>`)}

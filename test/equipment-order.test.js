@@ -49,3 +49,62 @@ test('crew members cannot reorder the catalogue', async () => {
     assert.ok(r.status === 403 || r.status === 302, `got ${r.status}`);
   } finally { await t.stop(); }
 });
+
+test('standard lists can be renamed and deleted; vehicles using a deleted list keep their counts', async () => {
+  const t = await startApp();
+  try {
+    const owner = await as(t.base, 'owner');
+    await owner.post('/admin/equipment/profiles', { name: 'Box truck' });
+    const p = t.db.prepare("SELECT id FROM equipment_profiles WHERE name = 'Box truck'").get().id;
+    const item = t.db.prepare("SELECT id FROM equipment_items WHERE status = 'active' LIMIT 1").get().id;
+    await owner.post(`/admin/equipment/profiles/${p}`, { [`q_${item}`]: '3' });
+    const loc = t.db.prepare('SELECT id FROM locations LIMIT 1').get().id;
+    const v = Number(t.db.prepare("INSERT INTO vehicles (unit_number, name, location_id, qr_token, equipment_profile_id, created_at, updated_at) VALUES ('T-903', 'List truck', ?, 'qr-test-903', ?, datetime('now'), datetime('now'))").run(loc, p).lastInsertRowid);
+    t.db.prepare("INSERT INTO equipment_stock (holder_type, holder_id, item_id, required_qty, on_hand, damaged, updated_at) VALUES ('vehicle', ?, ?, 3, 2, 0, datetime('now'))").run(v, item);
+    const page = (await owner.get(`/admin/equipment/profiles?id=${p}`)).text;
+    assert.match(page, /Rename list/); assert.match(page, /Delete list/); assert.match(page, /1 vehicle uses this list/);
+    await owner.post(`/admin/equipment/profiles/${p}/rename`, { name: '26-ft truck' });
+    assert.equal(t.db.prepare('SELECT name FROM equipment_profiles WHERE id = ?').get(p).name, '26-ft truck');
+    const r = await owner.post(`/admin/equipment/profiles/${p}/delete`, {});
+    assert.equal(r.status, 302);
+    assert.equal(t.db.prepare('SELECT COUNT(*) n FROM equipment_profiles WHERE id = ?').get(p).n, 0);
+    assert.equal(t.db.prepare('SELECT equipment_profile_id FROM vehicles WHERE id = ?').get(v).equipment_profile_id, null);
+    assert.equal(t.db.prepare("SELECT required_qty FROM equipment_stock WHERE holder_type = 'vehicle' AND holder_id = ? AND item_id = ?").get(v, item).required_qty, 3);
+    assert.ok(t.db.prepare("SELECT 1 FROM audit_log WHERE action = 'equipment.profile_deleted'").get());
+    const crew = await as(t.base, 'crew'); await crew.get('/');
+    const denied = await crew.post(`/admin/equipment/profiles/${p}/rename`, { name: 'x' });
+    assert.ok(denied.status === 403 || denied.status === 302);
+  } finally { await t.stop(); }
+});
+
+test('only Owners and Admins change standard lists; everyone else sees them read-only with Suggest an edit', async () => {
+  const t = await startApp();
+  try {
+    const owner = await as(t.base, 'owner');
+    await owner.post('/admin/equipment/profiles', { name: 'Junk truck' });
+    const p = t.db.prepare("SELECT id FROM equipment_profiles WHERE name = 'Junk truck'").get().id;
+    const item = t.db.prepare("SELECT id, name FROM equipment_items WHERE status = 'active' LIMIT 1").get();
+    await owner.post(`/admin/equipment/profiles/${p}`, { [`q_${item.id}`]: '2' });
+    const admin = await as(t.base, 'admin');
+    assert.match((await admin.get(`/admin/equipment/profiles?id=${p}`)).text, /Delete list/);
+    assert.equal((await admin.get(`/equipment/lists?id=${p}`)).location, `/admin/equipment/profiles?id=${p}`);
+    for (const who of ['lead', 'crew']) {
+      const c = await as(t.base, who);
+      assert.equal((await c.get(`/admin/equipment/profiles?id=${p}`)).status, 403);
+      const page = (await c.get(`/equipment/lists?id=${p}`)).text;
+      assert.match(page, /Suggest an edit/, who);
+      assert.doesNotMatch(page, /Delete list|Rename list|Save list|name="q_/, who);
+      assert.ok(page.includes(item.name), who);
+      const href = page.match(/href="(\/feedback\/new\?[^"]+)"/)[1].replace(/&amp;/g, '&');
+      const form = (await c.get(href)).text;
+      assert.match(form, /value="Suggested edit: Junk truck standard equipment list"/);
+      assert.match(form, /<option value="Equipment recommendation" selected/);
+      for (const [url, body] of [[`/admin/equipment/profiles/${p}`, { [`q_${item.id}`]: '9' }], [`/admin/equipment/profiles/${p}/rename`, { name: 'x' }], [`/admin/equipment/profiles/${p}/delete`, {}], ['/admin/equipment/profiles', { name: 'y' }]]) {
+        const r = await c.post(url, body);
+        assert.ok(r.status === 403, `${who} ${url} got ${r.status}`);
+      }
+    }
+    assert.equal(t.db.prepare('SELECT required_qty FROM equipment_profile_items WHERE profile_id = ? AND item_id = ?').get(p, item.id).required_qty, 2);
+    assert.equal(t.db.prepare('SELECT name FROM equipment_profiles WHERE id = ?').get(p).name, 'Junk truck');
+  } finally { await t.stop(); }
+});

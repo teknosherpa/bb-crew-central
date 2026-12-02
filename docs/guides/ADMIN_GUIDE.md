@@ -49,7 +49,7 @@ Disciplinary records are written by a person, never created automatically.
 ## Truck equipment
 
 - **Admin → Equipment → Equipment catalogue** lists every item, grouped by category. Drag the ⠿ handle next to an item to change its order within its category (on a phone, press and drag; on a keyboard, focus the handle and use the up and down arrows). The order saves on its own.
-- You can also drag items on **Standard equipment lists**; it is the same shared order. Truck equipment checklists, standard lists and inventories show items in that order, so put them in the order your crews load and count them.
+- Only Owners and Admins can create, change, rename or delete **Standard equipment lists**. Everyone else can view them (from a truck's page) and tap **Suggest an edit**, which opens a prefilled Help Us Get Better suggestion. You can also drag items on the standard lists; it is the same shared order. Truck equipment checklists, standard lists and inventories show items in that order, so put them in the order your crews load and count them.
 - Set required quantities for each type of truck under **Standard equipment lists**, then choose the list on each vehicle's record.
 
 ## Integrations
