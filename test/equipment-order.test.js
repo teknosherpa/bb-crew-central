@@ -128,3 +128,17 @@ test('the catalogue has a Tool Box section, and sections can be added before the
     assert.doesNotMatch((await owner.get('/admin/equipment/catalog')).text, /<summary>Ladders /);
   } finally { await t.stop(); }
 });
+
+test('the Management menu is grouped and opens the group for the current page', async () => {
+  const t = await startApp();
+  try {
+    const owner = await as(t.base, 'owner');
+    const page = (await owner.get('/admin/equipment')).text;
+    for (const g of ['Overview', 'Employees', 'Jobs &amp; Safety', 'Fleet &amp; Equipment', 'Communication', 'Company Only']) assert.match(page, new RegExp(`<summary>${g} <span class="nav-n">`), g);
+    assert.match(page, /<details class="nav-sec" open><summary>Fleet &amp; Equipment/);
+    assert.match(page, /<details class="nav-sec" ><summary>Employees/);
+    assert.doesNotMatch(page, /<summary>Other /, 'every management page has a group');
+    const crew = await as(t.base, 'crew');
+    assert.doesNotMatch((await crew.get('/')).text, /class="nav-sec"/);
+  } finally { await t.stop(); }
+});

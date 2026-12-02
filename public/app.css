@@ -437,3 +437,11 @@ tr.dragging .drag-handle{cursor:grabbing}
 .cat-add input[name=name]{flex:1;min-width:12rem}
 .cat-new{margin-top:14px}
 .cat-empty{padding:10px 12px}
+/* Collapsible Management menu groups */
+.nav-sec>summary{list-style:none;cursor:pointer;margin:4px 0 2px;padding:8px 12px;border-radius:8px;font-weight:700;font-size:.85rem;color:#e5e7eb;display:flex;align-items:center;gap:8px}
+.nav-sec>summary::-webkit-details-marker{display:none}
+.nav-sec>summary::before{content:'▶';font-size:.6rem;color:var(--lime)}
+.nav-sec[open]>summary::before{content:'▼'}
+.nav-sec>summary:hover{background:#2c3238}
+.nav-n{margin-left:auto;font-weight:400;color:#8a939b;font-size:.75rem}
+.sidebar nav .nav-sec a{padding-left:30px}

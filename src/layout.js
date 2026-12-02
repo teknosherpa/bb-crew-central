@@ -94,6 +94,22 @@ function navItems(user) {
   return { main, admin };
 }
 
+// Management menu groups (Kris, 2026-12-02). Pages not listed here fall into "Other".
+const ADMIN_GROUPS = [
+  ['Overview', ['/admin', '/admin/launch']],
+  ['Employees', ['/admin/employees', '/admin/schedule', '/admin/time-off', '/admin/training', '/admin/rewards', '/admin/discipline', '/admin/corrections']],
+  ['Jobs & Safety', ['/admin/incidents', '/admin/scope-changes', '/admin/emergency']],
+  ['Fleet & Equipment', ['/admin/fleet', '/admin/inspections', '/admin/maintenance', '/admin/equipment']],
+  ['Communication', ['/admin/announcements', '/admin/messages', '/admin/suggestions']],
+  ['Company Only', ['/admin/settings', '/admin/locations', '/admin/roles', '/admin/integrations', '/admin/documents', '/admin/forms', '/compliance', '/reports', '/admin/audit-log', '/admin/retention', '/admin/roadmap']],
+];
+function groupAdmin(admin) {
+  const placed = new Set(ADMIN_GROUPS.flatMap(([, h]) => h));
+  const out = ADMIN_GROUPS.map(([g, hrefs]) => [g, hrefs.map((h) => admin.find((i) => i.href === h)).filter(Boolean)]);
+  out.push(['Other', admin.filter((i) => !placed.has(i.href))]);
+  return out.filter(([, its]) => its.length);
+}
+
 function page(req, { title, body, wide = false }) {
   const user = req.user;
   const settings = req.app.locals.settings();
@@ -116,7 +132,8 @@ function page(req, { title, body, wide = false }) {
   <nav>
     ${main.map((i) => html`<a class="${active(i.href)}" href="${i.href}">${icon(i.icon)}<span>${i.label}</span></a>`)}
     ${admin.length ? html`<div class="nav-group">Management</div>` : ''}
-    ${admin.map((i) => html`<a class="${active(i.href)}" href="${i.href}">${icon(i.icon)}<span>${i.label}</span></a>`)}
+    ${groupAdmin(admin).map(([g, its]) => { const open = its.some((i) => active(i.href)) || (g === 'Overview' && !admin.some((i) => active(i.href)));
+      return html`<details class="nav-sec" ${open ? 'open' : ''}><summary>${g} <span class="nav-n">${its.length}</span></summary>${its.map((i) => html`<a class="${active(i.href)}" href="${i.href}">${icon(i.icon)}<span>${i.label}</span></a>`)}</details>`; })}
   </nav>
   <form method="post" action="/logout" class="sidebar-foot">
     <input type="hidden" name="_csrf" value="${req.session.csrf}">
@@ -151,7 +168,7 @@ function page(req, { title, body, wide = false }) {
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-192.png">
-<link rel="stylesheet" href="/app.css?v=15">
+<link rel="stylesheet" href="/app.css?v=16">
 <script src="/app.js?v=5" defer></script>
 </head>
 <body class="${user ? 'authed' : 'anon'}">
@@ -165,4 +182,4 @@ ${shell}
 </html>`;
 }
 
-module.exports = { page, icon };
+module.exports = { ADMIN_GROUPS, groupAdmin, page, icon };
