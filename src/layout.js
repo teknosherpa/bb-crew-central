@@ -112,7 +112,7 @@ function page(req, { title, body, wide = false }) {
     const work = require('./routes/workday').attentionCount(req.app.locals.db, user.id);
     return html`
 <aside class="sidebar" aria-label="Main navigation">
-  <a class="brand" href="/">${logo}<span class="brand-sub">Crew Central</span></a>
+  <a class="brand" href="/"><span class="brand-stack">${logo}<span class="brand-sub" aria-label="Crew Central">${[...'CREW CENTRAL'].map((c) => html`<span aria-hidden="true">${c === ' ' ? '\u00a0' : c}</span>`)}</span></span></a>
   <nav>
     ${main.map((i) => html`<a class="${active(i.href)}" href="${i.href}">${icon(i.icon)}<span>${i.label}</span></a>`)}
     ${admin.length ? html`<div class="nav-group">Management</div>` : ''}
@@ -151,7 +151,7 @@ function page(req, { title, body, wide = false }) {
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-192.png">
-<link rel="stylesheet" href="/app.css?v=13">
+<link rel="stylesheet" href="/app.css?v=14">
 <script src="/app.js?v=5" defer></script>
 </head>
 <body class="${user ? 'authed' : 'anon'}">

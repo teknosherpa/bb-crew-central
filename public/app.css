@@ -53,7 +53,8 @@ code { font-size: .85em; background: var(--surface-2); padding: 0 .3em; border-r
 @media (min-width: 900px) {
   .sidebar { display: flex; flex-direction: column; position: fixed; inset: 0 auto 0 0; width: var(--sidebar); background: var(--charcoal); color: #cfd5da; overflow-y: auto; z-index: 30; }
   .brand { display: block; padding: 20px 20px 16px; text-decoration: none; border-bottom: 1px solid #3a4046; }
-  .brand-sub { display: block; color: var(--lime); font-size: .78rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; margin-top: 2px; }
+  .brand-stack { display: inline-flex; flex-direction: column; max-width: 100%; }
+  .brand-sub { display: flex; justify-content: space-between; color: var(--lime); font-size: .78rem; font-weight: 700; text-transform: uppercase; margin-top: 2px; }
   .sidebar nav { padding: 10px; flex: 1; }
   .sidebar nav a, .sidebar .linklike { display: flex; align-items: center; gap: 10px; padding: 9px 12px; color: #cfd5da; text-decoration: none; border-radius: 8px; font-size: .94rem; width: 100%; }
   .sidebar nav a:hover, .sidebar .linklike:hover { background: var(--char-2); color: #fff; }
