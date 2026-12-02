@@ -418,3 +418,4 @@ a.int-card p { margin: 6px 0; }
 .cat-group > summary .cat-count { font-weight: 400; color: var(--muted); font-size: .9rem; }
 .cat-group .tbl-wrap { margin: 0; padding: 4px 8px 8px; }
 .cat-tools { display: flex; gap: 8px; flex-wrap: wrap; }
+.cat-group .cat-body { padding: 4px 12px 12px; }

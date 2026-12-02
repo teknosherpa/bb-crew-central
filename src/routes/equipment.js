@@ -51,13 +51,14 @@ r.get('/equipment/check/:vehicleId', login, (req, res, next) => {
     body: html`<p><a href="/fleet/${v.id}">← Unit ${v.unit_number}</a></p><h1>Equipment checklist: Unit ${v.unit_number}</h1>
     ${lines.length ? html`<form method="post" enctype="multipart/form-data" action="/equipment/check/${v.id}" class="stack form-fill" data-autosave="eqcheck-${v.id}">${csrfField(req)}<input type="hidden" name="client_token" value="${randomToken(18)}">
       <p class="small muted">Count what is actually on the truck. Missing or damaged items are reported to management so they can be replaced. This is not used to charge anyone.</p>
-      ${cats.map((c) => html`<section class="card"><h2>${c}</h2>${lines.filter((l) => l.category === c).map((l) => html`<div class="eq-line">
+      ${groupTools(cats)}
+      ${cats.map((c) => { const cl = lines.filter((l) => l.category === c); return html`<details class="cat-group" open><summary>${c} <span class="cat-count">${cl.length} item${cl.length === 1 ? '' : 's'}${cl.some((l) => l.safety) ? ' · includes safety' : ''}</span></summary><div class="cat-body">${cl.map((l) => html`<div class="eq-line">
         <div><b>${l.name}</b>${l.safety ? html` ${pill('Safety', 'critical')}` : ''}<div class="small muted">Required: ${l.required_qty}</div></div>
         <div class="grid-3"><label><span class="lbl">Actual</span><input name="a_${l.item_id}" type="number" min="0" max="100000" inputmode="numeric" required value=""></label>
           <label><span class="lbl">Damaged</span><input name="d_${l.item_id}" type="number" min="0" max="100000" inputmode="numeric" value="0"></label>
           <label><span class="lbl">Condition</span><select name="c_${l.item_id}">${options(CONDITIONS, 'Good')}</select></label></div>
         <label class="check"><input type="checkbox" name="x_${l.item_id}" value="1"> Replacement needed</label>
-        <input name="n_${l.item_id}" maxlength="300" placeholder="Comment (optional)" aria-label="Comment for ${l.name}"></div>`)}</section>`)}
+        <input name="n_${l.item_id}" maxlength="300" placeholder="Comment (optional)" aria-label="Comment for ${l.name}"></div>`)}</div></details>`; })}
       ${field('Photos of missing or damaged equipment', html`<input type="file" name="files" accept="image/*" multiple>`)}
       ${field('Other comments', html`<textarea name="comments" rows="2" maxlength="2000"></textarea>`)}
       <button class="btn btn-primary btn-lg" data-once>Submit checklist</button></form>` : empty('No standard equipment list has been set up for this vehicle yet. Ask your manager.')}`,
@@ -214,10 +215,13 @@ r.get('/admin/equipment/stock', perm('fleet.view'), (req, res) => {
     <form class="filters" method="get"><select name="holder" aria-label="Vehicle or location" data-autosubmit>${options(all, h ? `${h.type}:${h.id}` : null)}</select><noscript><button class="btn">Show</button></noscript></form>
     ${h ? html`<form method="post" action="/admin/equipment/stock" class="card stack">${csrfField(req)}<input type="hidden" name="holder" value="${h.type}:${h.id}"><h2>${h.label}</h2>
       <p class="small muted">Counts come from equipment checklists, transfers and restocking. ${manage ? 'Change a count here only to correct it; give a reason and it will be recorded as an adjustment.' : ''}</p>
-      <div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Item</th><th>Category</th><th>Required</th><th>On hand</th><th>Damaged</th><th>Short</th></tr></thead><tbody>
-      ${rows.map((x) => html`<tr class="${x.on_hand < x.required_qty ? 'row-warn' : ''}"><td>${x.name}${x.safety ? ' (safety)' : ''}${x.consumable ? html` <span class="muted">consumable</span>` : ''}</td><td>${x.category}</td>
+      ${groupTools([...new Set(rows.map((x) => x.category))])}
+      ${[...new Set(rows.map((x) => x.category))].map((cat) => { const cr = rows.filter((x) => x.category === cat); const short = cr.filter((x) => x.on_hand < x.required_qty).length; const req = cr.filter((x) => x.required_qty > 0).length;
+      return html`<details class="cat-group" ${req || cr.some((x) => x.on_hand > 0) ? 'open' : ''}><summary>${cat} <span class="cat-count">${req} required${short ? ` · ${short} short` : ''}</span></summary>
+      <div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Item</th><th>Required</th><th>On hand</th><th>Damaged</th><th>Short</th></tr></thead><tbody>
+      ${cr.map((x) => html`<tr class="${x.on_hand < x.required_qty ? 'row-warn' : ''}"><td>${x.name}${x.safety ? ' (safety)' : ''}${x.consumable ? html` <span class="muted">consumable</span>` : ''}</td>
         <td>${manage ? html`<input type="number" min="0" name="r_${x.item_id}" value="${x.required_qty}" style="width:6em" aria-label="Required ${x.name}">` : x.required_qty}</td>
-        <td>${manage ? html`<input type="number" min="0" name="o_${x.item_id}" value="${x.on_hand}" style="width:6em" aria-label="On hand ${x.name}">` : x.on_hand}</td><td>${x.damaged || ''}</td><td>${Math.max(0, x.required_qty - x.on_hand) || ''}</td></tr>`)}</tbody></table></div>
+        <td>${manage ? html`<input type="number" min="0" name="o_${x.item_id}" value="${x.on_hand}" style="width:6em" aria-label="On hand ${x.name}">` : x.on_hand}</td><td>${x.damaged || ''}</td><td>${Math.max(0, x.required_qty - x.on_hand) || ''}</td></tr>`)}</tbody></table></div></details>`; })}
       ${manage ? html`${field('Reason for any count change', html`<input name="reason" maxlength="300">`)}<div><button class="btn btn-primary">Save</button></div>` : ''}</form>` : empty('No vehicles or locations yet.')}`,
   });
 });

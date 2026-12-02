@@ -27,6 +27,8 @@
         function () { c.textContent = 'Copied'; }, function () { document.execCommand('copy'); c.textContent = 'Copied'; });
     }
   });
+  // A required answer inside a closed category opens that category so the person can see it.
+  document.addEventListener('invalid', function (e) { const d = e.target.closest && e.target.closest('details'); if (d) d.open = true; }, true);
   document.addEventListener('change', function (e) {
     if (e.target.matches('[data-autosubmit]')) e.target.form.submit();
   });

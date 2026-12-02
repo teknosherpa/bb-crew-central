@@ -21,3 +21,19 @@ test('catalogue and standard lists show one collapsible group per category', asy
     assert.match(lists, /name="q_\d+"/);
   } finally { await t.stop(); }
 });
+
+test('each truck checklist, inventory and vehicle page group equipment by category', async () => {
+  const t = await startApp();
+  try {
+    const owner = await as(t.base, 'owner');
+    const loc = t.db.prepare('SELECT id FROM locations LIMIT 1').get().id;
+    const v = { id: Number(t.db.prepare("INSERT INTO vehicles (unit_number, name, location_id, qr_token, created_at, updated_at) VALUES ('T-901', 'Test truck', ?, 'qr-test-901', datetime('now'), datetime('now'))").run(loc).lastInsertRowid) };
+    const items = t.db.prepare("SELECT id FROM equipment_items WHERE status = 'active' LIMIT 4").all();
+    for (const i of items) t.db.prepare("INSERT INTO equipment_stock (holder_type, holder_id, item_id, required_qty, on_hand, damaged, updated_at) VALUES ('vehicle', ?, ?, 2, 1, 0, datetime('now')) ON CONFLICT(holder_type, holder_id, item_id) DO UPDATE SET required_qty = 2").run(v.id, i.id);
+    const check = (await owner.get(`/equipment/check/${v.id}`)).text;
+    assert.match(check, /<details class="cat-group" open><summary>/);
+    assert.match(check, /name="a_\d+"/);
+    assert.match((await owner.get(`/admin/equipment/stock?holder=vehicle:${v.id}`)).text, /class="cat-group"/);
+    assert.match((await owner.get(`/fleet/${v.id}`)).text, /class="cat-group" open/);
+  } finally { await t.stop(); }
+});

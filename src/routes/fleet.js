@@ -80,8 +80,9 @@ r.get('/fleet/:id', login, (req, res, next) => {
       <a class="quick" href="/maintenance/new?vehicle=${v.id}"><span><b>Report a problem</b></span></a></section>` : ''}
     ${defects.length ? html`<section class="card"><h2>Open defects</h2><ul class="plain">${defects.map((d) => html`<li>${d.critical ? pill('Critical', 'critical') : pill('Defect', 'important')} <b>${d.item}</b>: ${d.description} <span class="muted small">(${d.number})</span></li>`)}</ul></section>` : ''}
     ${v.instructions ? html`<section class="card"><h2>Instructions for this vehicle</h2><div class="pre">${v.instructions}</div></section>` : ''}
-    <section class="card"><h2>Equipment on this vehicle</h2>${stock.length ? html`<div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Item</th><th>Required</th><th>Last count</th></tr></thead><tbody>
-      ${stock.map((s) => html`<tr><td>${s.name} <span class="muted">${s.category}</span></td><td>${s.required_qty}</td><td>${s.on_hand}${s.damaged ? html` <span class="pill important">${s.damaged} damaged</span>` : ''}</td></tr>`)}</tbody></table></div>` : empty('No standard equipment list set for this vehicle yet.')}</section>`,
+    <section class="card"><h2>Equipment on this vehicle</h2>${stock.length ? html`${[...new Set(stock.map((s) => s.category))].map((cat) => { const cs = stock.filter((s) => s.category === cat); const short = cs.filter((s) => s.on_hand < s.required_qty).length;
+      return html`<details class="cat-group" open><summary>${cat} <span class="cat-count">${cs.length} item${cs.length === 1 ? '' : 's'}${short ? ` · ${short} short` : ''}</span></summary><div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Item</th><th>Required</th><th>Last count</th></tr></thead><tbody>
+      ${cs.map((s) => html`<tr class="${s.on_hand < s.required_qty ? 'row-warn' : ''}"><td>${s.name}</td><td>${s.required_qty}</td><td>${s.on_hand}${s.damaged ? html` <span class="pill important">${s.damaged} damaged</span>` : ''}</td></tr>`)}</tbody></table></div></details>`; })}` : empty('No standard equipment list set for this vehicle yet.')}</section>`,
   });
 });
 
