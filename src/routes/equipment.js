@@ -3,7 +3,7 @@
 // checklists, discrepancies, transfers and restocking. Never assigns financial responsibility to employees.
 const express = require('express');
 const { html, str, nowIso, fmtDateTime, displayName, randomToken, HttpError } = require('../util');
-const { csrfField, options, field, empty, pill, confirmAttr } = require('../ui');
+const { csrfField, options, field, empty, pill, confirmAttr, archivedSection } = require('../ui');
 
 const r = express.Router();
 const login = (req, res, next) => req.app.locals.auth.requireLogin(req, res, next);
@@ -290,6 +290,8 @@ r.post('/admin/equipment/transfer', perm('fleet.manage'), (req, res, next) => {
 });
 
 // ---------- Catalogue and standard lists ----------
+const itemRow = (req, i, withCat = false) => html`<tr><td>${i.name}</td>${withCat ? html`<td>${i.category}</td>` : ''}<td>${[i.consumable && 'Consumable', i.safety && 'Safety'].filter(Boolean).join(', ')}</td>
+  <td><form method="post" action="/admin/equipment/catalog/${i.id}/${i.status === 'active' ? 'archive' : 'restore'}" class="inline">${csrfField(req)}<button class="btn btn-sm btn-quiet">${i.status === 'active' ? 'Archive' : 'Restore'}</button></form></td></tr>`;
 // Expand all / Collapse all buttons for the category groups (works without JavaScript too: each group opens on its own).
 const groupTools = (cats) => (cats.length > 1 ? html`<p class="cat-tools"><button type="button" class="btn btn-sm" data-expand-all>Expand all</button><button type="button" class="btn btn-sm" data-collapse-all>Collapse all</button></p>` : '');
 r.get('/admin/equipment/catalog', perm('fleet.manage'), (req, res) => {
@@ -301,11 +303,12 @@ r.get('/admin/equipment/catalog', perm('fleet.manage'), (req, res) => {
     <form method="post" action="/admin/equipment/catalog" class="card row-form">${csrfField(req)}<input name="category" list="eq-cats" required maxlength="80" placeholder="Category" aria-label="Category"><datalist id="eq-cats">${cats.map((c) => html`<option value="${c}">`)}</datalist>
       <input name="name" required maxlength="120" placeholder="Item name" aria-label="Item name"><label class="check"><input type="checkbox" name="consumable" value="1"> Consumable</label><label class="check"><input type="checkbox" name="safety" value="1"> Safety equipment</label><button class="btn btn-primary">Add item</button></form>
     ${groupTools(cats)}
-    ${cats.map((cat) => { const list = items.filter((i) => i.category === cat).sort((a, b) => (a.status === b.status ? a.name.localeCompare(b.name) : a.status === 'active' ? -1 : 1)); const active = list.filter((i) => i.status === 'active').length;
-      return html`<details class="cat-group" open><summary>${cat} <span class="cat-count">${active} item${active === 1 ? '' : 's'}${list.length > active ? `, ${list.length - active} archived` : ''}</span></summary>
-      <div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Item</th><th>Type</th><th>Status</th><th></th></tr></thead><tbody>
-      ${list.map((i) => html`<tr><td>${i.name}</td><td>${[i.consumable && 'Consumable', i.safety && 'Safety'].filter(Boolean).join(', ')}</td><td>${i.status === 'active' ? 'Active' : 'Archived'}</td>
-        <td><form method="post" action="/admin/equipment/catalog/${i.id}/${i.status === 'active' ? 'archive' : 'restore'}" class="inline">${csrfField(req)}<button class="btn btn-sm btn-quiet">${i.status === 'active' ? 'Archive' : 'Restore'}</button></form></td></tr>`)}</tbody></table></div></details>`; })}
+    ${cats.filter((cat) => items.some((i) => i.category === cat && i.status === 'active')).map((cat) => { const list = items.filter((i) => i.category === cat && i.status === 'active').sort((a, b) => a.name.localeCompare(b.name));
+      return html`<details class="cat-group" open><summary>${cat} <span class="cat-count">${list.length} item${list.length === 1 ? '' : 's'}</span></summary>
+      <div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Item</th><th>Type</th><th></th></tr></thead><tbody>
+      ${list.map((i) => itemRow(req, i))}</tbody></table></div></details>`; })}
+    ${archivedSection(req, items.filter((i) => i.status !== 'active').length, html`<div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Item</th><th>Category</th><th>Type</th><th></th></tr></thead><tbody>
+      ${items.filter((i) => i.status !== 'active').sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name)).map((i) => itemRow(req, i, true))}</tbody></table></div>`, 'Archived items')}
     ${items.length ? '' : empty('No items yet. Add the first one above.')}`,
   });
 });

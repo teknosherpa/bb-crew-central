@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { ZipArchive } = require('archiver');
 const { html, str, nowIso, fmtDate, fmtDateTime, pacificToday, displayName, isEmail, HttpError, toArray } = require('../util');
-const { csrfField, options, field, statusPill, priorityPill, empty, avatar, confirmAttr, pill } = require('../ui');
+const { csrfField, options, field, statusPill, priorityPill, empty, avatar, confirmAttr, pill, archivedSection } = require('../ui');
 const { icon } = require('../layout');
 const { PERMISSIONS, OWNER_ONLY } = require('../perms');
 const { ackRows } = require('../reports/definitions');
@@ -215,14 +215,18 @@ r.get('/admin/locations', perm('org.manage'), (req, res) => {
     <div class="cols">
     <section class="card"><h2>Locations</h2>
       <table class="tbl"><thead><tr><th>Location</th><th>Manager</th><th>Active staff</th><th>Status</th></tr></thead><tbody>
-      ${locs.map((l) => html`<tr><td><a href="/admin/locations/${l.id}">${l.name}</a><div class="muted small">${l.address || ''}</div></td><td>${l.manager_name || ''}</td><td>${l.c}</td><td>${statusPill(l.status === 'active' ? 'active' : 'archived')}</td></tr>`)}</tbody></table>
+      ${locs.filter((l) => l.status !== 'archived').map((l) => html`<tr><td><a href="/admin/locations/${l.id}">${l.name}</a><div class="muted small">${l.address || ''}</div></td><td>${l.manager_name || ''}</td><td>${l.c}</td><td>${statusPill(l.status === 'active' ? 'active' : 'archived')}</td></tr>`)}</tbody></table>
+      ${archivedSection(req, locs.filter((l) => l.status === 'archived').length, html`<table class="tbl"><thead><tr><th>Location</th><th>Manager</th><th>Active staff</th><th>Status</th></tr></thead><tbody>${locs.filter((l) => l.status === 'archived').map((l) => html`<tr><td><a href="/admin/locations/${l.id}">${l.name}</a><div class="muted small">${l.address || ''}</div></td><td>${l.manager_name || ''}</td><td>${l.c}</td><td>${statusPill(l.status === 'active' ? 'active' : 'archived')}</td></tr>`)}</tbody></table>`, 'Archived locations')}
       <form method="post" action="/admin/locations" class="row-form">${csrfField(req)}<input name="name" required placeholder="New location name" maxlength="100" aria-label="New location name"><button class="btn">Add location</button></form>
     </section>
     <section class="card"><h2>Departments</h2>
       <table class="tbl"><thead><tr><th>Department</th><th>Active staff</th><th>Status</th><th></th></tr></thead><tbody>
-      ${depts.map((d) => html`<tr><td>${d.name}</td><td>${d.c}</td><td>${statusPill(d.status === 'active' ? 'active' : 'archived')}</td>
+      ${depts.filter((d) => d.status === 'active').map((d) => html`<tr><td>${d.name}</td><td>${d.c}</td><td>${statusPill(d.status === 'active' ? 'active' : 'archived')}</td>
         <td><form method="post" action="/admin/departments/${d.id}/status" class="inline">${csrfField(req)}<input type="hidden" name="status" value="${d.status === 'active' ? 'archived' : 'active'}">
         <button class="btn btn-sm btn-quiet" ${confirmAttr(d.status === 'active' ? 'Archive this department? Employees and history are kept.' : 'Restore this department?')}>${d.status === 'active' ? 'Archive' : 'Restore'}</button></form></td></tr>`)}</tbody></table>
+      ${archivedSection(req, depts.filter((d) => d.status !== 'active').length, html`<table class="tbl"><thead><tr><th>Department</th><th>Active staff</th><th>Status</th><th></th></tr></thead><tbody>${depts.filter((d) => d.status !== 'active').map((d) => html`<tr><td>${d.name}</td><td>${d.c}</td><td>${statusPill(d.status === 'active' ? 'active' : 'archived')}</td>
+        <td><form method="post" action="/admin/departments/${d.id}/status" class="inline">${csrfField(req)}<input type="hidden" name="status" value="${d.status === 'active' ? 'archived' : 'active'}">
+        <button class="btn btn-sm btn-quiet" ${confirmAttr(d.status === 'active' ? 'Archive this department? Employees and history are kept.' : 'Restore this department?')}>${d.status === 'active' ? 'Archive' : 'Restore'}</button></form></td></tr>`)}</tbody></table>`, 'Archived departments')}
       <form method="post" action="/admin/departments" class="row-form">${csrfField(req)}<input name="name" required placeholder="New department name" maxlength="100" aria-label="New department name"><button class="btn">Add department</button></form>
     </section></div>`,
   });

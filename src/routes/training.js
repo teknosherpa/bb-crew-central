@@ -3,7 +3,7 @@
 const express = require('express');
 const { html, str, nowIso, fmtDate, fmtDateTime, displayName, isYmd, pacificToday, toArray, HttpError } = require('../util');
 const { empNo } = require('../util');
-const { csrfField, options, field, empty, pill, confirmAttr } = require('../ui');
+const { csrfField, options, field, empty, pill, confirmAttr, archivedSection } = require('../ui');
 const ops = require('../ops');
 const T = require('../training');
 
@@ -141,8 +141,10 @@ r.get('/admin/training', perm('training.manage', 'training.verify'), (req, res) 
       ${has(req, 'training.manage') ? html`<a class="btn btn-primary" href="/admin/training/courses/new">New course</a><a class="btn" href="/admin/training/onboarding">Onboarding</a><a class="btn" href="/admin/certifications">Certifications</a>` : ''}
       <a class="btn" href="/admin/training/verify">Skill verification${queue ? html` <span class="count">${queue}</span>` : ''}</a><a class="btn" href="/reports#training">Reports</a></div></div>
     ${has(req, 'training.manage') ? html`<section class="card"><h2>Courses</h2><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Course</th><th>Program</th><th>Status</th><th>Version</th><th>Assigned</th><th>Done</th></tr></thead><tbody>
-      ${courses.map((c) => html`<tr><td><a href="/admin/training/courses/${c.id}">${c.title}</a>${c.regulatory ? html` ${pill('Regulatory', 'info')}` : ''}${c.approval_requested_at && c.regulatory ? html` ${pill('Awaiting approval', 'important')}` : ''}<div class="small muted">${c.number}</div></td>
+      ${courses.filter((c) => c.status !== 'archived').map((c) => html`<tr><td><a href="/admin/training/courses/${c.id}">${c.title}</a>${c.regulatory ? html` ${pill('Regulatory', 'info')}` : ''}${c.approval_requested_at && c.regulatory ? html` ${pill('Awaiting approval', 'important')}` : ''}<div class="small muted">${c.number}</div></td>
         <td>${c.program}</td><td>${pill(...STP[c.status])}</td><td>${c.current_version || '–'}</td><td>${c.assigned}</td><td>${c.assigned ? doneCount(c) : ''}</td></tr>`)}</tbody></table></div>
+      ${archivedSection(req, courses.filter((c) => c.status === 'archived').length, html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Course</th><th>Program</th><th>Status</th><th>Version</th><th>Assigned</th><th>Done</th></tr></thead><tbody>${courses.filter((c) => c.status === 'archived').map((c) => html`<tr><td><a href="/admin/training/courses/${c.id}">${c.title}</a>${c.regulatory ? html` ${pill('Regulatory', 'info')}` : ''}${c.approval_requested_at && c.regulatory ? html` ${pill('Awaiting approval', 'important')}` : ''}<div class="small muted">${c.number}</div></td>
+        <td>${c.program}</td><td>${pill(...STP[c.status])}</td><td>${c.current_version || '–'}</td><td>${c.assigned}</td><td>${c.assigned ? doneCount(c) : ''}</td></tr>`)}</tbody></table></div>`, 'Archived courses')}
       <p class="small muted">Starter courses are outlines only. Replace the placeholders with your own instructions, photos or videos before publishing. Regulatory courses need approval from someone with the regulatory training permission.</p></section>` : ''}
     <p class="small muted">${T.QUALIFY_NOTE}</p>`,
   });

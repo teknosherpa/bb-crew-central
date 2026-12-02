@@ -4,7 +4,7 @@
 const express = require('express');
 const { html, str, nowIso, fmtDate, fmtDateTime, displayName, isYmd, pacificToday, HttpError } = require('../util');
 const { empNo } = require('../util');
-const { csrfField, options, field, empty, pill, confirmAttr } = require('../ui');
+const { csrfField, options, field, empty, pill, confirmAttr, archivedSection } = require('../ui');
 const C = require('../compliance');
 const ops = require('../ops');
 const { head } = require('./compliance');
@@ -72,11 +72,16 @@ r.get('/compliance/drivers/items', perm('drivers.manage'), (req, res) => {
     title: 'Driver qualification items',
     body: html`${head(req, 'drivers', 'Driver qualification items')}
     <p class="muted">The kinds of records kept in each driver's file. Whether an item is required is set on the <a href="/compliance/requirements">requirements</a> page, so ownership can match it to the vehicles and operating authority that apply.</p>
-    <section class="card">${items.map((t) => html`<form method="post" action="/compliance/drivers/items/${t.id}" class="row-form">${csrfField(req)}
+    <section class="card">${items.filter((t) => t.status !== 'archived').map((t) => html`<form method="post" action="/compliance/drivers/items/${t.id}" class="row-form">${csrfField(req)}
       <input name="name" value="${t.name}" maxlength="120" required aria-label="Name"><input name="description" value="${t.description || ''}" maxlength="300" placeholder="Description" aria-label="Description">
       <label class="check"><input type="checkbox" name="has_expiry" value="1" ${t.has_expiry ? 'checked' : ''}> Expires</label>
       <select name="status" aria-label="Status">${options([['active', 'In use'], ['archived', 'Archived']], t.status)}</select>
-      <button class="btn btn-sm">Save</button><span class="small muted">${t.n} record${t.n === 1 ? '' : 's'}</span></form>`)}</section>
+      <button class="btn btn-sm">Save</button><span class="small muted">${t.n} record${t.n === 1 ? '' : 's'}</span></form>`)}
+      ${archivedSection(req, items.filter((t) => t.status === 'archived').length, html`${items.filter((t) => t.status === 'archived').map((t) => html`<form method="post" action="/compliance/drivers/items/${t.id}" class="row-form">${csrfField(req)}
+      <input name="name" value="${t.name}" maxlength="120" required aria-label="Name"><input name="description" value="${t.description || ''}" maxlength="300" placeholder="Description" aria-label="Description">
+      <label class="check"><input type="checkbox" name="has_expiry" value="1" ${t.has_expiry ? 'checked' : ''}> Expires</label>
+      <select name="status" aria-label="Status">${options([['active', 'In use'], ['archived', 'Archived']], t.status)}</select>
+      <button class="btn btn-sm">Save</button><span class="small muted">${t.n} record${t.n === 1 ? '' : 's'}</span></form>`)}`, 'Archived items')}</section>
     <section class="card"><h2>Add an item</h2><form method="post" action="/compliance/drivers/items" class="row-form">${csrfField(req)}
       <input name="name" required maxlength="120" placeholder="Name"><input name="description" maxlength="300" placeholder="Description"><label class="check"><input type="checkbox" name="has_expiry" value="1" checked> Expires</label><button class="btn">Add</button></form></section>`,
   });

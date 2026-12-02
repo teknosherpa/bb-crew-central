@@ -5,7 +5,7 @@
 const express = require('express');
 const { html, str, nowIso, fmtDate, fmtDateTime, displayName, isYmd, pacificToday, randomToken, toArray, HttpError } = require('../util');
 const { empNo } = require('../util');
-const { csrfField, options, field, empty, pill, confirmAttr, avatar } = require('../ui');
+const { csrfField, options, field, empty, pill, confirmAttr, avatar, archivedSection } = require('../ui');
 const ops = require('../ops');
 
 const r = express.Router();
@@ -318,7 +318,8 @@ r.get('/admin/rewards/catalog', perm('rewards.manage'), (req, res) => {
     title: 'Rewards catalog', wide: true,
     body: html`<p><a href="/admin/rewards">← Crew Rewards</a></p><h1>Rewards catalog</h1><p class="muted small">Ideas: company apparel, BackBreakersNW merchandise, gift cards, meals, approved experiences. ${PAYROLL_NOTE}</p>
     <section class="card"><h2>Add a reward</h2><form method="post" action="/admin/rewards/catalog" enctype="multipart/form-data" class="stack">${csrfField(req)}${form()}<div><button class="btn btn-primary">Add reward</button></div></form></section>
-    ${items.map((x) => html`<section class="card"><form method="post" action="/admin/rewards/catalog/${x.id}" enctype="multipart/form-data" class="stack">${csrfField(req)}${x.photo_file_id ? html`<img class="thumb" src="/files/${x.photo_file_id}" alt="">` : ''}${form(x)}<div><button class="btn">Save</button></div></form></section>`)}`,
+    ${items.filter((x) => x.status !== 'archived').map((x) => html`<section class="card"><form method="post" action="/admin/rewards/catalog/${x.id}" enctype="multipart/form-data" class="stack">${csrfField(req)}${x.photo_file_id ? html`<img class="thumb" src="/files/${x.photo_file_id}" alt="">` : ''}${form(x)}<div><button class="btn">Save</button></div></form></section>`)}
+      ${archivedSection(req, items.filter((x) => x.status === 'archived').length, html`${items.filter((x) => x.status === 'archived').map((x) => html`<section class="card"><form method="post" action="/admin/rewards/catalog/${x.id}" enctype="multipart/form-data" class="stack">${csrfField(req)}${x.photo_file_id ? html`<img class="thumb" src="/files/${x.photo_file_id}" alt="">` : ''}${form(x)}<div><button class="btn">Save</button></div></form></section>`)}`, 'Removed from catalog')}`,
   });
 });
 function readReward(req) {
@@ -357,12 +358,16 @@ r.get('/admin/rewards/settings', perm('rewards.manage'), (req, res) => {
     title: 'Categories and badges',
     body: html`<p><a href="/admin/rewards">← Crew Rewards</a></p><h1>Recognition categories and badges</h1>
     <section class="card"><h2>Points by category</h2><p class="small muted">Starting values only. Set them to what makes sense for your rewards budget.</p>
-      ${cats.map((c) => html`<form method="post" action="/admin/rewards/categories/${c.id}" class="row-form">${csrfField(req)}<span style="min-width:14em">${c.name}${c.status === 'archived' ? ' (removed)' : ''}</span><input type="number" name="default_points" min="0" max="1000" value="${c.default_points}" aria-label="Points" style="width:7em">
+      ${cats.filter((c) => c.status !== 'archived').map((c) => html`<form method="post" action="/admin/rewards/categories/${c.id}" class="row-form">${csrfField(req)}<span style="min-width:14em">${c.name}${c.status === 'archived' ? ' (removed)' : ''}</span><input type="number" name="default_points" min="0" max="1000" value="${c.default_points}" aria-label="Points" style="width:7em">
         <label class="check"><input type="checkbox" name="safety" value="1" ${c.safety ? 'checked' : ''}> Safety</label><select name="status" aria-label="Status">${options([['active', 'In use'], ['archived', 'Removed']], c.status)}</select><button class="btn btn-sm">Save</button></form>`)}
+      ${archivedSection(req, cats.filter((c) => c.status === 'archived').length, html`${cats.filter((c) => c.status === 'archived').map((c) => html`<form method="post" action="/admin/rewards/categories/${c.id}" class="row-form">${csrfField(req)}<span style="min-width:14em">${c.name}${c.status === 'archived' ? ' (removed)' : ''}</span><input type="number" name="default_points" min="0" max="1000" value="${c.default_points}" aria-label="Points" style="width:7em">
+        <label class="check"><input type="checkbox" name="safety" value="1" ${c.safety ? 'checked' : ''}> Safety</label><select name="status" aria-label="Status">${options([['active', 'In use'], ['archived', 'Removed']], c.status)}</select><button class="btn btn-sm">Save</button></form>`)}`, 'Removed categories')}
       <form method="post" action="/admin/rewards/categories" class="row-form">${csrfField(req)}<input name="name" required maxlength="80" placeholder="New category" aria-label="New category"><input type="number" name="default_points" min="0" max="1000" value="25" aria-label="Points" style="width:7em"><button class="btn btn-sm">Add</button></form></section>
     <section class="card"><h2>Leaderboard period</h2><form method="post" action="/admin/rewards/period" class="row-form">${csrfField(req)}<select name="recognition_period" aria-label="Period">${options(PERIODS.map(([k, l]) => [k, l.replace('This ', '').replace(/^./, (m) => m.toUpperCase())]), settings().recognition_period)}</select><button class="btn btn-sm">Save</button></form></section>
-    <section class="card"><h2>Badges</h2><ul class="plain">${badges.map((b) => html`<li><form method="post" action="/admin/rewards/badges/${b.id}" class="row-form">${csrfField(req)}<b style="min-width:14em">${b.name}</b><input name="description" maxlength="200" value="${b.description || ''}" placeholder="How to earn it" aria-label="Description"><span class="small muted">${b.n} awarded</span>
+    <section class="card"><h2>Badges</h2><ul class="plain">${badges.filter((b) => b.status !== 'archived').map((b) => html`<li><form method="post" action="/admin/rewards/badges/${b.id}" class="row-form">${csrfField(req)}<b style="min-width:14em">${b.name}</b><input name="description" maxlength="200" value="${b.description || ''}" placeholder="How to earn it" aria-label="Description"><span class="small muted">${b.n} awarded</span>
       <select name="status" aria-label="Status">${options([['active', 'In use'], ['archived', 'Retired']], b.status)}</select><button class="btn btn-sm">Save</button></form></li>`)}</ul>
+      ${archivedSection(req, badges.filter((b) => b.status === 'archived').length, html`<ul class="plain">${badges.filter((b) => b.status === 'archived').map((b) => html`<li><form method="post" action="/admin/rewards/badges/${b.id}" class="row-form">${csrfField(req)}<b style="min-width:14em">${b.name}</b><input name="description" maxlength="200" value="${b.description || ''}" placeholder="How to earn it" aria-label="Description"><span class="small muted">${b.n} awarded</span>
+      <select name="status" aria-label="Status">${options([['active', 'In use'], ['archived', 'Retired']], b.status)}</select><button class="btn btn-sm">Save</button></form></li>`)}</ul>`, 'Retired badges')}
       <form method="post" action="/admin/rewards/badges" class="row-form">${csrfField(req)}<input name="name" required maxlength="60" placeholder="New badge" aria-label="New badge"><button class="btn btn-sm">Add badge</button></form></section>`,
   });
 });

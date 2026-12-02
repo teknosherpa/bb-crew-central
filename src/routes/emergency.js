@@ -4,7 +4,7 @@
 // No location tracking of any kind.
 const express = require('express');
 const { html, str, nowIso, fmtDate, fmtDateTime, displayName, HttpError } = require('../util');
-const { csrfField, options, field, empty, pill, confirmAttr } = require('../ui');
+const { csrfField, options, field, empty, pill, confirmAttr, archivedSection } = require('../ui');
 const { icon } = require('../layout');
 const ops = require('../ops');
 const T = require('../training');
@@ -56,7 +56,7 @@ r.get('/emergency', login, (req, res) => {
       <p class="small muted">Crew Central does not track your location. Only what you type here is shared with management.</p></section>`; })}
     <section class="card">
       <h2>Company emergency contacts</h2>
-      ${contacts.length ? html`<div class="stack-sm">${contacts.map((c) => html`<div class="contact-row">${icon('phone')}<span><b>${c.name}</b> <span class="muted small">${c.category}${c.location_name ? ` · ${c.location_name}` : ''}</span>
+      ${contacts.length ? html`<div class="stack-sm">${contacts.filter((c) => c.status !== 'archived').map((c) => html`<div class="contact-row">${icon('phone')}<span><b>${c.name}</b> <span class="muted small">${c.category}${c.location_name ? ` · ${c.location_name}` : ''}</span>
         ${c.notes ? html`<span class="small">${c.notes}</span>` : ''}
         <span class="btn-row">${c.phone ? html`<a class="btn btn-sm" href="${tel(c.phone)}">Call ${c.phone}</a>` : ''}${c.alt_phone ? html`<a class="btn btn-sm" href="${tel(c.alt_phone)}">Call ${c.alt_phone}</a>` : ''}</span></span></div>`)}</div>`
         : empty('Company emergency contacts have not been entered yet. Management adds them in the Emergency Center.')}
@@ -120,8 +120,13 @@ r.get('/admin/emergency', MANAGE, (req, res) => {
     <section class="card"><h2>Emergency procedures</h2>
       <p class="small muted">Each guide must be written and approved by management before employees see it. ${has(req, 'emergency.approve') ? '' : 'An Owner (or someone with approval permission) publishes them.'}</p>
       <div class="tbl-wrap"><table class="tbl"><thead><tr><th>ID</th><th>Procedure</th><th>Status</th><th>Version</th><th>Acknowledged</th></tr></thead><tbody>
-      ${procs.map((p) => html`<tr><td>${p.number}</td><td><a href="/admin/emergency/procedures/${p.id}">${p.title}</a></td><td>${pill(p.status === 'published' ? 'Published' : p.status === 'draft' ? (T.PLACEHOLDER.test(p.draft_body || '') || /^\[Management must/.test(p.draft_body || '') ? 'Needs content' : 'Draft') : 'Archived', p.status === 'published' ? 'ok' : p.status === 'draft' ? 'important' : 'muted')}</td>
+      ${procs.filter((p) => p.status !== 'archived').map((p) => html`<tr><td>${p.number}</td><td><a href="/admin/emergency/procedures/${p.id}">${p.title}</a></td><td>${pill(p.status === 'published' ? 'Published' : p.status === 'draft' ? (T.PLACEHOLDER.test(p.draft_body || '') || /^\[Management must/.test(p.draft_body || '') ? 'Needs content' : 'Draft') : 'Archived', p.status === 'published' ? 'ok' : p.status === 'draft' ? 'important' : 'muted')}</td>
         <td>${p.current_version || '–'}</td><td>${p.status === 'published' && p.requires_ack ? `${db.prepare('SELECT COUNT(*) c FROM emergency_procedure_acks k JOIN users u ON u.id = k.user_id AND u.status = \'active\' WHERE k.procedure_id = ? AND k.version = ?').get(p.id, p.current_version).c} of ${users}` : ''}</td></tr>`)}</tbody></table></div>
+      ${archivedSection(req, contacts.filter((c) => c.status === 'archived').length, html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Name</th><th>Category</th><th>Phone</th><th>Location</th><th>Status</th><th></th></tr></thead><tbody>${contacts.filter((c) => c.status === 'archived').map((c) => html`<div class="contact-row">${icon('phone')}<span><b>${c.name}</b> <span class="muted small">${c.category}${c.location_name ? ` · ${c.location_name}` : ''}</span>
+        ${c.notes ? html`<span class="small">${c.notes}</span>` : ''}
+        <span class="btn-row">${c.phone ? html`<a class="btn btn-sm" href="${tel(c.phone)}">Call ${c.phone}</a>` : ''}${c.alt_phone ? html`<a class="btn btn-sm" href="${tel(c.alt_phone)}">Call ${c.alt_phone}</a>` : ''}</span></span></div>`)}</tbody></table></div>`, 'Archived contacts')}
+      ${archivedSection(req, procs.filter((p) => p.status === 'archived').length, html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>ID</th><th>Procedure</th><th>Status</th><th>Version</th><th>Acknowledged</th></tr></thead><tbody>${procs.filter((p) => p.status === 'archived').map((p) => html`<tr><td>${p.number}</td><td><a href="/admin/emergency/procedures/${p.id}">${p.title}</a></td><td>${pill(p.status === 'published' ? 'Published' : p.status === 'draft' ? (T.PLACEHOLDER.test(p.draft_body || '') || /^\[Management must/.test(p.draft_body || '') ? 'Needs content' : 'Draft') : 'Archived', p.status === 'published' ? 'ok' : p.status === 'draft' ? 'important' : 'muted')}</td>
+        <td>${p.current_version || '–'}</td><td>${p.status === 'published' && p.requires_ack ? `${db.prepare('SELECT COUNT(*) c FROM emergency_procedure_acks k JOIN users u ON u.id = k.user_id AND u.status = \'active\' WHERE k.procedure_id = ? AND k.version = ?').get(p.id, p.current_version).c} of ${users}` : ''}</td></tr>`)}</tbody></table></div>`, 'Archived procedures')}
       ${canEdit ? html`<form method="post" action="/admin/emergency/procedures" class="row-form">${csrfField(req)}<input name="title" required maxlength="150" placeholder="New procedure title" aria-label="New procedure title"><button class="btn">Add procedure</button></form>` : ''}</section>
     <section class="card"><h2>Emergency contacts</h2>
       <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Name</th><th>Category</th><th>Phone</th><th>Location</th><th>Status</th><th></th></tr></thead><tbody>

@@ -4,7 +4,7 @@
 // holding messages.export, for a stated purpose, and every export is logged.
 const express = require('express');
 const { html, str, nowIso, fmtDateTime, displayName, firstName, randomToken, toArray, HttpError } = require('../util');
-const { csrfField, options, field, empty, pill, confirmAttr, avatar } = require('../ui');
+const { csrfField, options, field, empty, pill, confirmAttr, avatar, archivedSection } = require('../ui');
 const ops = require('../ops');
 
 const r = express.Router();
@@ -294,8 +294,10 @@ r.get('/admin/messages', perm('messages.manage'), (req, res) => {
     title: 'Manage channels', wide: true,
     body: html`<p><a href="/messages">← Messages</a></p><div class="page-head"><h1>Manage channels</h1>${has(req, 'messages.export') ? html`<a class="btn" href="/admin/messages/export">Export messages</a>` : ''}</div>
     <section class="card"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Channel</th><th>Who's in it</th><th>Who can post</th><th>Members</th><th>Messages</th></tr></thead><tbody>
-      ${chans.map((c) => html`<tr><td><a href="/admin/messages/${c.id}">${c.name}</a>${c.archived_at ? html` ${pill('Archived', 'muted')}` : ''}</td><td>${c.kind === 'job' ? 'Job crew' : MEM[c.membership]}${c.location_name ? `: ${c.location_name}` : ''}${c.department_name ? `: ${c.department_name}` : ''}</td>
+      ${chans.filter((c) => !c.archived_at).map((c) => html`<tr><td><a href="/admin/messages/${c.id}">${c.name}</a>${c.archived_at ? html` ${pill('Archived', 'muted')}` : ''}</td><td>${c.kind === 'job' ? 'Job crew' : MEM[c.membership]}${c.location_name ? `: ${c.location_name}` : ''}${c.department_name ? `: ${c.department_name}` : ''}</td>
         <td>${c.post_policy === 'managers' ? 'Management only' : 'All members'}</td><td>${c.members}</td><td>${c.msgs}</td></tr>`)}</tbody></table></div>
+      ${archivedSection(req, chans.filter((c) => c.archived_at).length, html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Channel</th><th>Who's in it</th><th>Who can post</th><th>Members</th><th>Messages</th></tr></thead><tbody>${chans.filter((c) => c.archived_at).map((c) => html`<tr><td><a href="/admin/messages/${c.id}">${c.name}</a>${c.archived_at ? html` ${pill('Archived', 'muted')}` : ''}</td><td>${c.kind === 'job' ? 'Job crew' : MEM[c.membership]}${c.location_name ? `: ${c.location_name}` : ''}${c.department_name ? `: ${c.department_name}` : ''}</td>
+        <td>${c.post_policy === 'managers' ? 'Management only' : 'All members'}</td><td>${c.members}</td><td>${c.msgs}</td></tr>`)}</tbody></table></div>`, 'Archived channels')}
       <p class="small muted">Private direct messages are not listed and cannot be opened by moderators. They can only be exported for a documented purpose by someone with the export permission.</p></section>
     <section class="card"><h2>New channel</h2><form method="post" action="/admin/messages" class="stack">${csrfField(req)}
       <div class="grid-2">${field('Name', html`<input name="name" required maxlength="80">`)}${field('Description', html`<input name="description" maxlength="200">`)}</div>

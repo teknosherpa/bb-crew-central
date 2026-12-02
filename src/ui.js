@@ -65,4 +65,12 @@ function readAudience(body, { allowNone = false } = {}) {
   return { type, refs };
 }
 
-module.exports = { audienceFields, readAudience, csrfField, options, field, pill, priorityPill, statusPill, empty, avatar, confirmAttr };
+// Archived items are kept out of the main list, in a section that starts closed and opens on tap.
+// Only Owners and Administrators see archived items.
+const seesArchived = (req) => !!req.user && (req.user.isOwner || (req.user.role && req.user.role.key === 'admin'));
+function archivedSection(req, n, inner, label = 'Archived') {
+  if (!n || !seesArchived(req)) return '';
+  return html`<details class="cat-group archived-group"><summary>${label} <span class="cat-count">${n}</span></summary><div class="cat-body">${inner}</div></details>`;
+}
+
+module.exports = { archivedSection, seesArchived, audienceFields, readAudience, csrfField, options, field, pill, priorityPill, statusPill, empty, avatar, confirmAttr };
