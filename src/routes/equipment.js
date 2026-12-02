@@ -362,11 +362,12 @@ r.get('/admin/equipment/profiles', perm('fleet.manage'), (req, res) => {
     <form method="post" action="/admin/equipment/profiles" class="card row-form">${csrfField(req)}<input name="name" required maxlength="80" placeholder="e.g. 26-ft moving truck" aria-label="List name"><button class="btn btn-primary">Create list</button></form>
     ${profiles.length ? html`<nav class="tabs">${profiles.map((p) => html`<a class="${sel && sel.id === p.id ? 'active' : ''}" href="/admin/equipment/profiles?id=${p.id}">${p.name} (${p.vehicles})</a>`)}</nav>
     <form method="post" action="/admin/equipment/profiles/${sel.id}" class="card stack">${csrfField(req)}<h2>${sel.name}</h2>
+      <p class="small muted">Drag the ⠿ handle to change the order of items. The order is shared by every list, the catalogue and the truck checklists. <span class="drag-status" role="status" aria-live="polite"></span></p>
       ${groupTools([...new Set(items.map((i) => i.category))])}
       ${[...new Set(items.map((i) => i.category))].map((cat) => { const list = items.filter((i) => i.category === cat); const req = list.filter((i) => i.required_qty).length;
         return html`<details class="cat-group" open><summary>${cat} <span class="cat-count">${req} of ${list.length} required</span></summary>
-        <div class="tbl-wrap"><table class="tbl small tbl-fixed"><colgroup><col style="width:70%"><col style="width:30%"></colgroup><thead><tr><th>Item</th><th>Required quantity</th></tr></thead><tbody>
-        ${list.map((i) => html`<tr><td>${i.name}</td><td><input type="number" min="0" max="10000" name="q_${i.id}" value="${i.required_qty ?? ''}" style="width:6em" aria-label="${i.name}"></td></tr>`)}</tbody></table></div></details>`; })}
+        <div class="tbl-wrap"><table class="tbl small tbl-fixed"><colgroup><col style="width:2.5rem"><col style="width:66%"><col style="width:30%"></colgroup><thead><tr><th><span class="sr-only">Order</span></th><th>Item</th><th>Required quantity</th></tr></thead><tbody data-sortable="/admin/equipment/catalog/order" data-category="${cat}">
+        ${list.map((i) => html`<tr data-id="${i.id}">${dragCell(i)}<td>${i.name}</td><td><input type="number" min="0" max="10000" name="q_${i.id}" value="${i.required_qty ?? ''}" style="width:6em" aria-label="${i.name}"></td></tr>`)}</tbody></table></div></details>`; })}
       <label class="check"><input type="checkbox" name="apply" value="1" checked> Update the required quantities on the ${sel.vehicles} vehicle${sel.vehicles === 1 ? '' : 's'} using this list (counts on hand are not changed)</label>
       <div><button class="btn btn-primary">Save list</button></div></form>` : empty('No standard lists yet.')}`,
   });

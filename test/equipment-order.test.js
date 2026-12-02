@@ -17,6 +17,10 @@ test('items can be reordered within a category and checklists follow the order',
     assert.equal(r.status, 200);
     const order = t.db.prepare("SELECT name FROM equipment_items WHERE category = 'Order Test' ORDER BY sort").all().map((x) => x.name);
     assert.deepEqual(order, ['Straps', 'Blankets', 'Dolly']);
+    await owner.post('/admin/equipment/profiles', { name: 'Order list' });
+    const lists = (await owner.get('/admin/equipment/profiles')).text;
+    assert.match(lists, /data-sortable="\/admin\/equipment\/catalog\/order" data-category="Order Test"/);
+    assert.ok(lists.indexOf('>Straps<') < lists.indexOf('>Blankets<'), 'standard lists follow the order');
     const after = (await owner.get('/admin/equipment/catalog')).text;
     assert.ok(after.indexOf('>Straps<') < after.indexOf('>Blankets<') && after.indexOf('>Blankets<') < after.indexOf('>Dolly<'));
     // A truck checklist uses the same order
