@@ -214,7 +214,7 @@ r.get('/admin/equipment/stock', perm('fleet.view'), (req, res) => {
     body: html`<p><a href="/admin/equipment">← Equipment</a></p><h1>Equipment Inventory</h1>
     <form class="filters" method="get"><select name="holder" aria-label="Vehicle or location" data-autosubmit>${options(all, h ? `${h.type}:${h.id}` : null)}</select><noscript><button class="btn">Show</button></noscript></form>
     ${h ? html`<form method="post" action="/admin/equipment/stock" class="card stack">${csrfField(req)}<input type="hidden" name="holder" value="${h.type}:${h.id}"><h2>${h.label}</h2>
-      <p class="small muted">Counts come from equipment checklists, transfers and restocking. ${manage ? 'Change a count here only to correct it; give a reason and it will be recorded as an adjustment.' : ''}</p>
+      <p class="small muted">Counts come from equipment checklists, transfers and restocking. ${manage ? 'Changing a count here is recorded as an adjustment.' : ''}</p>
       ${groupTools([...new Set(rows.map((x) => x.category))])}
       ${[...new Set(rows.map((x) => x.category))].map((cat) => { const cr = rows.filter((x) => x.category === cat); const short = cr.filter((x) => x.on_hand < x.required_qty).length; const req = cr.filter((x) => x.required_qty > 0).length;
       return html`<details class="cat-group" ${req || cr.some((x) => x.on_hand > 0) ? 'open' : ''}><summary>${cat} <span class="cat-count">${req} required${short ? ` · ${short} short` : ''}</span></summary>
@@ -222,7 +222,7 @@ r.get('/admin/equipment/stock', perm('fleet.view'), (req, res) => {
       ${cr.map((x) => html`<tr class="${x.on_hand < x.required_qty ? 'row-warn' : ''}"><td>${x.name}${x.safety ? ' (safety)' : ''}${x.consumable ? html` <span class="muted">consumable</span>` : ''}</td>
         <td>${manage ? html`<input type="number" min="0" name="r_${x.item_id}" value="${x.required_qty}" style="width:6em" aria-label="Required ${x.name}">` : x.required_qty}</td>
         <td>${manage ? html`<input type="number" min="0" name="o_${x.item_id}" value="${x.on_hand}" style="width:6em" aria-label="On hand ${x.name}">` : x.on_hand}</td><td>${x.damaged || ''}</td><td>${Math.max(0, x.required_qty - x.on_hand) || ''}</td></tr>`)}</tbody></table></div></details>`; })}
-      ${manage ? html`${field('Reason for any count change', html`<input name="reason" maxlength="300">`)}<div><button class="btn btn-primary">Save</button></div>` : ''}</form>` : empty('No vehicles or locations yet.')}`,
+      ${manage ? html`<div><button class="btn btn-primary">Save</button></div>` : ''}</form>` : empty('No vehicles or locations yet.')}`,
   });
 });
 r.post('/admin/equipment/stock', perm('fleet.manage'), (req, res, next) => {
@@ -239,10 +239,9 @@ r.post('/admin/equipment/stock', perm('fleet.manage'), (req, res, next) => {
         const cur = db.prepare('SELECT * FROM equipment_stock WHERE holder_type = ? AND holder_id = ? AND item_id = ?').get(h.type, h.id, it.id) || { required_qty: 0, on_hand: 0 };
         if (rq !== null && rq !== cur.required_qty) changes.push(`${it.name} required ${cur.required_qty} → ${rq}`);
         if (oh !== null && oh !== cur.on_hand) {
-          if (!reason) throw new HttpError(400, 'Give a reason for changing on-hand counts.');
           changes.push(`${it.name} on hand ${cur.on_hand} → ${oh}`);
           db.prepare("INSERT INTO equipment_transfers (item_id, qty, from_type, from_id, to_type, to_id, kind, reason, transferred_by, transferred_at) VALUES (?,?,?,?,?,?,'adjustment',?,?,?)")
-            .run(it.id, oh - cur.on_hand, h.type, h.id, h.type, h.id, reason, req.user.id, nowIso());
+            .run(it.id, oh - cur.on_hand, h.type, h.id, h.type, h.id, reason || 'Count corrected on the inventory page', req.user.id, nowIso());
         }
         db.prepare(`INSERT INTO equipment_stock (holder_type, holder_id, item_id, required_qty, on_hand, damaged, updated_at) VALUES (?,?,?,?,?,0,?)
           ON CONFLICT(holder_type, holder_id, item_id) DO UPDATE SET required_qty = excluded.required_qty, on_hand = excluded.on_hand, updated_at = excluded.updated_at`)
