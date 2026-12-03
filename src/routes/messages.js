@@ -103,9 +103,9 @@ r.get('/messages', login, (req, res) => {
     body: html`<div class="page-head"><h1>Messages</h1><div class="btn-row">${has(req, 'messages.manage') ? html`<a class="btn" href="/admin/messages">Manage channels</a>` : ''}${has(req, 'messages.export') ? html`<a class="btn" href="/admin/messages/export">Export</a>` : ''}</div></div>
     ${policy(req)}
     <form method="get" action="/messages/search" class="row-form"><input name="q" type="search" maxlength="80" placeholder="Search my messages" aria-label="Search messages"><button class="btn btn-sm">Search</button></form>
-    <section class="card"><h2>Group chats</h2>${groups.length ? html`<ul class="list chan-list">${groups.map(row)}</ul>` : empty('No group chats yet.')}</section>
-    ${jobs.length ? html`<section class="card"><h2>Job chats</h2><ul class="list chan-list">${jobs.map(row)}</ul></section>` : ''}
-    <section class="card"><h2>Direct messages</h2>${dms.length ? html`<ul class="list chan-list">${dms.map(row)}</ul>` : empty('No direct messages yet.')}
+    <section class="card"><h2>Group Chats</h2>${groups.length ? html`<ul class="list chan-list">${groups.map(row)}</ul>` : empty('No group chats yet.')}</section>
+    ${jobs.length ? html`<section class="card"><h2>Job Chats</h2><ul class="list chan-list">${jobs.map(row)}</ul></section>` : ''}
+    <section class="card"><h2>Direct Messages</h2>${dms.length ? html`<ul class="list chan-list">${dms.map(row)}</ul>` : empty('No direct messages yet.')}
       <form method="post" action="/messages/direct" class="row-form">${csrfField(req)}<select name="user_id" required aria-label="Person">${options(people.map((u) => [u.id, `${displayName(u)}${u.job_title ? ` · ${u.job_title}` : ''}`]), null, { blank: 'Message someone…' })}</select><button class="btn btn-sm">Start</button></form></section>
     <p class="small muted">Messages are not an emergency service. In an emergency call 911, then your crew lead.</p>`,
   });
@@ -117,8 +117,8 @@ r.get('/messages/search', login, (req, res) => {
   const rows = q.length >= 2 ? db.prepare(`SELECT x.*, c.name, c.kind, u.legal_name, u.preferred_name FROM messages x JOIN channels c ON c.id = x.channel_id JOIN channel_members m ON m.channel_id = c.id AND m.user_id = ? AND m.removed_at IS NULL
     JOIN users u ON u.id = x.user_id WHERE x.removed_at IS NULL AND x.body LIKE ? ESCAPE '\\' ORDER BY x.id DESC LIMIT 100`).all(req.user.id, `%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`) : [];
   res.page({
-    title: 'Search messages',
-    body: html`<p><a href="/messages">← Messages</a></p><h1>Search messages</h1>
+    title: 'Search Messages',
+    body: html`<p><a href="/messages">← Messages</a></p><h1>Search Messages</h1>
     <form method="get" class="row-form"><input name="q" type="search" value="${q}" maxlength="80" aria-label="Search"><button class="btn btn-sm">Search</button></form>
     ${q.length < 2 ? html`<p class="muted">Type at least two letters.</p>` : rows.length ? html`<ul class="msg-list">${rows.map((m) => html`<li class="msg"><div class="msg-meta"><b>${displayName(m)}</b> · <a href="/messages/${m.channel_id}#m${m.id}">${m.kind === 'direct' ? channelName(db, m, req.user.id) : m.name}</a> · ${fmtDateTime(m.created_at)}</div><div class="pre">${m.body}</div></li>`)}</ul>` : empty('No messages found.')}`,
   });
@@ -291,21 +291,21 @@ r.get('/admin/messages', perm('messages.manage'), (req, res) => {
   const locs = db.prepare("SELECT id, name FROM locations WHERE status = 'active' ORDER BY name").all(); const depts = db.prepare("SELECT id, name FROM departments WHERE status = 'active' ORDER BY name").all();
   const MEM = { everyone: 'Everyone', location: 'Location', department: 'Department', leads: 'Crew leads and management', members: 'Chosen members' };
   res.page({
-    title: 'Manage channels', wide: true,
-    body: html`<p><a href="/messages">← Messages</a></p><div class="page-head"><h1>Manage channels</h1>${has(req, 'messages.export') ? html`<a class="btn" href="/admin/messages/export">Export messages</a>` : ''}</div>
+    title: 'Manage Channels', wide: true,
+    body: html`<p><a href="/messages">← Messages</a></p><div class="page-head"><h1>Manage Channels</h1>${has(req, 'messages.export') ? html`<a class="btn" href="/admin/messages/export">Export messages</a>` : ''}</div>
     <section class="card"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Channel</th><th>Who's in it</th><th>Who can post</th><th>Members</th><th>Messages</th></tr></thead><tbody>
       ${chans.filter((c) => !c.archived_at).map((c) => html`<tr><td><a href="/admin/messages/${c.id}">${c.name}</a>${c.archived_at ? html` ${pill('Archived', 'muted')}` : ''}</td><td>${c.kind === 'job' ? 'Job crew' : MEM[c.membership]}${c.location_name ? `: ${c.location_name}` : ''}${c.department_name ? `: ${c.department_name}` : ''}</td>
         <td>${c.post_policy === 'managers' ? 'Management only' : 'All members'}</td><td>${c.members}</td><td>${c.msgs}</td></tr>`)}</tbody></table></div>
       ${archivedSection(req, chans.filter((c) => c.archived_at).length, html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Channel</th><th>Who's in it</th><th>Who can post</th><th>Members</th><th>Messages</th></tr></thead><tbody>${chans.filter((c) => c.archived_at).map((c) => html`<tr><td><a href="/admin/messages/${c.id}">${c.name}</a>${c.archived_at ? html` ${pill('Archived', 'muted')}` : ''}</td><td>${c.kind === 'job' ? 'Job crew' : MEM[c.membership]}${c.location_name ? `: ${c.location_name}` : ''}${c.department_name ? `: ${c.department_name}` : ''}</td>
-        <td>${c.post_policy === 'managers' ? 'Management only' : 'All members'}</td><td>${c.members}</td><td>${c.msgs}</td></tr>`)}</tbody></table></div>`, 'Archived channels')}
+        <td>${c.post_policy === 'managers' ? 'Management only' : 'All members'}</td><td>${c.members}</td><td>${c.msgs}</td></tr>`)}</tbody></table></div>`, 'Archived Channels')}
       <p class="small muted">Private direct messages are not listed and cannot be opened by moderators. They can only be exported for a documented purpose by someone with the export permission.</p></section>
-    <section class="card"><h2>New channel</h2><form method="post" action="/admin/messages" class="stack">${csrfField(req)}
+    <section class="card"><h2>New Channel</h2><form method="post" action="/admin/messages" class="stack">${csrfField(req)}
       <div class="grid-2">${field('Name', html`<input name="name" required maxlength="80">`)}${field('Description', html`<input name="description" maxlength="200">`)}</div>
       ${field("Who's in it", html`<select name="membership">${options([['everyone', 'Everyone'], ['location', 'Everyone at a location'], ['department', 'Everyone in a department'], ['leads', 'Crew leads and management'], ['members', 'People I choose']])}</select>`)}
       <div class="grid-2">${field('Location (if by location)', html`<select name="location_id">${options(locs.map((x) => [x.id, x.name]), null, { blank: '–' })}</select>`)}${field('Department (if by department)', html`<select name="department_id">${options(depts.map((x) => [x.id, x.name]), null, { blank: '–' })}</select>`)}</div>
       <label class="check"><input type="checkbox" name="managers_only" value="1"> Only management can post (announcement-style)</label>
       <div><button class="btn btn-primary">Create channel</button></div></form></section>
-    <section class="card"><h2>Recently removed by moderators</h2>${removed.length ? html`<ul class="plain small">${removed.map((x) => html`<li>${fmtDateTime(x.removed_at)} · ${x.name} · message from ${displayName(x)} removed by ${x.r_name}: ${x.removed_reason}</li>`)}</ul>` : empty('None.')}</section>`,
+    <section class="card"><h2>Recently Removed by Moderators</h2>${removed.length ? html`<ul class="plain small">${removed.map((x) => html`<li>${fmtDateTime(x.removed_at)} · ${x.name} · message from ${displayName(x)} removed by ${x.r_name}: ${x.removed_reason}</li>`)}</ul>` : empty('None.')}</section>`,
   });
 });
 r.post('/admin/messages', perm('messages.manage'), (req, res, next) => {
@@ -326,8 +326,8 @@ r.get('/admin/messages/export', perm('messages.export'), (req, res) => {
   const { db } = req.app.locals;
   const chans = db.prepare('SELECT * FROM channels ORDER BY kind = \'direct\', name').all();
   res.page({
-    title: 'Export messages',
-    body: html`<p><a href="/messages">← Messages</a></p><h1>Export messages</h1>
+    title: 'Export Messages',
+    body: html`<p><a href="/messages">← Messages</a></p><h1>Export Messages</h1>
     <p class="muted">Exports are for documented business purposes only, under the messaging policy employees were shown. The export, its purpose and who made it are recorded in the audit log.</p>
     <form method="post" action="/admin/messages/export" class="card stack">${csrfField(req)}
       ${field('Conversation', html`<select name="channel" required>${options(chans.map((c) => [c.id, c.kind === 'direct' ? `Private: ${channelName(db, c, 0)}` : c.name]), null, { blank: 'Choose…' })}</select>`)}

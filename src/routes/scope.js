@@ -55,7 +55,7 @@ function event(db, id, actor, kind, { from = null, to = null, comment = null } =
 }
 const stepsBox = (req) => {
   const custom = String(req.app.locals.settings().scope_instructions || '').trim();
-  return html`<section class="card scope-steps"><h2>What to do</h2><ol>${STEPS.map((x) => html`<li>${x}</li>`)}</ol>${custom ? html`<div class="pre small">${custom}</div>` : ''}
+  return html`<section class="card scope-steps"><h2>What to Do</h2><ol>${STEPS.map((x) => html`<li>${x}</li>`)}</ol>${custom ? html`<div class="pre small">${custom}</div>` : ''}
     <p class="small muted">Crew members never change prices or write estimates. This report does not replace legally required transportation documents, customer signatures or estimating procedures.</p></section>`;
 };
 
@@ -64,8 +64,8 @@ r.get('/scope-changes', login, (req, res) => {
   const { db } = req.app.locals;
   const rows = db.prepare(`SELECT s.* FROM scope_changes s WHERE s.reported_by = ? OR s.lead_id = ? OR s.job_id IN (SELECT job_id FROM job_crew WHERE user_id = ? AND removed_at IS NULL) ORDER BY s.id DESC LIMIT 100`).all(req.user.id, req.user.id, req.user.id);
   res.page({
-    title: 'Scope changes',
-    body: html`<div class="page-head"><h1>Scope changes</h1><div class="btn-row"><a class="btn btn-danger" href="/scope-changes/new">Report scope change</a>${req.user.permissions.has('scope.manage') ? html`<a class="btn" href="/admin/scope-changes">All scope changes</a>` : ''}</div></div>
+    title: 'Scope Changes',
+    body: html`<div class="page-head"><h1>Scope Changes</h1><div class="btn-row"><a class="btn btn-danger" href="/scope-changes/new">Report scope change</a>${req.user.permissions.has('scope.manage') ? html`<a class="btn" href="/admin/scope-changes">All scope changes</a>` : ''}</div></div>
     <section class="card">${rows.length ? html`<ul class="list">${rows.map((s) => html`<li><a href="/scope-changes/${s.id}"><b>${s.number}</b> · ${s.job_ref || ''} ${s.customer_name || ''} · ${fmtDateTime(s.identified_at)}</a> ${spill(s.status)}</li>`)}</ul>` : empty('No scope changes on your jobs.')}</section>`,
   });
 });
@@ -80,8 +80,8 @@ r.get('/scope-changes/new', login, (req, res) => {
   if (pj && !jobs.some((j) => j.id === pj.id) && require('./jobs').manages(req, pj)) jobs.unshift(pj);
   const j = jobs.find((x) => x.id === pre) || null;
   res.page({
-    title: 'Report scope change',
-    body: html`<p><a href="/scope-changes">← Scope changes</a></p><h1>Report a scope change</h1>${stepsBox(req)}
+    title: 'Report Scope Change',
+    body: html`<p><a href="/scope-changes">← Scope changes</a></p><h1>Report a Scope Change</h1>${stepsBox(req)}
     <form method="post" action="/scope-changes" enctype="multipart/form-data" class="card stack form-fill" data-autosave="scope-new">${csrfField(req)}<input type="hidden" name="client_token" value="${randomToken(18)}">
       ${field('Job', html`<select name="job_id">${options(jobs.map((x) => [x.id, `${fmtDate(x.job_date)} · ${x.job_type} · ${x.number}${x.job_ref ? ` (${x.job_ref})` : ''}`]), pre, { blank: 'Not listed' })}</select>`)}
       <div class="grid-2" data-show-field="job_id" data-show-value="">${field('Job reference', html`<input name="job_ref" maxlength="60">`)}${field('Customer name', html`<input name="customer_name" maxlength="120">`)}</div>
@@ -152,7 +152,7 @@ r.get('/scope-changes/:id', login, (req, res, next) => {
   res.page({
     title: s.number, wide: mgr,
     body: html`<p><a href="${mgr ? '/admin/scope-changes' : '/scope-changes'}">← Scope changes</a></p>${req.query.done ? html`<div data-clear-draft="scope-new"></div>` : ''}
-    <div class="page-head"><div><div class="muted small">${s.number}</div><h1>Scope change${s.job_number ? `: ${s.job_number}` : ''}</h1>${spill(s.status)}${s.alert ? html` ${pill(s.alert, s.projected_pct >= t.limit ? 'critical' : 'important')}` : ''}</div>
+    <div class="page-head"><div><div class="muted small">${s.number}</div><h1>Scope Change${s.job_number ? `: ${s.job_number}` : ''}</h1>${spill(s.status)}${s.alert ? html` ${pill(s.alert, s.projected_pct >= t.limit ? 'critical' : 'important')}` : ''}</div>
       <div class="btn-row">${mgr ? html`<a class="btn" href="/reports/scope-timeline/download?format=pdf&scope=${s.id}">PDF timeline</a><a class="btn btn-primary" href="/scope-changes/${s.id}/file">Download complete scope change file</a>` : ''}</div></div>
     ${OPEN.includes(s.status) && !mgr ? html`<div class="notice warn"><b>Waiting for management.</b> Keep the affected additional work paused until this shows "Authorized to Proceed".</div>` : ''}
     ${s.status === 'Authorized to Proceed' ? html`<div class="notice ok"><b>Authorized to proceed</b> ${s.customer_auth_at ? `(customer authorization ${fmtDateTime(s.customer_auth_at)})` : ''}.</div>` : ''}
@@ -161,12 +161,12 @@ r.get('/scope-changes/:id', login, (req, res, next) => {
         ${row('Crew lead', s.ld_legal_name ? displayName({ legal_name: s.ld_legal_name, preferred_name: s.ld_preferred_name }) : '')}${row('Reported by', `${displayName(s)}${empNo(s.employee_number, ' [', ']')}`)}${row('What changed', reasons.join(', '))}
         <dt>Description</dt><dd class="pre">${s.description}</dd>${row('Hours so far', s.elapsed_hours)}${row('Extra labor expected', s.add_labor_hours !== null ? `${s.add_labor_hours} hours` : '')}${row('Extra materials', s.add_materials)}
         ${row('Affected work paused', s.work_paused ? 'Yes' : 'No')}</dl></section>
-      <section class="card"><h2>Estimate and authorization</h2><dl class="kv">${row('Original estimate', [s.original_estimate_ref, s.estimate_type].filter(Boolean).join(' · '))}${row('Original hours', s.original_est_hours)}${mgr ? row('Original charges', money(s.original_est_cents)) : ''}
+      <section class="card"><h2>Estimate and Authorization</h2><dl class="kv">${row('Original estimate', [s.original_estimate_ref, s.estimate_type].filter(Boolean).join(' · '))}${row('Original hours', s.original_est_hours)}${mgr ? row('Original charges', money(s.original_est_cents)) : ''}
         ${row('Projected', s.projected_pct !== null ? `${s.projected_pct}% of original (alert at ${t.warn}%, limit ${s.threshold_pct || t.limit}%)` : '')}${row('Revised estimate', s.revised_estimate_ref)}${mgr ? row('Revised charges', money(s.revised_est_cents)) : ''}
         ${row('Management notified', fmtDateTime(s.notified_at))}${row('Management review', fmtDateTime(s.reviewed_at))}${row('Management approval', s.approved_at ? `${fmtDateTime(s.approved_at)} · ${displayName({ legal_name: s.ap_legal_name, preferred_name: s.ap_preferred_name })}` : '')}
         ${row('Customer authorization', s.customer_auth_at ? `${fmtDateTime(s.customer_auth_at)} · ${s.customer_auth_method || ''}` : '')}${row('Work resumed', fmtDateTime(s.resumed_at))}${row('Resolved', s.resolved_at ? `${fmtDateTime(s.resolved_at)}${s.resolution ? ` · ${s.resolution}` : ''}` : '')}</dl>
         <p class="small muted">Whether a threshold applies depends on the estimate type and current Washington moving rules. Management decides; the app only alerts.</p></section></div>
-    ${mgr ? html`<section class="card"><h2>Management review</h2><form method="post" action="/scope-changes/${s.id}/update" class="stack">${csrfField(req)}
+    ${mgr ? html`<section class="card"><h2>Management Review</h2><form method="post" action="/scope-changes/${s.id}/update" class="stack">${csrfField(req)}
       <div class="grid-3">${field('Status', html`<select name="status">${options(STATUSES, s.status)}</select>`)}${field('Original estimate reference', html`<input name="original_estimate_ref" maxlength="60" value="${s.original_estimate_ref || ''}">`)}
         ${field('Estimate type', html`<input name="estimate_type" maxlength="60" value="${s.estimate_type || ''}">`)}</div>
       <div class="grid-3">${field('Original charges ($)', html`<input name="original_est" inputmode="decimal" value="${s.original_est_cents !== null ? (s.original_est_cents / 100).toFixed(2) : ''}">`)}${field('Original hours', html`<input name="original_est_hours" inputmode="decimal" value="${s.original_est_hours ?? ''}">`)}
@@ -175,9 +175,9 @@ r.get('/scope-changes/:id', login, (req, res, next) => {
         ${field('Customer authorization (date and time)', html`<input type="datetime-local" name="customer_auth_at" value="${local(s.customer_auth_at)}">`)}${field('How the customer authorized', html`<select name="customer_auth_method">${options(AUTH_METHODS, s.customer_auth_method, { blank: 'Not yet' })}</select>`)}</div>
       ${field('Note for the history', html`<input name="note" maxlength="500">`, 'Required when marking Resolved.')}
       <div><button class="btn btn-primary" ${confirmAttr('Save? Each change is recorded in the permanent history.')}>Save</button></div></form></section>` : ''}
-    <section class="card"><h2>Photos and documents</h2>${files.length ? html`<ul class="plain">${files.map((f) => html`<li><a href="/files/${f.id}" target="_blank" rel="noopener">${f.original_name}</a> · ${f.label || ''} · ${fmtDateTime(f.uploaded_at)}</li>`)}</ul>` : empty('None.')}
+    <section class="card"><h2>Photos and Documents</h2>${files.length ? html`<ul class="plain">${files.map((f) => html`<li><a href="/files/${f.id}" target="_blank" rel="noopener">${f.original_name}</a> · ${f.label || ''} · ${fmtDateTime(f.uploaded_at)}</li>`)}</ul>` : empty('None.')}
       <form method="post" action="/scope-changes/${s.id}/files" enctype="multipart/form-data" class="row-form">${csrfField(req)}${mgr ? html`<select name="label" aria-label="Document type">${options(DOC_LABELS, 'Signed revised estimate')}</select>` : ''}<input type="file" name="files" multiple required><button class="btn btn-sm">Upload</button></form></section>
-    <section class="card"><h2>Sequence of events</h2><ul class="timeline">${events.map((e) => html`<li><span class="muted small">${fmtDateTime(e.at)} · ${e.legal_name ? displayName(e) : 'System'}</span><div><b>${e.kind}</b>${e.to_status && e.to_status !== e.from_status ? ` → ${e.to_status}` : ''} ${e.comment || ''}</div></li>`)}</ul></section>`,
+    <section class="card"><h2>Sequence of Events</h2><ul class="timeline">${events.map((e) => html`<li><span class="muted small">${fmtDateTime(e.at)} · ${e.legal_name ? displayName(e) : 'System'}</span><div><b>${e.kind}</b>${e.to_status && e.to_status !== e.from_status ? ` → ${e.to_status}` : ''} ${e.comment || ''}</div></li>`)}</ul></section>`,
   });
 });
 
@@ -264,7 +264,7 @@ r.get('/scope-changes/:id/file', perm('scope.manage'), async (req, res, next) =>
   let s; try { s = load(req, req.params.id); if (!canManage(req, s)) throw new HttpError(404, 'Scope change not found.'); } catch (e) { return next(e); }
   const purpose = str(req.query.purpose, 200);
   if (!purpose) {
-    return res.page({ title: `Scope change file ${s.number}`, body: html`<p><a href="/scope-changes/${s.id}">← ${s.number}</a></p><h1>Download complete scope change file: ${s.number}</h1>
+    return res.page({ title: `Scope change file ${s.number}`, body: html`<p><a href="/scope-changes/${s.id}">← ${s.number}</a></p><h1>Download Complete Scope Change File: ${s.number}</h1>
       <p class="muted">A ZIP with the report, the full sequence of events (identified, management notified, approval, customer authorization, work resumed), threshold alerts, revised estimates, authorization documents and photos.</p>
       <form method="get" class="card stack">${field('Purpose (recorded in the audit log)', html`<input name="purpose" required maxlength="200" placeholder="e.g. customer dispute, UTC audit">`)}<div><button class="btn btn-primary btn-lg">Download ZIP</button></div></form>` });
   }
@@ -282,8 +282,8 @@ r.get('/admin/scope-changes', perm('scope.manage'), (req, res) => {
   const rows = db.prepare(`SELECT s.*, j.number job_number, j.location_id, u.legal_name, u.preferred_name FROM scope_changes s LEFT JOIN jobs j ON j.id = s.job_id JOIN users u ON u.id = s.reported_by
     ${all ? '' : `WHERE s.status IN (${OPEN.map(() => '?').join(',')})`} ORDER BY s.id DESC LIMIT 500`).all(...(all ? [] : OPEN)).filter((s) => canManage(req, s));
   res.page({
-    title: 'Scope changes', wide: true,
-    body: html`<div class="page-head"><h1>Scope changes</h1><div class="btn-row"><a class="btn" href="?status=${all ? '' : 'all'}">${all ? 'Open only' : 'Show all'}</a><a class="btn" href="/reports/scope-outstanding">Reports</a></div></div>
+    title: 'Scope Changes', wide: true,
+    body: html`<div class="page-head"><h1>Scope Changes</h1><div class="btn-row"><a class="btn" href="?status=${all ? '' : 'all'}">${all ? 'Open only' : 'Show all'}</a><a class="btn" href="/reports/scope-outstanding">Reports</a></div></div>
     ${rows.length ? html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Report</th><th>Job</th><th>Customer</th><th>Identified</th><th>Reported by</th><th>Alert</th><th>Status</th></tr></thead><tbody>
       ${rows.map((s) => html`<tr><td><a href="/scope-changes/${s.id}">${s.number}</a></td><td>${s.job_number || s.job_ref || ''}</td><td>${s.customer_name || ''}</td><td>${fmtDateTime(s.identified_at)}</td><td>${displayName(s)}</td><td>${s.alert || ''}</td><td>${spill(s.status)}</td></tr>`)}</tbody></table></div>` : empty('No open scope changes.')}`,
   });

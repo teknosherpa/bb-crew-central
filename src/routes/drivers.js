@@ -35,7 +35,7 @@ r.get('/compliance/drivers', perm(...VIEW), (req, res) => {
   });
   const candidates = has(req, 'drivers.manage') ? db.prepare("SELECT id, legal_name, preferred_name, employee_number FROM users WHERE status IN ('active','invited') AND id NOT IN (SELECT user_id FROM driver_profiles) ORDER BY legal_name").all() : [];
   res.page({
-    title: 'Driver qualification', wide: true,
+    title: 'Driver Qualification', wide: true,
     body: html`${head(req, 'drivers', 'Driver qualification files', html`${has(req, 'drivers.manage') ? html`<a class="btn" href="/compliance/drivers/items">Qualification items</a>` : ''}<a class="btn" href="/reports/driver-roster?run=1">Driver roster report</a>`)}
     <p class="muted">Each employee who drives for BackBreakersNW has a driver qualification file: their authorization status (a recorded management decision), and dated records such as license and medical certificate copies. Which items are required is set on the <a href="/compliance/requirements">requirements</a> page.</p>
     ${candidates.length ? html`<form method="post" action="/compliance/drivers" class="card row-form">${csrfField(req)}<label class="field"><span class="lbl">Start a driver file for</span><select name="user_id" required>${options(candidates.map((u) => [u.id, `${displayName(u)}${empNo(u.employee_number, ' (', ')')}`]), null, { blank: 'Choose an employee…' })}</select></label><button class="btn btn-primary">Start driver file</button></form>` : ''}
@@ -69,7 +69,7 @@ r.get('/compliance/drivers/items', perm('drivers.manage'), (req, res) => {
   const { db } = req.app.locals;
   const items = db.prepare('SELECT t.*, (SELECT COUNT(*) FROM dq_records r WHERE r.item_type_id = t.id) n FROM dq_item_types t ORDER BY t.status, t.sort, t.id').all();
   res.page({
-    title: 'Driver qualification items',
+    title: 'Driver Qualification Items',
     body: html`${head(req, 'drivers', 'Driver qualification items')}
     <p class="muted">The kinds of records kept in each driver's file. Whether an item is required is set on the <a href="/compliance/requirements">requirements</a> page, so ownership can match it to the vehicles and operating authority that apply.</p>
     <section class="card">${items.filter((t) => t.status !== 'archived').map((t) => html`<form method="post" action="/compliance/drivers/items/${t.id}" class="row-form">${csrfField(req)}
@@ -81,8 +81,8 @@ r.get('/compliance/drivers/items', perm('drivers.manage'), (req, res) => {
       <input name="name" value="${t.name}" maxlength="120" required aria-label="Name"><input name="description" value="${t.description || ''}" maxlength="300" placeholder="Description" aria-label="Description">
       <label class="check"><input type="checkbox" name="has_expiry" value="1" ${t.has_expiry ? 'checked' : ''}> Expires</label>
       <select name="status" aria-label="Status">${options([['active', 'In use'], ['archived', 'Archived']], t.status)}</select>
-      <button class="btn btn-sm">Save</button><span class="small muted">${t.n} record${t.n === 1 ? '' : 's'}</span></form>`)}`, 'Archived items')}</section>
-    <section class="card"><h2>Add an item</h2><form method="post" action="/compliance/drivers/items" class="row-form">${csrfField(req)}
+      <button class="btn btn-sm">Save</button><span class="small muted">${t.n} record${t.n === 1 ? '' : 's'}</span></form>`)}`, 'Archived Items')}</section>
+    <section class="card"><h2>Add an Item</h2><form method="post" action="/compliance/drivers/items" class="row-form">${csrfField(req)}
       <input name="name" required maxlength="120" placeholder="Name"><input name="description" maxlength="300" placeholder="Description"><label class="check"><input type="checkbox" name="has_expiry" value="1" checked> Expires</label><button class="btn">Add</button></form></section>`,
   });
 });
@@ -137,13 +137,13 @@ r.get('/compliance/drivers/:uid', perm(...VIEW), (req, res, next) => {
           ${field('Reason for this decision (required, kept in the history)', html`<input name="reason" required maxlength="500">`)}
           ${concerns.length ? html`<label class="check"><input type="checkbox" name="override" value="1"> I have reviewed the concerns above. Record this decision anyway.</label>` : ''}
           <div><button class="btn btn-primary">Record decision</button></div></form>` : ''}</section>
-      <section class="card"><h2>Qualification checklist</h2><table class="tbl small dq-grid"><tbody>
+      <section class="card"><h2>Qualification Checklist</h2><table class="tbl small dq-grid"><tbody>
         ${file.map((x) => html`<tr><td>${x.item.name}${x.required ? html` ${pill('Required', 'info')}` : ''}</td><td>${C.statusPill(x.state)}</td>
           <td>${x.rec ? html`${x.rec.number}${x.rec.expires_date ? html` · expires ${fmtDate(x.rec.expires_date)}` : ''}` : html`<span class="muted">Nothing on file</span>`}</td></tr>`)}
       </tbody></table>
-      ${jobs.length ? html`<h3>Recent driving assignments</h3><ul class="plain small">${jobs.map((j) => html`<li><a href="/jobs/${j.id}">${j.number}</a> · ${fmtDate(j.job_date)} · ${j.job_type}</li>`)}</ul>` : ''}</section>
+      ${jobs.length ? html`<h3>Recent Driving Assignments</h3><ul class="plain small">${jobs.map((j) => html`<li><a href="/jobs/${j.id}">${j.number}</a> · ${fmtDate(j.job_date)} · ${j.job_type}</li>`)}</ul>` : ''}</section>
     </div>
-    ${manage ? html`<section class="card"><h2>Add a qualification record</h2>
+    ${manage ? html`<section class="card"><h2>Add a Qualification Record</h2>
       <form method="post" action="/compliance/drivers/${u.id}/records" enctype="multipart/form-data" class="stack">${csrfField(req)}
         <div class="grid-3">${field('Item', html`<select name="item_type_id" required>${options(items.map((t) => [t.id, t.name]), null, { blank: 'Choose…' })}</select>`)}
           ${field('Reference (e.g. license number)', html`<input name="reference" maxlength="80" autocomplete="off">`, 'Visible only to people with driver qualification access.')}
@@ -152,7 +152,7 @@ r.get('/compliance/drivers/:uid', perm(...VIEW), (req, res, next) => {
         ${field('Notes (class, endorsements, restrictions, who reviewed it)', html`<input name="notes" maxlength="500">`)}
         <p class="small muted">Adding a record of the same item replaces the current one as "superseded"; the earlier record is kept. Records cannot be edited after saving. To correct a mistake, add a corrected record and revoke the wrong one.</p>
         <div><button class="btn btn-primary">Save record</button></div></form></section>` : ''}
-    <section class="card"><h2>All records <span class="count">${records.length}</span></h2>
+    <section class="card"><h2>All Records <span class="count">${records.length}</span></h2>
       ${records.length ? html`<div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Record</th><th>Item</th><th>Reference</th><th>Issued</th><th>Expires</th><th>Status</th><th>Verification</th><th>Files</th><th></th></tr></thead><tbody>
         ${records.map((x) => html`<tr class="${x.status !== 'active' ? 'muted-row' : ''}"><td>${x.number}<div class="muted">${fmtDateTime(x.created_at)} · ${displayName({ legal_name: x.c_legal, preferred_name: x.c_pref })}</div></td><td>${x.item}${x.issuer ? html`<div class="muted">${x.issuer}</div>` : ''}</td>
           <td>${x.reference || ''}</td><td>${fmtDate(x.issued_date)}</td><td>${fmtDate(x.expires_date)}</td>
@@ -162,7 +162,7 @@ r.get('/compliance/drivers/:uid', perm(...VIEW), (req, res, next) => {
           <td>${manage && x.status === 'active' ? html`${x.verification_status === 'pending' ? html`<form method="post" action="/compliance/dq/${x.id}/verify" class="stack">${csrfField(req)}<select name="result" aria-label="Result">${options([['verified', 'Verified: matches the original'], ['rejected', 'Rejected']], 'verified')}</select><input name="note" maxlength="200" placeholder="Note (required if rejected)"><button class="btn btn-sm">Save verification</button></form>` : ''}
             <form method="post" action="/compliance/dq/${x.id}/revoke" class="stack">${csrfField(req)}<input name="reason" required maxlength="200" placeholder="Why revoke?"><button class="btn btn-sm btn-quiet" ${confirmAttr('Revoke this record? It stays in the file marked revoked.')}>Revoke</button></form>` : ''}</td></tr>`)}
       </tbody></table></div>` : empty('No qualification records yet.')}</section>
-    <section class="card"><h2>Authorization history</h2>${hist.length ? html`<ul class="plain">${hist.map((h) => html`<li>${fmtDateTime(h.changed_at)} · ${h.from_status ? html`${C.DRIVER_STATUS[h.from_status][0]} → ` : ''}<b>${C.DRIVER_STATUS[h.to_status][0]}</b>${h.restrictions ? ` (${h.restrictions})` : ''} · ${h.reason} · ${h.legal_name ? displayName(h) : 'System'}</li>`)}</ul>` : empty('No decisions recorded yet.')}</section>`,
+    <section class="card"><h2>Authorization History</h2>${hist.length ? html`<ul class="plain">${hist.map((h) => html`<li>${fmtDateTime(h.changed_at)} · ${h.from_status ? html`${C.DRIVER_STATUS[h.from_status][0]} → ` : ''}<b>${C.DRIVER_STATUS[h.to_status][0]}</b>${h.restrictions ? ` (${h.restrictions})` : ''} · ${h.reason} · ${h.legal_name ? displayName(h) : 'System'}</li>`)}</ul>` : empty('No decisions recorded yet.')}</section>`,
   });
 });
 
@@ -243,7 +243,7 @@ r.get('/compliance/drivers/:uid/file', perm('drivers.manage'), async (req, res, 
   if (!dp) return next(new HttpError(404, 'No driver file.'));
   const purpose = str(req.query.purpose, 200);
   if (!purpose) {
-    return res.page({ title: 'Driver file', body: html`<p><a href="/compliance/drivers/${u.id}">← ${displayName(u)}</a></p><h1>Download driver qualification file: ${displayName(u)}</h1>
+    return res.page({ title: 'Driver File', body: html`<p><a href="/compliance/drivers/${u.id}">← ${displayName(u)}</a></p><h1>Download Driver Qualification File: ${displayName(u)}</h1>
       <p class="muted">A ZIP with the authorization history, every qualification record (current, superseded and revoked) with the original copies, driving assignments, and training and certification records where you have access.</p>
       <form method="get" class="card stack">${field('Purpose (recorded in the audit log)', html`<input name="purpose" required maxlength="200" placeholder="e.g. UTC audit, insurance review">`)}<div><button class="btn btn-primary btn-lg">Download ZIP</button></div></form>` });
   }

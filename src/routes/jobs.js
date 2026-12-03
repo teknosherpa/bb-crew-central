@@ -78,8 +78,8 @@ r.get('/schedule', login, (req, res) => {
     <div class="btn-row">${j.status === 'scheduled' ? (j.ack_at ? pill('Acknowledged', 'ok') : html`<form method="post" action="/jobs/${j.id}/ack" class="inline">${csrfField(req)}<button class="btn btn-sm btn-primary">Acknowledge</button></form>`) : spill(j.status)}
       ${j.status === 'scheduled' && j.job_date === today && j.role === 'lead' ? html`<a class="btn btn-sm btn-danger" href="/scope-changes/new?job=${j.id}">Report scope change</a>` : ''}</div></li>`;
   res.page({
-    title: 'My schedule',
-    body: html`<div class="page-head"><h1>My schedule</h1>${req.user.permissions.has('schedule.view') || req.user.permissions.has('schedule.manage') ? html`<a class="btn" href="/admin/schedule">Crew schedule</a>` : ''}</div>
+    title: 'My Schedule',
+    body: html`<div class="page-head"><h1>My Schedule</h1>${req.user.permissions.has('schedule.view') || req.user.permissions.has('schedule.manage') ? html`<a class="btn" href="/admin/schedule">Crew schedule</a>` : ''}</div>
     <p class="small muted">Assignments entered by the office. SmartMoving remains the official schedule; if something here doesn't match, raise a concern on the job.</p>
     ${require('../integrations').isActive(db, 'google_calendar') ? html`<p><a class="btn btn-sm" href="/calendar">Add my schedule to Google Calendar or my phone</a></p>` : ''}
     <section class="card"><h2>Upcoming</h2>${upcoming.length ? html`<ul class="job-list">${upcoming.map(card)}</ul>` : empty('No upcoming assignments.')}</section>
@@ -107,30 +107,30 @@ r.get('/jobs/:id', login, (req, res, next) => {
         ${j.status === 'scheduled' && (me || mgr) ? html`<a class="btn btn-danger" href="/scope-changes/new?job=${j.id}">Report scope change</a>` : ''}<a class="btn" href="/incidents/new?job=${j.id}">Report an incident</a>${me || mgr ? html`<a class="btn" href="/jobs/${j.id}/chat">Job chat</a>` : ''}</div></div>
     ${conflictList(cs)}
     ${me && j.status === 'scheduled' ? html`<section class="card">${me.ack_at ? html`<p>${pill('Acknowledged', 'ok')} You acknowledged this assignment ${fmtDateTime(me.ack_at)}.</p>` : html`<form method="post" action="/jobs/${j.id}/ack" class="row-form">${csrfField(req)}<span>Please confirm you've seen this assignment.</span><button class="btn btn-primary">Acknowledge assignment</button></form>`}</section>` : ''}
-    <div class="cols"><section class="card"><h2>When and where</h2><dl class="kv">
+    <div class="cols"><section class="card"><h2>When and Where</h2><dl class="kv">
       <dt>Report time</dt><dd>${j.report_time ? ops.fmtTime(j.report_time) : 'Not set'}</dd>${j.arrival_window ? html`<dt>Customer arrival window</dt><dd>${j.arrival_window} <span class="small muted">(SmartMoving)</span></dd>` : ''}<dt>Report to</dt><dd>${j.report_location || j.location_name || ''}</dd>
       <dt>Estimated duration</dt><dd>${j.est_hours ? `${j.est_hours} hours` : ''}</dd><dt>Vehicle</dt><dd>${j.vehicle_id ? html`<a href="/fleet/${j.vehicle_id}">Unit ${j.unit_number}</a> · ${j.vehicle_name}${['out_of_service', 'retired'].includes(j.vehicle_status) ? html` ${pill('Out of service', 'critical')}` : ''}` : 'None'}</dd></dl></section>
       <section class="card"><h2>Crew</h2><ul class="plain">${crew.map((c) => html`<li><b>${displayName(c)}</b> · ${ROLE[c.role]}${mgr ? html` · ${c.ack_at ? pill('Acknowledged', 'ok') : pill('Not acknowledged', 'important')}` : ''}</li>`)}</ul>${crew.length ? '' : empty('Nobody assigned yet.')}</section></div>
-    <section class="card"><h2>Customer and addresses</h2>${showCust ? html`<dl class="kv"><dt>Customer</dt><dd>${j.customer_name || ''}</dd>
+    <section class="card"><h2>Customer and Addresses</h2>${showCust ? html`<dl class="kv"><dt>Customer</dt><dd>${j.customer_name || ''}</dd>
       <dt>Addresses</dt><dd>${addrs.length ? html`<ul class="plain">${addrs.map((a) => html`<li>${a} · <a href="${mapsLink(a)}" target="_blank" rel="noopener">Directions</a></li>`)}</ul>` : ''}</dd>
       ${j.access_instructions ? html`<dt>Customer access</dt><dd class="pre">${j.access_instructions}</dd>` : ''}</dl>` : empty('Customer details are only shown to the assigned crew while the job is current.')}</section>
     <section class="card"><h2>Instructions</h2><dl class="kv">${j.instructions ? html`<dt>Operational instructions</dt><dd class="pre">${j.instructions}</dd>` : ''}
       ${j.special_equipment ? html`<dt>Special equipment</dt><dd class="pre">${j.special_equipment}</dd>` : ''}${j.packing ? html`<dt>Packing</dt><dd class="pre">${j.packing}</dd>` : ''}</dl>
       ${j.instructions || j.special_equipment || j.packing ? '' : empty('No special instructions.')}</section>
-    ${scopes.length ? html`<section class="card"><h2>Scope changes</h2><ul class="plain">${scopes.map((s) => html`<li><a href="/scope-changes/${s.id}">${s.number}</a> · ${s.status}</li>`)}</ul></section>` : ''}
-    ${me && j.status === 'scheduled' ? html`<section class="card"><h2>Scheduling concern</h2><form method="post" action="/jobs/${j.id}/concern" class="stack">${csrfField(req)}<textarea name="concern" rows="2" required maxlength="1000" placeholder="e.g. I have a conflict, the time looks wrong…" aria-label="Concern"></textarea><div><button class="btn">Tell management</button></div></form></section>` : ''}
+    ${scopes.length ? html`<section class="card"><h2>Scope Changes</h2><ul class="plain">${scopes.map((s) => html`<li><a href="/scope-changes/${s.id}">${s.number}</a> · ${s.status}</li>`)}</ul></section>` : ''}
+    ${me && j.status === 'scheduled' ? html`<section class="card"><h2>Scheduling Concern</h2><form method="post" action="/jobs/${j.id}/concern" class="stack">${csrfField(req)}<textarea name="concern" rows="2" required maxlength="1000" placeholder="e.g. I have a conflict, the time looks wrong…" aria-label="Concern"></textarea><div><button class="btn">Tell management</button></div></form></section>` : ''}
     ${mgr ? html`
-      ${edit ? html`<section class="card"><h2>Assign crew</h2>${crewForm(req, j, crew)}</section>
-        <section class="card"><h2>Job status</h2><form method="post" action="/admin/jobs/${j.id}/status" class="row-form">${csrfField(req)}<select name="to" aria-label="Status">${options(Object.entries(STATUS_LBL).filter(([k]) => k !== j.status), j.status === 'scheduled' ? 'completed' : 'scheduled')}</select>
+      ${edit ? html`<section class="card"><h2>Assign Crew</h2>${crewForm(req, j, crew)}</section>
+        <section class="card"><h2>Job Status</h2><form method="post" action="/admin/jobs/${j.id}/status" class="row-form">${csrfField(req)}<select name="to" aria-label="Status">${options(Object.entries(STATUS_LBL).filter(([k]) => k !== j.status), j.status === 'scheduled' ? 'completed' : 'scheduled')}</select>
           <input name="reason" maxlength="300" placeholder="Reason (required to cancel)" aria-label="Reason"><button class="btn">Update</button></form></section>` : ''}
-      ${incs.length ? html`<section class="card"><h2>Incidents on this job</h2><ul class="plain">${incs.map((x) => html`<li><a href="/incidents/${x.id}">${x.number}</a> · ${x.category} · ${x.status}</li>`)}</ul></section>` : ''}
-      <section class="card"><h2>Job and driver documents</h2><p class="small muted">Upload or reference authorized driver duty records, time records, logging records and transportation documents. Scheduled hours shown here are not actual or verified hours worked, and Crew Central is not an electronic logging device or hours-of-service system.</p>
+      ${incs.length ? html`<section class="card"><h2>Incidents on This Job</h2><ul class="plain">${incs.map((x) => html`<li><a href="/incidents/${x.id}">${x.number}</a> · ${x.category} · ${x.status}</li>`)}</ul></section>` : ''}
+      <section class="card"><h2>Job and Driver Documents</h2><p class="small muted">Upload or reference authorized driver duty records, time records, logging records and transportation documents. Scheduled hours shown here are not actual or verified hours worked, and Crew Central is not an electronic logging device or hours-of-service system.</p>
         ${docs.length ? html`<ul class="plain">${docs.map((d) => html`<li><a href="/files/${d.id}" target="_blank" rel="noopener">${d.original_name}</a> · ${d.label || ''} · ${fmtDateTime(d.uploaded_at)}</li>`)}</ul>` : ''}
         ${edit ? html`<form method="post" action="/admin/jobs/${j.id}/files" enctype="multipart/form-data" class="row-form">${csrfField(req)}<select name="label" aria-label="Document type">${options(DOC_LABELS, 'Job document')}</select><input type="file" name="files" multiple required><button class="btn btn-sm">Upload</button></form>` : ''}</section>
       ${require('./integrations').docRefsSection(req, j, edit)}
       ${j.external_id ? html`<p class="small muted">Comes from SmartMoving${j.synced_at ? `, last checked ${fmtDateTime(j.synced_at)}` : ''}. Date, job type, estimated hours, arrival window, SmartMoving crew and status are updated from SmartMoving; change them there. Truck, report time, crew lead and driver are set here.</p>` : ''}
       ${imported ? html`<p class="small muted">Imported ${fmtDateTime(imported.imported_at)} from ${imported.integration_key === 'smartmoving' ? 'a SmartMoving export' : 'a spreadsheet'}${imported.external_ref ? ` (reference ${imported.external_ref})` : ''}.</p>` : ''}
-      <section class="card"><h2>Schedule change history</h2>${changes.length ? html`<ul class="timeline">${changes.map((c) => html`<li><span class="muted small">${fmtDateTime(c.at)} · ${c.legal_name ? displayName(c) : 'System'}</span><div><b>${c.kind}</b> ${c.detail || ''}</div></li>`)}</ul>` : empty('No changes.')}</section>` : ''}`,
+      <section class="card"><h2>Schedule Change History</h2>${changes.length ? html`<ul class="timeline">${changes.map((c) => html`<li><span class="muted small">${fmtDateTime(c.at)} · ${c.legal_name ? displayName(c) : 'System'}</span><div><b>${c.kind}</b> ${c.detail || ''}</div></li>`)}</ul>` : empty('No changes.')}</section>` : ''}`,
   });
 });
 
@@ -179,8 +179,8 @@ r.get('/admin/schedule', perm('schedule.view', 'schedule.manage'), (req, res) =>
     WHERE j.job_date BETWEEN ? AND ? ORDER BY j.job_date, j.report_time`).all(days[0], days[6]).filter((j) => ops.inLocs(scope, j.location_id) && (!req.query.location || j.location_id === Number(req.query.location)));
   const offs = require('./timeoff').absences(db, days[0], days[6], { scope });
   res.page({
-    title: 'Crew schedule', wide: true,
-    body: html`<div class="page-head"><h1>Crew schedule</h1><div class="btn-row">${req.user.permissions.has('schedule.manage') ? html`<a class="btn btn-primary" href="/admin/jobs/new?date=${start}">New job</a><a class="btn" href="/admin/jobs/import">Import jobs</a>` : ''}<a class="btn" href="/reports/crew-schedule">Reports</a>${req.user.permissions.has('calendar.company') && require('../integrations').isActive(db, 'google_calendar') ? html`<a class="btn" href="/calendar/company">Company job calendar</a>` : ''}</div></div>
+    title: 'Crew Schedule', wide: true,
+    body: html`<div class="page-head"><h1>Crew Schedule</h1><div class="btn-row">${req.user.permissions.has('schedule.manage') ? html`<a class="btn btn-primary" href="/admin/jobs/new?date=${start}">New job</a><a class="btn" href="/admin/jobs/import">Import jobs</a>` : ''}<a class="btn" href="/reports/crew-schedule">Reports</a>${req.user.permissions.has('calendar.company') && require('../integrations').isActive(db, 'google_calendar') ? html`<a class="btn" href="/calendar/company">Company job calendar</a>` : ''}</div></div>
     <form class="filters" method="get"><input type="date" name="date" value="${start}" aria-label="Week starting" data-autosubmit><select name="location" aria-label="Location" data-autosubmit>${options(db.prepare("SELECT id, name FROM locations WHERE status = 'active' ORDER BY name").all().filter((l) => ops.inLocs(scope, l.id)).map((l) => [l.id, l.name]), req.query.location, { blank: 'All locations' })}</select>
       <a class="btn btn-sm" href="?date=${ops.addDays(start, -7)}">← Week</a><a class="btn btn-sm" href="?date=${ops.addDays(start, 7)}">Week →</a><noscript><button class="btn">Show</button></noscript></form>
     <p class="small muted">Manually entered until SmartMoving is connected. Scheduled times are not actual or verified hours worked.</p>
@@ -243,7 +243,7 @@ function readJob(req) {
   return f;
 }
 
-r.get('/admin/jobs/new', perm('schedule.manage'), (req, res) => res.page({ title: 'New job', body: html`<p><a href="/admin/schedule">← Schedule</a></p><h1>New job</h1>${jobForm(req, null)}` }));
+r.get('/admin/jobs/new', perm('schedule.manage'), (req, res) => res.page({ title: 'New Job', body: html`<p><a href="/admin/schedule">← Schedule</a></p><h1>New Job</h1>${jobForm(req, null)}` }));
 r.post('/admin/jobs', perm('schedule.manage'), (req, res, next) => {
   const { db, svc, audit } = req.app.locals;
   let f; try { f = readJob(req); } catch (e) { return next(e); }
@@ -257,8 +257,8 @@ r.post('/admin/jobs', perm('schedule.manage'), (req, res, next) => {
 });
 r.get('/admin/jobs/import', perm('schedule.manage'), (req, res) => {
   res.page({
-    title: 'Import jobs',
-    body: html`<p><a href="/admin/schedule">← Schedule</a></p><h1>Import jobs</h1>
+    title: 'Import Jobs',
+    body: html`<p><a href="/admin/schedule">← Schedule</a></p><h1>Import Jobs</h1>
     <p class="muted">Paste rows exported from SmartMoving or a spreadsheet, one job per line, with these columns separated by commas or tabs. The first line can be a header.</p>
     <pre class="small">job_ref, job_date (YYYY-MM-DD), report_time (HH:MM), job_type, location, est_hours, customer_name, address, instructions</pre>
     <p class="small muted">Job type must match one of: ${JOB_TYPES.join(', ')}. Location must match a location name. Crew is assigned afterwards. Jobs with a SmartMoving reference that already exists are skipped.</p>
@@ -401,7 +401,7 @@ r.get('/admin/jobs/:id/file', perm('schedule.view', 'schedule.manage'), async (r
   let j; try { j = loadJob(req, req.params.id); if (!manages(req, j)) throw new HttpError(404, 'Job not found.'); } catch (e) { return next(e); }
   const purpose = str(req.query.purpose, 200);
   if (!purpose) {
-    return res.page({ title: `Job file ${j.number}`, body: html`<p><a href="/jobs/${j.id}">← ${j.number}</a></p><h1>Download job file: ${j.number}</h1>
+    return res.page({ title: `Job file ${j.number}`, body: html`<p><a href="/jobs/${j.id}">← ${j.number}</a></p><h1>Download Job File: ${j.number}</h1>
       <p class="muted">A ZIP with the job record, crew and acknowledgment history, schedule changes, related scope changes and incidents you are allowed to see, and job and driver documents.</p>
       <form method="get" class="card stack">${field('Purpose (recorded in the audit log)', html`<input name="purpose" required maxlength="200" placeholder="e.g. customer claim, UTC audit">`)}<div><button class="btn btn-primary btn-lg">Download ZIP</button></div></form>` });
   }

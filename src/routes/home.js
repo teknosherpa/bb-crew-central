@@ -114,9 +114,9 @@ ${checkins.map((e) => html`<a class="alert-banner critical" href="/emergency">${
 ${alerts.length ? html`<section class="alerts">${alerts.map((a) => html`<a class="alert-banner ${a.priority === 'Critical Safety Alert' ? 'critical' : 'urgent'}" href="/announcements/${a.id}">
   ${icon('alert')}<div><b>${a.priority.toUpperCase()}:</b> ${a.title}${a.requires_ack ? html`<div class="small">Read and acknowledge now</div>` : ''}</div></a>`)}</section>` : ''}
 
-<section class="card my-workday"><h2>My workday</h2>
+<section class="card my-workday"><h2>My Workday</h2>
   ${todayJobs.length ? html`<div class="stack-sm">${todayJobs.map((j) => require('./workday').jobCard(j, today))}</div>` : html`<p class="muted">No jobs assigned to you today.${W.jobs.length ? html` Next: <a href="/jobs/${W.jobs[0].id}">${fmtDate(W.jobs[0].job_date)} · ${W.jobs[0].job_type}</a>` : ''}</p>`}
-  ${W.tasks.length ? html`<h3>Assigned tasks</h3><ul class="plain">${W.tasks.slice(0, 6).map((t) => html`<li><a href="${t.href}">${t.text}</a></li>`)}</ul>` : ''}
+  ${W.tasks.length ? html`<h3>Assigned Tasks</h3><ul class="plain">${W.tasks.slice(0, 6).map((t) => html`<li><a href="${t.href}">${t.text}</a></li>`)}</ul>` : ''}
   <p><a href="/my-work">Open My Work →</a></p>
 </section>
 
@@ -127,7 +127,7 @@ ${alerts.length ? html`<section class="alerts">${alerts.map((a) => html`<a class
 <div class="cols">
   <section class="card">
     ${(() => { const n = needAck.length + docsToAck.length + formsDue.length + needInfo.length + jobsAck.length + toInfo.length + trainDue.length + (ob && !ob.completed_at ? 1 : 0) + W.discipline.length + W.procAcks.length; return html`
-    <h2>Needs your attention ${n ? html`<span class="count">${n}</span>` : ''}</h2>
+    <h2>Needs Your Attention ${n ? html`<span class="count">${n}</span>` : ''}</h2>
     ${jobsToday.length ? html`<div class="stack-sm today-jobs">${jobsToday.map((j) => html`<div class="ann-card"><a href="/jobs/${j.id}"><div class="ann-title">Today: ${j.job_type}${j.report_time ? ` · report ${require('../ops').fmtTime(j.report_time)}` : ''}</div><div class="muted small">${j.number}</div></a>
       ${j.role === 'lead' ? html`<a class="btn btn-danger btn-sm" href="/scope-changes/new?job=${j.id}">Report scope change</a>` : ''}</div>`)}</div>` : ''}
     ${unreadMsgs ? html`<p><a href="/messages">${unreadMsgs} unread message${unreadMsgs === 1 ? '' : 's'} →</a></p>` : ''}
@@ -140,31 +140,31 @@ ${alerts.length ? html`<section class="alerts">${alerts.map((a) => html`<a class
     ${pendingCorr ? html`<p class="small muted">You have ${pendingCorr} correction request${pendingCorr > 1 ? 's' : ''} waiting for review.</p>` : ''}
   </section>
   <section class="card">
-    <h2>Company announcements</h2>
+    <h2>Company Announcements</h2>
     ${others.length ? html`<div class="stack-sm">${others.map((a) => annCard(a))}</div>` : empty('No announcements right now.')}
     <p><a href="/announcements">See all announcements →</a></p>
   </section>
 </div>
 
 <div class="cols">
-  <section class="card"><h2>My company</h2><ul class="link-list">
+  <section class="card"><h2>My Company</h2><ul class="link-list">
     <li><a href="/announcements">Company announcements</a></li><li><a href="/schedule">Company calendar and schedule</a></li><li><a href="/directory">Employee directory</a></li>
     <li><a href="${handbook ? `/documents/${handbook.id}` : '/documents?category=Employee+Handbook'}">Employee handbook</a></li><li><a href="/documents?category=Standard+Operating+Procedures">Standard operating procedures</a></li>
     <li><a href="/training">Training Academy</a></li><li><a href="/messages">Group chats and messages</a></li><li><a href="/documents">Company documents and resources</a></li>
     <li><a href="/forms">Forms and checklists</a></li><li><a href="/feedback">Help Us Get Better</a></li><li><a href="/help">Help and guides</a></li></ul></section>
-  <section class="card"><h2>My achievements</h2>
+  <section class="card"><h2>My Achievements</h2>
     <div class="ach-grid"><a href="/rewards"><b>${bal}</b><span>Crew Rewards points</span></a><a href="/rewards"><b>${badges}</b><span>Badges</span></a><a href="/training"><b>${courses}</b><span>Courses completed</span></a>
       <a href="/rewards"><b>${compliments}</b><span>Customer compliments</span></a><a href="/rewards"><b>${recog}</b><span>Recognitions</span></a><a href="/rewards"><b>${rewardsAvail}</b><span>Rewards you can get now</span></a></div>
     ${years !== null && years >= 1 ? html`<p class="small">${years} year${years > 1 ? 's' : ''} with BackBreakersNW${u.hire_date ? ` (since ${fmtDate(u.hire_date)})` : ''}.</p>` : ''}</section>
 </div>
-<section class="card" id="records"><h2>My employee records</h2><ul class="link-list cols-list">
+<section class="card" id="records"><h2>My Employee Records</h2><ul class="link-list cols-list">
   <li><a href="/profile">Personal profile and contact information</a></li><li><a href="/profile">Emergency contact</a></li><li><a href="/documents">Assigned documents</a></li>
   <li><a href="/training">Training records and certifications</a></li><li><a href="/time-off">Time-off request history</a></li><li><a href="/my-work">My inspection history</a></li>
   <li><a href="/announcements">Required acknowledgments</a></li><li><a href="/profile#records">Records in my employee file</a></li><li><a href="/profile#correction">Request a correction</a></li>
   ${s2.payroll_url ? html`<li><a href="${s2.payroll_url}" rel="noopener noreferrer">Payroll (official provider)</a></li>` : ''}</ul></section>
 
 ${bdays.length || annivs.length ? html`<section class="card">
-  <h2>Celebrations this month</h2>
+  <h2>Celebrations This Month</h2>
   <ul class="people">
     ${bdays.map((b) => html`<li>${avatar(b, 36)} <span><b>${b.preferred_name || b.legal_name}</b> · Birthday ${b.birth_month_day === md ? 'today!' : fmtDate(`2000-${b.birth_month_day}`).replace(', 2000', '')}</span></li>`)}
     ${annivs.map((b) => html`<li>${avatar(b, 36)} <span><b>${b.preferred_name || b.legal_name}</b> · ${Number(today.slice(0, 4)) - Number(b.hire_date.slice(0, 4))} years with BackBreakersNW</span></li>`)}
@@ -218,7 +218,7 @@ r.get('/directory', login, (req, res) => {
   const depts = db.prepare("SELECT id, name FROM departments WHERE status = 'active' ORDER BY name").all();
   res.page({
     title: 'Directory',
-    body: html`<h1>Employee directory</h1>
+    body: html`<h1>Employee Directory</h1>
     <form class="filters" method="get">
       <input name="q" value="${q}" placeholder="Search name or position" aria-label="Search">
       <select name="location" aria-label="Location">${options(locs.map((l) => [l.id, l.name]), loc, { blank: 'All locations' })}</select>
@@ -261,18 +261,18 @@ r.get('/profile', login, (req, res) => {
     ['Assigned responsibilities', u.responsibilities], ['Authorized vehicle classifications', u.vehicle_classes],
   ];
   res.page({
-    title: 'My profile',
+    title: 'My Profile',
     body: html`
 <section class="welcome">${avatar(u, 72)}<div><h1>${displayName(u)}</h1><div class="muted">${u.job_title || ''}${empNo(u.employee_number, ' · ')}</div></div></section>
 <div class="cols">
 <section class="card">
-  <h2>My employee record</h2>
+  <h2>My Employee Record</h2>
   <dl class="kv">${rows.map(([k, v]) => html`<dt>${k}</dt><dd>${v || html`<span class="muted">Not recorded</span>`}</dd>`)}</dl>
   <p><a class="btn" href="/profile/details">Update my phone, preferred name and emergency contact</a></p>
   <p class="small"><a href="/training">My training and certifications →</a> · <a href="/time-off">My time off →</a> · <a href="/rewards">My Crew Rewards →</a></p>
 </section>
 <section class="card" id="correction">
-  <h2>Request a correction</h2>
+  <h2>Request a Correction</h2>
   <p class="small">Something wrong? Tell us what it should say. An administrator reviews every request; your record is not changed until it is approved. You can change your phone, preferred name and emergency contact yourself with the button on the left.</p>
   <form method="post" action="/profile/corrections" class="stack">
     ${csrfField(req)}
@@ -281,18 +281,18 @@ r.get('/profile', login, (req, res) => {
     ${field('Anything else we should know? (optional)', html`<textarea name="reason" rows="2" maxlength="500"></textarea>`)}
     <button class="btn btn-primary">Send request</button>
   </form>
-  ${corr.length ? html`<h3>My requests</h3><ul class="plain">${corr.map((c) => html`<li>${statusPill(c.status)} ${(CORRECTABLE.find((x) => x[0] === c.field) || [, c.field])[1]} → “${c.requested_value}” <span class="muted small">${fmtDate(c.created_at)}</span>${c.review_note ? html`<div class="small muted">Reviewer note: ${c.review_note}</div>` : ''}</li>`)}</ul>` : ''}
+  ${corr.length ? html`<h3>My Requests</h3><ul class="plain">${corr.map((c) => html`<li>${statusPill(c.status)} ${(CORRECTABLE.find((x) => x[0] === c.field) || [, c.field])[1]} → “${c.requested_value}” <span class="muted small">${fmtDate(c.created_at)}</span>${c.review_note ? html`<div class="small muted">Reviewer note: ${c.review_note}</div>` : ''}</li>`)}</ul>` : ''}
 </section>
 </div>
 ${(() => { const D = require('./discipline'); const recs = D.myRecords(req.app.locals.db, u.id); const pay = req.app.locals.settings().payroll_url; return html`<section class="card" id="records">
-  <h2>Records in my employee file</h2>
+  <h2>Records in My Employee File</h2>
   <p class="small">Washington employees may ask to see their personnel file and may submit a written statement if they disagree with something in it. Any response you add is kept with the record.</p>
   ${recs.length ? html`<ul class="plain">${recs.map((d) => html`<li><a href="/my-records/discipline/${d.id}">${d.number} · ${d.action_type}: ${d.title}</a> · ${fmtDate(d.issued_at)} ${pill(D.STATUS[d.status][0], D.STATUS[d.status][1])}</li>`)}</ul>` : html`<p class="muted">No disciplinary records.</p>`}
   <p class="small"><a href="/my-work">My work and inspection history →</a> · <a href="/install">Install the app on your phone →</a>${pay ? html` · <a href="${pay}" rel="noopener noreferrer">Payroll (official provider) →</a>` : ''}</p>
 </section>`; })()}
 <div class="cols">
 <section class="card">
-  <h2>Privacy choices</h2>
+  <h2>Privacy Choices</h2>
   <form method="post" action="/profile/privacy" class="stack">
     ${csrfField(req)}
     <label class="check"><input type="checkbox" name="directory_show_phone" value="1" ${u.directory_show_phone ? 'checked' : ''}> Show my phone number in the employee directory</label>
@@ -304,7 +304,7 @@ ${(() => { const D = require('./discipline'); const recs = D.myRecords(req.app.l
   </form>
 </section>
 <section class="card">
-  <h2>Email notifications</h2>
+  <h2>Email Notifications</h2>
   ${(() => { const lvl = (req.app.locals.db.prepare('SELECT email_level FROM notification_prefs WHERE user_id = ?').get(u.id) || {}).email_level || 'important'; return html`
   <form method="post" action="/profile/notifications" class="stack">
     ${csrfField(req)}
@@ -316,14 +316,14 @@ ${(() => { const D = require('./discipline'); const recs = D.myRecords(req.app.l
   </form>`; })()}
 </section>
 <section class="card">
-  <h2>Sign-in security</h2>
+  <h2>Sign-In Security</h2>
   <form method="post" action="/profile/password" class="stack">
     ${csrfField(req)}
     ${field('Current password', html`<input type="password" name="current" required autocomplete="current-password">`)}
     ${field('New password', html`<input type="password" name="password" required minlength="10" autocomplete="new-password">`)}
     <button class="btn">Change password</button>
   </form>
-  <h3>Two-step sign-in</h3>
+  <h3>Two-Step Sign-In</h3>
   ${u.mfa_enabled ? html`<p>${statusPill('active')} Two-step sign-in is on.</p>
     <form method="post" action="/profile/mfa/disable" class="stack">${csrfField(req)}${field('Enter a current code to turn it off', html`<input name="code" inputmode="numeric" required>`)}<button class="btn">Turn off</button></form>`
     : u.mfa_secret ? html`<p class="small">Scan this with an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password…), then enter the 6-digit code.</p>
@@ -335,7 +335,7 @@ ${(() => { const D = require('./discipline'); const recs = D.myRecords(req.app.l
 </section>
 </div>
 <section class="card">
-  <h2>My acknowledgments</h2>
+  <h2>My Acknowledgments</h2>
   ${acks.length ? html`<table class="tbl"><thead><tr><th>Announcement</th><th>Version</th><th>Acknowledged</th></tr></thead><tbody>
     ${acks.map((k) => html`<tr><td><a href="/announcements/${k.announcement_id}">${k.number} · ${k.title}</a></td><td>v${k.version}</td><td>${fmtDateTime(k.acknowledged_at)}</td></tr>`)}</tbody></table>` : empty('No acknowledgments yet.')}
 </section>`,
@@ -351,7 +351,7 @@ r.get('/profile/details', login, (req, res) => {
   const u = req.user; const welcome = req.query.welcome === '1';
   const v = (k) => u[k] || '';
   res.page({
-    title: 'My details',
+    title: 'My Details',
     body: html`<section class="card narrow stack"><h1>${welcome ? `Welcome, ${firstName(u)}` : 'My details'}</h1>
       <p>${welcome ? 'Before you start, please add how to reach you and who to call in an emergency.' : 'Keep how to reach you and your emergency contact up to date.'} Only management and people you choose in the directory settings can see these.</p>
       <dl class="kv"><dt>Full legal name</dt><dd>${u.legal_name}</dd><dt>Email</dt><dd>${u.email}</dd></dl>
@@ -360,7 +360,7 @@ r.get('/profile/details', login, (req, res) => {
         ${welcome ? html`<input type="hidden" name="welcome" value="1">` : ''}
         ${field('Preferred name (optional)', html`<input name="preferred_name" maxlength="60" value="${v('preferred_name')}" autocomplete="nickname">`, 'What you like to be called.')}
         ${field('Mobile phone', html`<input name="phone" type="tel" required maxlength="40" value="${v('phone')}" autocomplete="tel">`)}
-        <fieldset class="box"><legend>Emergency contact</legend>
+        <fieldset class="box"><legend>Emergency Contact</legend>
           ${field('Name', html`<input name="emergency_name" required maxlength="120" value="${v('emergency_name')}">`)}
           ${field('Relationship (optional)', html`<input name="emergency_relation" maxlength="60" value="${v('emergency_relation')}" placeholder="For example spouse, parent, friend">`)}
           ${field('Phone', html`<input name="emergency_phone" type="tel" required maxlength="40" value="${v('emergency_phone')}">`)}

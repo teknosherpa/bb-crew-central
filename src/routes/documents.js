@@ -110,9 +110,9 @@ r.get('/documents', login, (req, res) => {
   const cats = [...new Set(docs.map((d) => d.category))];
   const needAck = docs.filter((d) => d.requires_ack && !d.acked);
   res.page({
-    title: 'Company documents',
-    body: html`<div class="page-head"><h1>Company documents</h1>${req.user.permissions.has('documents.manage') || req.user.permissions.has('documents.regulatory') ? html`<a class="btn" href="/admin/documents">Manage documents</a>` : ''}</div>
-    ${needAck.length ? html`<section class="card"><h2>Needs your acknowledgment <span class="count">${needAck.length}</span></h2><div class="stack-sm">${needAck.map((d) => html`<a class="ann-card prio-important" href="/documents/${d.id}"><div class="ann-title">${d.title}</div><div class="muted small">${d.category} · version ${d.ack_version}</div></a>`)}</div></section>` : ''}
+    title: 'Company Documents',
+    body: html`<div class="page-head"><h1>Company Documents</h1>${req.user.permissions.has('documents.manage') || req.user.permissions.has('documents.regulatory') ? html`<a class="btn" href="/admin/documents">Manage documents</a>` : ''}</div>
+    ${needAck.length ? html`<section class="card"><h2>Needs Your Acknowledgment <span class="count">${needAck.length}</span></h2><div class="stack-sm">${needAck.map((d) => html`<a class="ann-card prio-important" href="/documents/${d.id}"><div class="ann-title">${d.title}</div><div class="muted small">${d.category} · version ${d.ack_version}</div></a>`)}</div></section>` : ''}
     <form class="filters" method="get"><input name="q" value="${q}" placeholder="Search documents" aria-label="Search"><button class="btn">Search</button>${cat ? html` <a href="/documents">Show all</a>` : ''}</form>
     ${cats.length ? cats.map((c) => html`<section class="card"><h2>${c}</h2><ul class="plain">${docs.filter((d) => d.category === c).map((d) => html`<li><a href="/documents/${d.id}"><b>${d.title}</b></a> <span class="muted small">v${d.current_version}</span>
       ${d.requires_ack ? (d.acked ? html` <span class="pill ok">Acknowledged</span>` : html` <span class="pill important">Acknowledgment required</span>`) : ''}${d.description ? html`<div class="small muted">${d.description}</div>` : ''}</li>`)}</ul></section>`)
@@ -182,8 +182,8 @@ r.get('/admin/documents', manage, (req, res) => {
     FROM documents d WHERE ${w.join(' AND ')} ORDER BY d.category, d.title`).all(...p);
   const qs = new URLSearchParams({ ...(cat ? { category: cat } : {}), ...(lib ? { library: lib } : {}) }).toString();
   res.page({
-    title: 'Document library', wide: true,
-    body: html`<div class="page-head"><h1>Document library</h1><div class="btn-row">
+    title: 'Document Library', wide: true,
+    body: html`<div class="page-head"><h1>Document Library</h1><div class="btn-row">
       <a class="btn" href="/admin/documents/download?${qs}">Download ${cat || 'all'} (ZIP)</a>
       <a class="btn" href="/reports/document-inventory">Reports</a><a class="btn btn-primary" href="/admin/documents/new">Add document</a></div></div>
     <nav class="tabs"><a class="${!lib ? 'active' : ''}" href="/admin/documents">All</a><a class="${lib === 'company' ? 'active' : ''}" href="/admin/documents?library=company">Company documents</a>
@@ -217,20 +217,20 @@ function docForm(req, d, aud) {
     ${d ? '' : html`<fieldset class="box"><legend>Content</legend>
       ${field('Upload the file (PDF, photo, video, Word or Excel)', html`<input type="file" name="files" accept="application/pdf,image/*,video/mp4,video/quicktime,.doc,.docx,.xls,.xlsx,.txt">`)}
       ${field('…or written instructions', html`<textarea name="body_text" rows="6" maxlength="50000"></textarea>`)}</fieldset>`}
-    <fieldset class="box"><legend>Regulatory details (if applicable)</legend><div class="grid-2">
+    <fieldset class="box"><legend>Regulatory Details (If Applicable)</legend><div class="grid-2">
       ${field('Issuing organization', html`<input name="issuing_org" maxlength="200" value="${v('issuing_org')}" placeholder="e.g. Washington UTC">`)}
       ${field('Document reference number', html`<input name="reference_number" maxlength="100" value="${v('reference_number')}">`)}
       ${field('Applies to location', html`<select name="location_id">${options(locs.map((l) => [l.id, l.name]), v('location_id'), { blank: 'Company-wide' })}</select>`)}
       ${field('Applies to employee', html`<select name="subject_user_id">${options(users.map((u) => [u.id, `${displayName(u)}${empNo(u.employee_number, ' (', ')')}${u.status === 'deactivated' ? ' – former' : ''}`]), v('subject_user_id'), { blank: '—' })}</select>`)}
       ${field('Applies to vehicle', html`<select name="vehicle_id">${options(db.prepare('SELECT id, unit_number, name, status FROM vehicles ORDER BY unit_number').all().map((x) => [x.id, `Unit ${x.unit_number} · ${x.name}${x.status === 'retired' ? ' (retired)' : ''}`]), d ? v('vehicle_id') : Number(req.query.vehicle) || null, { blank: '—' })}</select>`)}
     </div></fieldset>
-    <fieldset class="box"><legend>Review, expiration and renewal</legend><div class="grid-3">
+    <fieldset class="box"><legend>Review, Expiration and Renewal</legend><div class="grid-3">
       ${field('Review date', html`<input type="date" name="review_date" value="${v('review_date')}">`)}
       ${field('Expiration date', html`<input type="date" name="expiration_date" value="${v('expiration_date')}">`)}
       ${field('Renewal responsibility', html`<select name="renewal_owner_id">${options(managers.map((u) => [u.id, displayName(u)]), v('renewal_owner_id'), { blank: 'Document managers' })}</select>`)}</div>
       ${field('Reminder schedule (days before expiration; 0 = on the day; negative = after)', html`<input name="reminder_days" maxlength="60" value="${v('reminder_days') || s.default_reminder_days}">`)}
     </fieldset>
-    <fieldset class="box"><legend>Who should receive it?</legend>
+    <fieldset class="box"><legend>Who Should Receive It?</legend>
       ${audienceFields(req, { type: d ? d.audience_type : 'none', selected: aud || [], allowNone: true, noneLabel: 'Nobody (management records only)' })}
       <label class="check"><input type="checkbox" name="requires_ack" value="1" ${d && d.requires_ack ? 'checked' : ''}> Require each recipient to acknowledge it</label>
       ${field('Acknowledge within (days, optional)', html`<input type="number" name="ack_due_days" min="1" max="365" value="${v('ack_due_days')}">`)}
@@ -260,7 +260,7 @@ function readDoc(req) {
   return { f, aud };
 }
 
-r.get('/admin/documents/new', manage, (req, res) => res.page({ title: 'Add document', body: html`<h1>Add document</h1>${docForm(req, null, null)}` }));
+r.get('/admin/documents/new', manage, (req, res) => res.page({ title: 'Add Document', body: html`<h1>Add Document</h1>${docForm(req, null, null)}` }));
 
 r.post('/admin/documents', manage, (req, res, next) => {
   const { db, audit, svc, saveUploads } = req.app.locals;
@@ -338,7 +338,7 @@ r.get('/admin/documents/:id', manage, (req, res, next) => {
         <p class="small muted">Verified means someone checked the original document is authentic and current. It is not a statement of legal compliance.</p>` : ''}
       </section>
       ${active ? html`<form id="new-version" method="post" enctype="multipart/form-data" action="/admin/documents/${d.id}/version" class="card stack">${csrfField(req)}
-        <h2>Publish a new version</h2><p class="small muted">The current version is kept exactly as it is. Old acknowledgments stay tied to the version people actually read.</p>
+        <h2>Publish a New Version</h2><p class="small muted">The current version is kept exactly as it is. Old acknowledgments stay tied to the version people actually read.</p>
         ${field('New file', html`<input type="file" name="files" accept="application/pdf,image/*,video/mp4,video/quicktime,.doc,.docx,.xls,.xlsx,.txt">`)}
         ${field('…or updated written instructions', html`<textarea name="body_text" rows="4" maxlength="50000">${d.file_id ? '' : d.body_text || ''}</textarea>`)}
         <div class="grid-2">${field('Effective date', html`<input type="date" name="effective_date">`)}${field('New expiration date (if renewed)', html`<input type="date" name="expiration_date">`)}</div>
@@ -353,7 +353,7 @@ r.get('/admin/documents/:id', manage, (req, res, next) => {
         : empty('Not assigned to anyone. This is a management record.')}
       ${d.requires_ack ? html`<div class="btn-row"><a class="btn btn-sm" href="/reports/document-acks?document=${d.id}">Acknowledgment report</a><a class="btn btn-sm" href="/reports/document-acks/download?format=pdf&document=${d.id}">Download PDF</a></div>` : ''}
     </section>
-    <section class="card"><h2>Version history</h2><div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Version</th><th>Published</th><th>By</th><th>File</th><th>SHA-256</th><th>Change note</th></tr></thead><tbody>
+    <section class="card"><h2>Version History</h2><div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Version</th><th>Published</th><th>By</th><th>File</th><th>SHA-256</th><th>Change note</th></tr></thead><tbody>
       ${versions.map((x) => html`<tr><td>v${x.version}</td><td>${fmtDateTime(x.created_at)}</td><td>${x.legal_name}</td><td>${x.file_id ? html`<a href="/files/${x.file_id}?download=1">${x.original_name}</a>` : 'Written instructions'}</td><td class="json">${x.sha256 ? x.sha256.slice(0, 16) + '…' : ''}</td><td>${x.change_note || ''}</td></tr>`)}</tbody></table></div></section>`,
   });
 });
@@ -362,7 +362,7 @@ r.get('/admin/documents/:id/edit', manage, (req, res, next) => {
   let d; try { d = loadManaged(req, req.params.id); } catch (e) { return next(e); }
   if (d.status !== 'active') return next(new HttpError(400, 'Archived documents cannot be edited.'));
   const aud = req.app.locals.db.prepare('SELECT * FROM document_audience WHERE document_id = ?').all(d.id);
-  res.page({ title: 'Edit document', body: html`<h1>Edit ${d.number}</h1><p class="muted">To change the file or text itself, publish a new version instead. That keeps the original.</p>${docForm(req, d, aud)}` });
+  res.page({ title: 'Edit Document', body: html`<h1>Edit ${d.number}</h1><p class="muted">To change the file or text itself, publish a new version instead. That keeps the original.</p>${docForm(req, d, aud)}` });
 });
 r.post('/admin/documents/:id/edit', manage, (req, res, next) => {
   const { db, audit, svc } = req.app.locals;

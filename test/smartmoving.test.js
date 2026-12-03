@@ -208,7 +208,7 @@ test('people in SmartMoving can be added as new employees, only when a person ch
   await owner.post('/admin/integrations/smartmoving/test', {});
   const unmatchedBefore = t.db.prepare('SELECT COUNT(*) c FROM users').get().c;
   const page = await admin.get('/admin/integrations/smartmoving/crew');
-  assert.match(page.text, /Add as new Crew Central employees/);
+  assert.match(page.text, /Add as New Crew Central Employees/);
   assert.match(page.text, /Already in Crew Central with this email/, 'existing email is flagged, not offered');
   assert.equal(t.db.prepare('SELECT COUNT(*) c FROM users').get().c, unmatchedBefore, 'nothing is added automatically');
   assert.equal((await crew.post('/admin/integrations/smartmoving/crew/add', { add: CREW.other })).status, 403);

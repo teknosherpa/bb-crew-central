@@ -38,7 +38,7 @@ r.get('/inspections/new', login, (req, res) => {
     const vs = db.prepare("SELECT v.*, l.name location_name FROM vehicles v LEFT JOIN locations l ON l.id = v.location_id WHERE v.status <> 'retired' ORDER BY (v.location_id = ?) DESC, v.unit_number").all(req.user.primary_location_id || 0);
     return res.page({
       title: `${KIND[kind]} inspection`,
-      body: html`<h1>${KIND[kind]} inspection</h1><p>Which vehicle? You can also scan the QR code inside the truck.</p>
+      body: html`<h1>${KIND[kind]} Inspection</h1><p>Which vehicle? You can also scan the QR code inside the truck.</p>
       ${vs.length ? html`<div class="stack-sm">${vs.map((x) => html`<a class="ann-card" href="/inspections/new?vehicle=${x.id}&kind=${kind}"><div class="ann-title">Unit ${x.unit_number} · ${x.name}</div><div class="muted small">${x.location_name || ''} · ${STATUS[x.status]}</div></a>`)}</div>` : empty('No vehicles have been added yet.')}`,
     });
   }
@@ -50,7 +50,7 @@ r.get('/inspections/new', login, (req, res) => {
     body: html`<p><a href="/fleet/${v.id}">← Unit ${v.unit_number}</a></p>${require('./fleet').banner(v)}
     <form method="post" enctype="multipart/form-data" action="/inspections" class="card stack form-fill" data-autosave="${name}">${csrfField(req)}
       <input type="hidden" name="vehicle_id" value="${v.id}"><input type="hidden" name="kind" value="${kind}"><input type="hidden" name="checklist_version_id" value="${version.id}"><input type="hidden" name="client_token" value="${randomToken(18)}">
-      <div class="muted small">${displayName(req.user)} · ${fmtDate(pacificToday())}</div><h1>${KIND[kind]} inspection: Unit ${v.unit_number}</h1>
+      <div class="muted small">${displayName(req.user)} · ${fmtDate(pacificToday())}</div><h1>${KIND[kind]} Inspection: Unit ${v.unit_number}</h1>
       ${field(kind === 'pre' ? 'Starting mileage (odometer)' : 'Ending mileage (odometer)', html`<input name="mileage" inputmode="numeric" maxlength="8" required>`, v.mileage !== null ? `Last recorded: ${v.mileage.toLocaleString()}` : null)}
       ${kind === 'post' ? field('Fuel level', html`<select name="fuel" required>${options(FUEL, null, { blank: 'Choose…' })}</select>`) : ''}
       <h2>Checklist</h2><p class="small muted">Mark each item. Items marked <span class="pill critical">Critical</span> put the vehicle out of service if a defect is found.</p>
@@ -173,7 +173,7 @@ r.get('/inspections/:id', login, (req, res, next) => {
     title: i.number,
     body: html`<p class="no-print"><a href="/fleet/${i.vehicle_id}">← Unit ${i.unit_number}</a>${req.user.permissions.has('fleet.view') ? html` · <a href="/admin/inspections">All inspections</a>` : ''}</p>
     ${req.query.done ? html`<div data-clear-draft="insp-${i.vehicle_id}-${i.kind}-v${i.checklist_version_id}"></div>` : ''}
-    <article class="card"><div class="muted small">${i.number} · checklist version ${i.checklist_version}</div><h1>${KIND[i.kind]} inspection: Unit ${i.unit_number}</h1>
+    <article class="card"><div class="muted small">${i.number} · checklist version ${i.checklist_version}</div><h1>${KIND[i.kind]} Inspection: Unit ${i.unit_number}</h1>
       <div class="btn-row no-print"><button class="btn btn-sm" type="button" data-print>Print</button><a class="btn btn-sm" href="/inspections/${i.id}/pdf">Download PDF</a></div>
       <dl class="kv"><dt>Driver</dt><dd>${displayName(i)}${empNo(i.employee_number, ' (', ')')}</dd><dt>Date and time</dt><dd>${fmtDateTime(i.submitted_at)}</dd><dt>Location</dt><dd>${i.location_name || ''}</dd>
         <dt>${i.kind === 'pre' ? 'Starting' : 'Ending'} mileage</dt><dd>${i.mileage !== null ? i.mileage.toLocaleString() : ''}</dd>${extra.fuel ? html`<dt>Fuel level</dt><dd>${extra.fuel}</dd>` : ''}
@@ -185,7 +185,7 @@ r.get('/inspections/:id', login, (req, res, next) => {
       ${Object.entries(extra).filter(([k]) => labels[k]).map(([k, t]) => html`<h3>${labels[k]}</h3><div class="pre">${t}</div>`)}
       ${photos.length ? html`<h3>Photos</h3><div class="attach-row">${photos.map((p) => html`<a href="/files/${p.id}" target="_blank" rel="noopener"><img src="/files/${p.id}" alt="${p.original_name}" class="attach-img"></a>`)}</div>` : ''}
     </article>
-    ${defects.length ? html`<section class="card" id="defects"><h2>Defects and corrections</h2>${defects.map((d) => html`<div class="box stack-sm">
+    ${defects.length ? html`<section class="card" id="defects"><h2>Defects and Corrections</h2>${defects.map((d) => html`<div class="box stack-sm">
       <div>${d.critical ? pill('Critical', 'critical') : pill('Defect', 'important')} <b>${d.item}</b>: ${d.description}</div>
       ${d.maintenance_request_id ? html`<div class="small"><a href="/maintenance/${d.maintenance_request_id}">Maintenance request</a></div>` : ''}
       ${d.status === 'open' ? (canFix ? html`<form method="post" action="/inspections/defects/${d.id}/resolve" class="stack-sm">${csrfField(req)}
@@ -193,7 +193,7 @@ r.get('/inspections/:id', login, (req, res, next) => {
           <input name="certification" maxlength="300" placeholder="Mechanic or driver certification, if applicable (name, date)" aria-label="Certification"><div><button class="btn btn-sm">Record correction</button></div></form>` : html`<div class="small">${pill('Open', 'important')} Waiting for correction.</div>`)
         : html`<div class="small">${pill(d.status === 'corrected' ? 'Corrected' : 'No repair needed', 'ok')} ${fmtDateTime(d.resolved_at)} by ${d.resolver || ''}: ${d.resolution}${d.certification ? html`<div>Certification: ${d.certification}</div>` : ''}</div>`}
       </div>`)}${i.vehicle_status === 'out_of_service' ? html`<p class="small">The vehicle stays out of service until someone authorized returns it to service from the <a href="/admin/fleet/${i.vehicle_id}">vehicle record</a>.</p>` : ''}</section>` : ''}
-    <section class="card"><h2>Management review</h2>${i.reviewed_at ? html`<p>Reviewed by ${i.reviewer} on ${fmtDateTime(i.reviewed_at)}${i.review_note ? html`: ${i.review_note}` : ''}</p>`
+    <section class="card"><h2>Management Review</h2>${i.reviewed_at ? html`<p>Reviewed by ${i.reviewer} on ${fmtDateTime(i.reviewed_at)}${i.review_note ? html`: ${i.review_note}` : ''}</p>`
       : req.user.permissions.has('fleet.manage') ? html`<form method="post" action="/inspections/${i.id}/review" class="row-form">${csrfField(req)}<input name="note" maxlength="500" placeholder="Review note (optional)" aria-label="Review note"><button class="btn">Mark reviewed</button></form>` : html`<p class="muted">Not reviewed yet.</p>`}</section>`,
   });
 });
@@ -278,11 +278,11 @@ r.get('/admin/inspection-checklists', perm('fleet.manage'), (req, res) => {
   const lists = db.prepare('SELECT c.*, v.items_json, v.created_at ver_at, v.change_note FROM inspection_checklists c JOIN inspection_checklist_versions v ON v.checklist_id = c.id AND v.version = c.current_version ORDER BY c.classification, c.kind').all();
   const classes = db.prepare("SELECT DISTINCT classification FROM vehicles WHERE classification IS NOT NULL AND classification <> '' ORDER BY 1").all().map((x) => x.classification);
   res.page({
-    title: 'Inspection checklists', wide: true,
-    body: html`<p><a href="/admin/inspections">← Inspections</a></p><h1>Inspection checklist items</h1>
+    title: 'Inspection Checklists', wide: true,
+    body: html`<p><a href="/admin/inspections">← Inspections</a></p><h1>Inspection Checklist Items</h1>
     <div class="banner warn">The starting items come from the Crew Central specification. Review them against your vehicles and your regulatory obligations. Put <b>*</b> in front of an item to make it <b>critical</b>: a defect on a critical item puts the vehicle out of service automatically.</div>
     ${lists.map((c) => html`<form method="post" action="/admin/inspection-checklists/${c.id}" class="card stack">${csrfField(req)}
-      <h2>${KIND[c.kind]} ${c.classification ? html`for “${c.classification}”` : '(all vehicles)'} <span class="muted small">version ${c.current_version}</span></h2>
+      <h2>${KIND[c.kind]} ${c.classification ? html`for “${c.classification}”` : '(all vehicles)'} <span class="muted small">Version ${c.current_version}</span></h2>
       ${field('Items (one per line; * = critical)', html`<textarea name="items" rows="12" maxlength="6000">${JSON.parse(c.items_json).map((it) => `${it.critical ? '* ' : ''}${it.name}`).join('\n')}</textarea>`)}
       ${field('What changed? (required)', html`<input name="change_note" required maxlength="300">`)}
       <div><button class="btn">Publish new version</button></div><p class="small muted">Inspections already submitted keep the exact version they used.</p></form>`)}

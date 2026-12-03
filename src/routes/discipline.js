@@ -32,17 +32,17 @@ function recordView(db, d, { forEmployee = false } = {}) {
       <dt>Issued</dt><dd>${d.issued_at ? `${fmtDateTime(d.issued_at)} by ${nameOf(db, d.issued_by)}` : 'Not issued'}</dd>
       ${d.policy ? html`<dt>Policy or expectation involved</dt><dd>${d.policy}</dd>` : ''}
       ${d.follow_up_date ? html`<dt>Follow-up review</dt><dd>${fmtDate(d.follow_up_date)}</dd>` : ''}</dl>
-    <h3>What happened</h3><div class="pre">${d.description}</div>
-    ${d.prior_steps ? html`<h3>Previous related conversations or actions</h3><div class="pre">${d.prior_steps}</div>` : ''}
-    ${d.expectations ? html`<h3>Expected improvement and support offered</h3><div class="pre">${d.expectations}</div>` : ''}
-    ${d.consequences ? html`<h3>What happens if it continues</h3><div class="pre">${d.consequences}</div>` : ''}
+    <h3>What Happened</h3><div class="pre">${d.description}</div>
+    ${d.prior_steps ? html`<h3>Previous Related Conversations or Actions</h3><div class="pre">${d.prior_steps}</div>` : ''}
+    ${d.expectations ? html`<h3>Expected Improvement and Support Offered</h3><div class="pre">${d.expectations}</div>` : ''}
+    ${d.consequences ? html`<h3>What Happens If It Continues</h3><div class="pre">${d.consequences}</div>` : ''}
     ${files.length ? html`<h3>Attachments</h3><ul class="plain">${files.map((f) => html`<li><a href="/files/${f.id}">${f.original_name}</a></li>`)}</ul>` : ''}
     <h3>Acknowledgment</h3>
     ${d.ack_at ? html`<p>Signed "${d.ack_name}" on ${fmtDateTime(d.ack_at)}. <span class="small muted">${ACK_TEXT}</span></p>`
       : d.refused_at ? html`<p>Employee declined to sign. Recorded ${fmtDateTime(d.refused_at)} by ${nameOf(db, d.refused_by)}${d.witness ? `, witness: ${d.witness}` : ''}. ${d.refusal_note || ''}</p>`
         : d.status === 'draft' ? html`<p class="muted">Not issued yet. The employee cannot see drafts.</p>` : html`<p class="muted">Not yet acknowledged.</p>`}
     ${d.status === 'void' ? html`<p class="flash flash-info">Withdrawn ${fmtDateTime(d.void_at)} by ${nameOf(db, d.void_by)}: ${d.void_reason}</p>` : ''}
-    ${ent.length ? html`<h3>Responses and addenda</h3><ul class="timeline">${ent.map((e) => html`<li><span class="muted small">${fmtDateTime(e.at)}</span> · <b>${KIND[e.kind]}</b> by ${displayName(e)}<div class="pre">${e.body}</div></li>`)}</ul>` : ''}
+    ${ent.length ? html`<h3>Responses and Addenda</h3><ul class="timeline">${ent.map((e) => html`<li><span class="muted small">${fmtDateTime(e.at)}</span> · <b>${KIND[e.kind]}</b> by ${displayName(e)}<div class="pre">${e.body}</div></li>`)}</ul>` : ''}
     ${forEmployee ? '' : html`<p class="small muted">Issued records cannot be edited or deleted. Corrections are added as addenda so the original stays visible.</p>`}
   </section>`;
 }
@@ -51,7 +51,7 @@ function recordView(db, d, { forEmployee = false } = {}) {
 r.get('/admin/discipline', DM, (req, res) => {
   const { db } = req.app.locals;
   const rows = db.prepare('SELECT d.*, u.legal_name, u.preferred_name, u.employee_number FROM disciplinary_actions d JOIN users u ON u.id = d.user_id ORDER BY d.id DESC LIMIT 500').all();
-  res.page({ title: 'Disciplinary records', wide: true, body: html`<div class="page-head"><div><h1>Disciplinary records</h1><p class="muted">Open an employee's record and choose "Disciplinary records" to write a new one.</p></div><a class="btn" href="/reports/disciplinary-records">Report</a></div>
+  res.page({ title: 'Disciplinary Records', wide: true, body: html`<div class="page-head"><div><h1>Disciplinary Records</h1><p class="muted">Open an employee's record and choose "Disciplinary records" to write a new one.</p></div><a class="btn" href="/reports/disciplinary-records">Report</a></div>
     <section class="card">${rows.length ? html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>ID</th><th>Employee</th><th>Type</th><th>Title</th><th>Issued</th><th>Status</th></tr></thead><tbody>
     ${rows.map((d) => html`<tr><td><a href="/admin/discipline/${d.id}">${d.number}</a></td><td>${displayName(d)}</td><td>${d.action_type}</td><td>${d.title}</td><td>${fmtDate(d.issued_at)}</td><td>${dPill(d.status)}</td></tr>`)}</tbody></table></div>` : empty('No disciplinary records.')}</section>` });
 });
@@ -61,10 +61,10 @@ r.get('/admin/employees/:id/discipline', DM, (req, res, next) => {
   if (!t) return next(new HttpError(404, 'Employee not found.'));
   if (t.id === req.user.id) return next(new HttpError(403, 'You cannot write a disciplinary record about yourself.'));
   const list = db.prepare('SELECT * FROM disciplinary_actions WHERE user_id = ? ORDER BY id DESC').all(t.id);
-  res.page({ title: `Disciplinary records: ${displayName(t)}`, wide: true, body: html`<p><a href="/admin/employees/${t.id}">← ${displayName(t)}</a></p><h1>Disciplinary records: ${displayName(t)}</h1>
+  res.page({ title: `Disciplinary records: ${displayName(t)}`, wide: true, body: html`<p><a href="/admin/employees/${t.id}">← ${displayName(t)}</a></p><h1>Disciplinary Records: ${displayName(t)}</h1>
     <section class="card">${list.length ? html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>ID</th><th>Type</th><th>Title</th><th>Issued</th><th>Status</th></tr></thead><tbody>
       ${list.map((d) => html`<tr><td><a href="/admin/discipline/${d.id}">${d.number}</a></td><td>${d.action_type}</td><td>${d.title}</td><td>${fmtDate(d.issued_at)}</td><td>${dPill(d.status)}</td></tr>`)}</tbody></table></div>` : empty('No disciplinary records for this employee.')}</section>
-    <section class="card"><h2>Write a new record</h2>
+    <section class="card"><h2>Write a New Record</h2>
       <p class="small muted">Write facts: what happened, when, and which policy or expectation it relates to. It stays a private draft until you issue it. Crew Central never creates discipline automatically, and safety reports, injury reports, protected leave and complaints must never be the basis for one.</p>
       ${form(req, t, null)}</section>` });
 });
@@ -110,13 +110,13 @@ r.get('/admin/discipline/:id', DM, (req, res, next) => {
   res.page({ title: d.number, wide: true, body: html`<p><a href="/admin/employees/${d.user_id}/discipline">← ${displayName(d)}'s disciplinary records</a></p>
     <div class="btn-row no-print"><button class="btn" data-print>Print</button></div>
     ${recordView(db, d)}
-    ${d.status === 'draft' ? html`<section class="card no-print"><h2>Edit draft</h2>${form(req, d, d)}</section>
-      <section class="card no-print stack"><h2>Issue to the employee</h2><p>Once issued, the record is locked. The employee is notified and can read it, sign an acknowledgment of receipt, and add a response.</p>
+    ${d.status === 'draft' ? html`<section class="card no-print"><h2>Edit Draft</h2>${form(req, d, d)}</section>
+      <section class="card no-print stack"><h2>Issue to the Employee</h2><p>Once issued, the record is locked. The employee is notified and can read it, sign an acknowledgment of receipt, and add a response.</p>
         <form method="post" action="/admin/discipline/${d.id}/issue">${csrfField(req)}<label class="check"><input type="checkbox" name="confirm" value="1" required> I have reviewed this record for accuracy.</label><button class="btn btn-primary" ${confirmAttr('Issue this record? It cannot be edited afterwards.')}>Issue record</button></form>
         <form method="post" action="/admin/discipline/${d.id}/void" class="row-form">${csrfField(req)}<input name="reason" required maxlength="300" placeholder="Reason for discarding the draft" aria-label="Reason"><button class="btn btn-sm">Discard draft</button></form></section>` : ''}
-    ${d.status === 'issued' ? html`<section class="card no-print"><h2>Employee declined to sign</h2><form method="post" action="/admin/discipline/${d.id}/refused" class="stack">${csrfField(req)}
+    ${d.status === 'issued' ? html`<section class="card no-print"><h2>Employee Declined to Sign</h2><form method="post" action="/admin/discipline/${d.id}/refused" class="stack">${csrfField(req)}
       ${field('What happened', html`<input name="note" required maxlength="500" placeholder="e.g. Reviewed in person on Dec 2; employee declined to sign">`)}${field('Witness (optional)', html`<input name="witness" maxlength="120">`)}<div><button class="btn">Record refusal</button></div></form></section>` : ''}
-    ${open ? html`<section class="card no-print"><h2>Add an addendum or follow-up</h2><form method="post" action="/admin/discipline/${d.id}/entries" enctype="multipart/form-data" class="stack">${csrfField(req)}
+    ${open ? html`<section class="card no-print"><h2>Add an Addendum or Follow-Up</h2><form method="post" action="/admin/discipline/${d.id}/entries" enctype="multipart/form-data" class="stack">${csrfField(req)}
       ${field('Kind', html`<select name="kind">${options([['addendum', 'Addendum or correction'], ['follow_up', 'Follow-up review']], 'addendum')}</select>`)}
       ${field('Text', html`<textarea name="body" rows="3" required maxlength="4000"></textarea>`)}${field('Attachments (optional)', html`<input type="file" name="files" multiple>`)}<div><button class="btn">Add</button></div></form>
       <details><summary>Withdraw this record</summary><form method="post" action="/admin/discipline/${d.id}/void" class="stack">${csrfField(req)}<p class="small">The record stays in the file, marked withdrawn, with your reason.</p>${field('Reason', html`<input name="reason" required maxlength="300">`)}<div><button class="btn btn-danger" ${confirmAttr('Withdraw this record?')}>Withdraw</button></div></form></details></section>` : ''}` });
@@ -184,10 +184,10 @@ r.get('/my-records/discipline/:id', login, (req, res, next) => {
   let d; try { d = mine(req, req.params.id); } catch (e) { return next(e); }
   res.page({ title: d.number, body: html`<p><a href="/profile#records">← My employee records</a></p>
     ${recordView(db, d, { forEmployee: true })}
-    ${d.status === 'issued' ? html`<section class="card stack"><h2>Acknowledge receipt</h2><p>${ACK_TEXT}</p>
+    ${d.status === 'issued' ? html`<section class="card stack"><h2>Acknowledge Receipt</h2><p>${ACK_TEXT}</p>
       <form method="post" action="/my-records/discipline/${d.id}/ack" class="stack">${csrfField(req)}${field('Type your full name as your signature', html`<input name="ack_name" required maxlength="120" autocomplete="name">`)}
       <label class="check"><input type="checkbox" name="confirm" value="1" required> I understand that signing confirms I received this record and does not mean I agree.</label><div><button class="btn btn-primary">Sign</button></div></form></section>` : ''}
-    ${d.status !== 'void' ? html`<section class="card stack"><h2>Add your response</h2><p class="small">Your response is added to your employee file next to this record and cannot be changed by management. You can add more than one.</p>
+    ${d.status !== 'void' ? html`<section class="card stack"><h2>Add Your Response</h2><p class="small">Your response is added to your employee file next to this record and cannot be changed by management. You can add more than one.</p>
       <form method="post" action="/my-records/discipline/${d.id}/response" class="stack">${csrfField(req)}<textarea name="body" rows="5" required maxlength="8000" aria-label="Your response"></textarea><div><button class="btn">Add my response</button></div></form></section>` : ''}` });
 });
 r.post('/my-records/discipline/:id/ack', login, (req, res, next) => {

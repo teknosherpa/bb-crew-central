@@ -88,15 +88,15 @@ r.get('/rewards', login, (req, res) => {
     body: html`<div class="page-head"><div><div class="muted small">BackBreakersNW</div><h1>Crew Rewards</h1></div><div class="btn-row"><a class="btn" href="/rewards/nominate">Nominate a coworker</a><a class="btn" href="/recognition">Customer service leaderboard</a></div></div>
     <section class="tiles"><div class="tile"><div class="tile-v">${bal}</div><div class="tile-l">Points available${pend ? ` (${pend} on hold for requests)` : ''}</div></div>
       <div class="tile"><div class="tile-v">${recs.length}</div><div class="tile-l">Recognitions</div></div><div class="tile"><div class="tile-v">${badges.filter((b) => b.awarded_at).length}</div><div class="tile-l">Badges earned</div></div></section>
-    <section class="card"><h2>My badges</h2><div class="badge-grid">${badges.map((b) => html`<div class="badge-tile ${b.awarded_at ? 'earned' : ''}" title="${b.description || ''}"><span class="badge-medal">${b.name.split(' ').map((w) => w[0]).join('').slice(0, 3)}</span><b>${b.name}</b><span class="small muted">${b.awarded_at ? `Earned ${fmtDate(b.awarded_at)}` : 'Not yet'}</span></div>`)}</div></section>
-    <section class="card"><h2>Rewards catalog</h2>${catalog.length ? html`<div class="reward-grid">${catalog.map((x) => html`<div class="reward">${x.photo_file_id ? html`<img src="/files/${x.photo_file_id}" alt="" loading="lazy">` : ''}<b>${x.name}</b><span class="small muted">${x.description || ''}</span>
+    <section class="card"><h2>My Badges</h2><div class="badge-grid">${badges.map((b) => html`<div class="badge-tile ${b.awarded_at ? 'earned' : ''}" title="${b.description || ''}"><span class="badge-medal">${b.name.split(' ').map((w) => w[0]).join('').slice(0, 3)}</span><b>${b.name}</b><span class="small muted">${b.awarded_at ? `Earned ${fmtDate(b.awarded_at)}` : 'Not yet'}</span></div>`)}</div></section>
+    <section class="card"><h2>Rewards Catalog</h2>${catalog.length ? html`<div class="reward-grid">${catalog.map((x) => html`<div class="reward">${x.photo_file_id ? html`<img src="/files/${x.photo_file_id}" alt="" loading="lazy">` : ''}<b>${x.name}</b><span class="small muted">${x.description || ''}</span>
         <span><b>${x.points}</b> points${x.quantity !== null ? html` · ${x.quantity} left` : ''}</span>${x.requirements ? html`<span class="small muted">${x.requirements}</span>` : ''}
         <form method="post" action="/rewards/redeem/${x.id}" class="stack-sm">${csrfField(req)}<input type="hidden" name="client_token" value="${randomToken(18)}"><input name="note" maxlength="200" placeholder="Size, color or note (optional)" aria-label="Note">
           <button class="btn btn-sm btn-primary" ${bal - pend < x.points || x.quantity === 0 ? 'disabled' : ''} ${confirmAttr(`Request ${x.name} for ${x.points} points?`)}>Request this reward</button></form></div>`)}</div>` : empty('The rewards catalog is being set up.')}</section>
-    ${reds.length ? html`<section class="card"><h2>My reward requests</h2><ul class="list">${reds.map((d) => html`<li><b>${d.reward_name}</b> · ${d.points} points · ${fmtDate(d.requested_at)} ${pill(d.status, RD_TONE[d.status])}${d.decision_note ? html` <span class="small muted">${d.decision_note}</span>` : ''}
+    ${reds.length ? html`<section class="card"><h2>My Reward Requests</h2><ul class="list">${reds.map((d) => html`<li><b>${d.reward_name}</b> · ${d.points} points · ${fmtDate(d.requested_at)} ${pill(d.status, RD_TONE[d.status])}${d.decision_note ? html` <span class="small muted">${d.decision_note}</span>` : ''}
       ${d.status === 'Requested' ? html`<form method="post" action="/rewards/redemptions/${d.id}/cancel" class="inline">${csrfField(req)}<button class="btn btn-sm btn-quiet">Cancel</button></form>` : ''}</li>`)}</ul></section>` : ''}
-    <section class="card"><h2>My recognition</h2>${recs.length ? html`<ul class="timeline">${recs.map((x) => html`<li><span class="muted small">${fmtDate(x.awarded_at)} · from ${displayName({ legal_name: x.a_legal_name, preferred_name: x.a_preferred_name })}</span><div><b>${x.category}</b>${x.points ? ` · +${x.points}` : ''}<div>${x.reason}</div></div></li>`)}</ul>` : empty('No recognition yet. Keep it up!')}</section>
-    ${ledger.length ? html`<section class="card"><h2>Points history</h2><table class="tbl small"><tbody>${ledger.map((l) => html`<tr><td>${fmtDate(l.at)}</td><td>${l.kind}</td><td>${l.reason || ''}</td><td class="num">${l.delta > 0 ? `+${l.delta}` : l.delta}</td></tr>`)}</tbody></table></section>` : ''}
+    <section class="card"><h2>My Recognition</h2>${recs.length ? html`<ul class="timeline">${recs.map((x) => html`<li><span class="muted small">${fmtDate(x.awarded_at)} · from ${displayName({ legal_name: x.a_legal_name, preferred_name: x.a_preferred_name })}</span><div><b>${x.category}</b>${x.points ? ` · +${x.points}` : ''}<div>${x.reason}</div></div></li>`)}</ul>` : empty('No recognition yet. Keep it up!')}</section>
+    ${ledger.length ? html`<section class="card"><h2>Points History</h2><table class="tbl small"><tbody>${ledger.map((l) => html`<tr><td>${fmtDate(l.at)}</td><td>${l.kind}</td><td>${l.reason || ''}</td><td class="num">${l.delta > 0 ? `+${l.delta}` : l.delta}</td></tr>`)}</tbody></table></section>` : ''}
     <p class="small muted">${SAFETY_NOTE} ${PAYROLL_NOTE}</p>`,
   });
 });
@@ -129,14 +129,14 @@ r.get('/rewards/nominate', login, (req, res) => {
   const people = activeStaff(db).filter((u) => u.id !== req.user.id);
   const mine = db.prepare('SELECT n.*, u.legal_name, u.preferred_name FROM nominations n JOIN users u ON u.id = n.nominee_id WHERE n.nominator_id = ? ORDER BY n.id DESC LIMIT 20').all(req.user.id);
   res.page({
-    title: 'Nominate a coworker',
-    body: html`<p><a href="/rewards">← Crew Rewards</a></p><h1>Nominate a coworker</h1><p class="muted">Tell management about something great a coworker did. Management reviews every nomination.</p>
+    title: 'Nominate a Coworker',
+    body: html`<p><a href="/rewards">← Crew Rewards</a></p><h1>Nominate a Coworker</h1><p class="muted">Tell management about something great a coworker did. Management reviews every nomination.</p>
     <form method="post" action="/rewards/nominate" class="card stack">${csrfField(req)}<input type="hidden" name="client_token" value="${randomToken(18)}">
       ${field('Who', html`<select name="nominee_id" required>${options(people.map((u) => [u.id, displayName(u)]), null, { blank: 'Choose…' })}</select>`)}
       ${field('For', html`<select name="category" required>${options(categories(db).map((c) => c.name), null, { blank: 'Choose…' })}</select>`)}
       ${field('What happened', html`<textarea name="reason" rows="4" required maxlength="1000"></textarea>`)}
       <div><button class="btn btn-primary" data-once>Send nomination</button></div></form>
-    ${mine.length ? html`<section class="card"><h2>My nominations</h2><ul class="list">${mine.map((n) => html`<li>${displayName(n)} · ${n.category} · ${fmtDate(n.created_at)} ${pill(n.status, n.status === 'Approved' ? 'ok' : n.status === 'Declined' ? 'muted' : 'important')}</li>`)}</ul></section>` : ''}`,
+    ${mine.length ? html`<section class="card"><h2>My Nominations</h2><ul class="list">${mine.map((n) => html`<li>${displayName(n)} · ${n.category} · ${fmtDate(n.created_at)} ${pill(n.status, n.status === 'Approved' ? 'ok' : n.status === 'Declined' ? 'muted' : 'important')}</li>`)}</ul></section>` : ''}`,
   });
 });
 r.post('/rewards/nominate', login, (req, res, next) => {
@@ -166,8 +166,8 @@ r.get('/recognition', login, (req, res) => {
   const comps = db.prepare("SELECT * FROM competitions WHERE status = 'active' AND end_date >= ? ORDER BY end_date").all(pacificToday());
   const closed = db.prepare("SELECT * FROM competitions WHERE status = 'closed' ORDER BY end_date DESC LIMIT 6").all();
   res.page({
-    title: 'Customer service leaderboard',
-    body: html`<div class="page-head"><div><div class="muted small">Crew Rewards</div><h1>Customer service leaderboard</h1></div><div class="btn-row">${PERIODS.map(([k, l]) => html`<a class="btn btn-sm ${k === kind ? 'btn-primary' : ''}" href="?period=${k}">${l}</a>`)}</div></div>
+    title: 'Customer Service Leaderboard',
+    body: html`<div class="page-head"><div><div class="muted small">Crew Rewards</div><h1>Customer Service Leaderboard</h1></div><div class="btn-row">${PERIODS.map(([k, l]) => html`<a class="btn btn-sm ${k === kind ? 'btn-primary' : ''}" href="?period=${k}">${l}</a>`)}</div></div>
     <section class="card leader-hero"><div><div class="muted small">${label}</div><div class="hero-n">${daysLeft(to)}</div><div class="small">day${daysLeft(to) === 1 ? '' : 's'} left in this period</div></div>
       <div><div class="hero-n">${board.reduce((a, x) => a + x.n, 0)}</div><div class="small">verified compliments for employees</div></div></section>
     <div class="cols"><section class="card"><h2>Employees</h2>${board.length ? html`<ol class="leader">${board.slice(0, 15).map((u, i) => html`<li class="${i < 3 ? `top top${i + 1}` : ''}">${avatar(u, 36)}<span><b>${displayName(u)}</b><span class="small muted">${u.jobs ? `${u.jobs} job${u.jobs === 1 ? '' : 's'} worked · ${u.rate} per 10 jobs` : 'No scheduled jobs recorded'}</span></span><b class="leader-n">${u.n}</b></li>`)}</ol>` : empty('No verified compliments yet this period.')}
@@ -175,8 +175,8 @@ r.get('/recognition', login, (req, res) => {
       <section class="card"><h2>Crews</h2>${crews.length ? html`<ul class="bars">${crews.map((c) => html`<li><span>${c.name}</span><b>${c.n}</b></li>`)}</ul>` : empty('No verified compliments yet this period.')}
         ${comps.length ? html`<h2>Competitions</h2>${comps.map((c) => { const locs = JSON.parse(c.locations_json || '[]'); const s = standings(db, c.start_date, c.end_date, locs).slice(0, 5); return html`<div class="box"><b>${c.name}</b> <span class="small muted">${fmtDate(c.start_date)} – ${fmtDate(c.end_date)} · ${daysLeft(c.end_date)} days left</span>
           ${c.criteria ? html`<div class="small">${c.criteria}</div>` : ''}${c.rewards_text ? html`<div class="small">Rewards: ${c.rewards_text}</div>` : ''}${s.length ? html`<ol class="small">${s.map((u) => html`<li>${displayName(u)}: ${u.n}</li>`)}</ol>` : html`<p class="small muted">No verified compliments yet.</p>`}</div>`; })}` : ''}</section></div>
-    <section class="card"><h2>Recent customer feedback</h2>${recent.length ? html`<div class="stack-sm">${recent.map((f) => html`<blockquote class="quote">“${f.excerpt}”<footer class="small muted">${f.customer_label || 'A customer'} · ${f.source} · ${fmtDate(f.received_date)}${f.people.length ? ` · ${f.people.map(displayName).join(', ')}` : ''} · ${f.entry_method}</footer></blockquote>`)}</div>` : empty('No verified feedback yet.')}</section>
-    <section class="card"><h2>Past winners</h2>${closed.length ? html`<ul class="plain">${closed.map((c) => html`<li><b>${c.name}</b> (${fmtDate(c.start_date)} – ${fmtDate(c.end_date)}): ${c.winners_text || 'Results recorded'}</li>`)}</ul>` : ''}
+    <section class="card"><h2>Recent Customer Feedback</h2>${recent.length ? html`<div class="stack-sm">${recent.map((f) => html`<blockquote class="quote">“${f.excerpt}”<footer class="small muted">${f.customer_label || 'A customer'} · ${f.source} · ${fmtDate(f.received_date)}${f.people.length ? ` · ${f.people.map(displayName).join(', ')}` : ''} · ${f.entry_method}</footer></blockquote>`)}</div>` : empty('No verified feedback yet.')}</section>
+    <section class="card"><h2>Past Winners</h2>${closed.length ? html`<ul class="plain">${closed.map((c) => html`<li><b>${c.name}</b> (${fmtDate(c.start_date)} – ${fmtDate(c.end_date)}): ${c.winners_text || 'Results recorded'}</li>`)}</ul>` : ''}
       ${history.length ? html`<ul class="plain small">${history.map((h) => html`<li>${h.l}: most verified compliments: ${h.top.map(displayName).join(', ')} (${h.n})</li>`)}</ul>` : ''}${!closed.length && !history.length ? empty('No past periods yet.') : ''}</section>
     <p class="small muted">${REVIEW_NOTE}</p>`,
   });
@@ -196,7 +196,7 @@ r.get('/admin/rewards', perm('rewards.manage'), (req, res) => {
     title: 'Crew Rewards', wide: true,
     body: html`<div class="page-head"><h1>Crew Rewards</h1><div class="btn-row"><a class="btn" href="/admin/feedback">Customer feedback${pendingFb ? html` <span class="count">${pendingFb}</span>` : ''}</a><a class="btn" href="/admin/competitions">Competitions</a><a class="btn" href="/admin/rewards/catalog">Rewards catalog</a><a class="btn" href="/admin/rewards/settings">Categories and badges</a><a class="btn" href="/reports#rewards">Reports</a></div></div>
     <div class="notice info small">${SAFETY_NOTE} ${PAYROLL_NOTE}</div>
-    <div class="cols"><section class="card"><h2>Recognize someone</h2>
+    <div class="cols"><section class="card"><h2>Recognize Someone</h2>
       <form method="post" action="/admin/rewards/award" enctype="multipart/form-data" class="stack">${csrfField(req)}
         ${field('Employees (choose several for a whole crew)', html`<select name="user_ids" multiple size="6" required>${options(staff.map((u) => [u.id, `${displayName(u)}${empNo(u.employee_number, ' (', ')')}`]))}</select>`)}
         <div class="grid-2">${field('Category', html`<select name="category" required>${options(cats.map((c) => [c.name, `${c.name} (${c.default_points} pts)`]), null, { blank: 'Choose…' })}</select>`)}
@@ -208,16 +208,16 @@ r.get('/admin/rewards', perm('rewards.manage'), (req, res) => {
     <div><section class="card"><h2>Nominations ${noms.length ? html`<span class="count">${noms.length}</span>` : ''}</h2>${noms.length ? noms.map((n) => html`<div class="box"><b>${displayName(n)}</b> · ${n.category}<div class="small muted">Nominated by ${displayName({ legal_name: n.b_legal_name, preferred_name: n.b_preferred_name })} · ${fmtDate(n.created_at)}</div><div class="pre">${n.reason}</div>
         <form method="post" action="/admin/rewards/nominations/${n.id}/decide" class="row-form">${csrfField(req)}<input type="number" name="points" min="0" max="1000" placeholder="Points" aria-label="Points" style="width:7em"><input name="note" maxlength="300" placeholder="Note (required to decline)" aria-label="Note">
           <button class="btn btn-sm btn-primary" name="action" value="approve">Approve and recognize</button><button class="btn btn-sm" name="action" value="decline">Decline</button></form></div>`) : empty('No nominations waiting.')}</section>
-      <section class="card"><h2>Reward requests ${reds.length ? html`<span class="count">${reds.length}</span>` : ''}</h2>${reds.length ? reds.map((d) => html`<div class="box"><b>${displayName(d)}</b> · ${d.reward_name} · ${d.points} pts ${pill(d.status, RD_TONE[d.status])}${d.note ? html`<div class="small">${d.note}</div>` : ''}<div class="small muted">Balance: ${balance(db, d.user_id)} points</div>
+      <section class="card"><h2>Reward Requests ${reds.length ? html`<span class="count">${reds.length}</span>` : ''}</h2>${reds.length ? reds.map((d) => html`<div class="box"><b>${displayName(d)}</b> · ${d.reward_name} · ${d.points} pts ${pill(d.status, RD_TONE[d.status])}${d.note ? html`<div class="small">${d.note}</div>` : ''}<div class="small muted">Balance: ${balance(db, d.user_id)} points</div>
         <form method="post" action="/admin/rewards/redemptions/${d.id}/decide" class="row-form">${csrfField(req)}${d.status === 'Approved' ? html`<input name="cost" inputmode="decimal" placeholder="Cost $" aria-label="Cost" style="width:7em">` : ''}<input name="note" maxlength="300" placeholder="Note" aria-label="Note">
           ${d.status === 'Requested' ? html`<button class="btn btn-sm btn-primary" name="action" value="approve">Approve</button>` : html`<button class="btn btn-sm btn-primary" name="action" value="fulfill">Mark given</button>`}<button class="btn btn-sm" name="action" value="decline">Decline${d.status === 'Approved' ? ' and refund' : ''}</button></form></div>`) : empty('No requests waiting.')}</section></div></div>
-    <div class="cols"><section class="card"><h2>Award a badge</h2><form method="post" action="/admin/rewards/badges/award" class="stack">${csrfField(req)}
+    <div class="cols"><section class="card"><h2>Award a Badge</h2><form method="post" action="/admin/rewards/badges/award" class="stack">${csrfField(req)}
         <div class="grid-2">${field('Employee', html`<select name="user_id" required>${options(staff.map((u) => [u.id, displayName(u)]), null, { blank: 'Choose…' })}</select>`)}${field('Badge', html`<select name="badge_id" required>${options(badges.map((b) => [b.id, b.name]))}</select>`)}</div>
         ${field('Reason', html`<input name="reason" required maxlength="300">`)}<div><button class="btn">Award badge</button></div></form></section>
-      <section class="card"><h2>Adjust points</h2><p class="small muted">For corrections only. Every adjustment needs a reason and is permanent in the history. Never take points away for reporting an injury or safety concern.</p>
+      <section class="card"><h2>Adjust Points</h2><p class="small muted">For corrections only. Every adjustment needs a reason and is permanent in the history. Never take points away for reporting an injury or safety concern.</p>
         <form method="post" action="/admin/rewards/adjust" class="stack">${csrfField(req)}<div class="grid-2">${field('Employee', html`<select name="user_id" required>${options(staff.map((u) => [u.id, displayName(u)]), null, { blank: 'Choose…' })}</select>`)}${field('Points (+ or −)', html`<input type="number" name="delta" required min="-1000" max="1000">`)}</div>
         ${field('Reason', html`<input name="reason" required maxlength="300">`)}<div><button class="btn" ${confirmAttr('Record this points adjustment?')}>Record adjustment</button></div></form></section></div>
-    <section class="card"><h2>Recent recognition</h2>${recent.length ? html`<ul class="plain">${recent.map((x) => html`<li>${fmtDate(x.awarded_at)} · <b>${displayName(x)}</b> · ${x.category}${x.points ? ` · +${x.points}` : ''} · <span class="muted">${x.reason.slice(0, 120)}</span></li>`)}</ul>` : empty('None yet.')}</section>`,
+    <section class="card"><h2>Recent Recognition</h2>${recent.length ? html`<ul class="plain">${recent.map((x) => html`<li>${fmtDate(x.awarded_at)} · <b>${displayName(x)}</b> · ${x.category}${x.points ? ` · +${x.points}` : ''} · <span class="muted">${x.reason.slice(0, 120)}</span></li>`)}</ul>` : empty('None yet.')}</section>`,
   });
 });
 r.post('/admin/rewards/award', perm('rewards.manage'), (req, res, next) => {
@@ -315,11 +315,11 @@ r.get('/admin/rewards/catalog', perm('rewards.manage'), (req, res) => {
       ${field('Requirements', html`<input name="requirements" maxlength="200" value="${x.requirements || ''}" placeholder="e.g. after 90 days employment">`)}
       ${field('Photo', html`<input type="file" name="files" accept="image/*">`)}${x.id ? field('Status', html`<select name="status">${options([['active', 'Available'], ['unavailable', 'Temporarily unavailable'], ['archived', 'Removed from catalog']], x.status)}</select>`) : ''}</div>`;
   res.page({
-    title: 'Rewards catalog', wide: true,
-    body: html`<p><a href="/admin/rewards">← Crew Rewards</a></p><h1>Rewards catalog</h1><p class="muted small">Ideas: company apparel, BackBreakersNW merchandise, gift cards, meals, approved experiences. ${PAYROLL_NOTE}</p>
-    <section class="card"><h2>Add a reward</h2><form method="post" action="/admin/rewards/catalog" enctype="multipart/form-data" class="stack">${csrfField(req)}${form()}<div><button class="btn btn-primary">Add reward</button></div></form></section>
+    title: 'Rewards Catalog', wide: true,
+    body: html`<p><a href="/admin/rewards">← Crew Rewards</a></p><h1>Rewards Catalog</h1><p class="muted small">Ideas: company apparel, BackBreakersNW merchandise, gift cards, meals, approved experiences. ${PAYROLL_NOTE}</p>
+    <section class="card"><h2>Add a Reward</h2><form method="post" action="/admin/rewards/catalog" enctype="multipart/form-data" class="stack">${csrfField(req)}${form()}<div><button class="btn btn-primary">Add reward</button></div></form></section>
     ${items.filter((x) => x.status !== 'archived').map((x) => html`<section class="card"><form method="post" action="/admin/rewards/catalog/${x.id}" enctype="multipart/form-data" class="stack">${csrfField(req)}${x.photo_file_id ? html`<img class="thumb" src="/files/${x.photo_file_id}" alt="">` : ''}${form(x)}<div><button class="btn">Save</button></div></form></section>`)}
-      ${archivedSection(req, items.filter((x) => x.status === 'archived').length, html`${items.filter((x) => x.status === 'archived').map((x) => html`<section class="card"><form method="post" action="/admin/rewards/catalog/${x.id}" enctype="multipart/form-data" class="stack">${csrfField(req)}${x.photo_file_id ? html`<img class="thumb" src="/files/${x.photo_file_id}" alt="">` : ''}${form(x)}<div><button class="btn">Save</button></div></form></section>`)}`, 'Removed from catalog')}`,
+      ${archivedSection(req, items.filter((x) => x.status === 'archived').length, html`${items.filter((x) => x.status === 'archived').map((x) => html`<section class="card"><form method="post" action="/admin/rewards/catalog/${x.id}" enctype="multipart/form-data" class="stack">${csrfField(req)}${x.photo_file_id ? html`<img class="thumb" src="/files/${x.photo_file_id}" alt="">` : ''}${form(x)}<div><button class="btn">Save</button></div></form></section>`)}`, 'Removed from Catalog')}`,
   });
 });
 function readReward(req) {
@@ -355,19 +355,19 @@ r.get('/admin/rewards/settings', perm('rewards.manage'), (req, res) => {
   const cats = db.prepare('SELECT * FROM recognition_categories ORDER BY status, sort, name').all();
   const badges = db.prepare('SELECT b.*, (SELECT COUNT(*) FROM badge_awards w WHERE w.badge_id = b.id) n FROM badges b ORDER BY b.status, b.sort').all();
   res.page({
-    title: 'Categories and badges',
-    body: html`<p><a href="/admin/rewards">← Crew Rewards</a></p><h1>Recognition categories and badges</h1>
-    <section class="card"><h2>Points by category</h2><p class="small muted">Starting values only. Set them to what makes sense for your rewards budget.</p>
+    title: 'Categories and Badges',
+    body: html`<p><a href="/admin/rewards">← Crew Rewards</a></p><h1>Recognition Categories and Badges</h1>
+    <section class="card"><h2>Points by Category</h2><p class="small muted">Starting values only. Set them to what makes sense for your rewards budget.</p>
       ${cats.filter((c) => c.status !== 'archived').map((c) => html`<form method="post" action="/admin/rewards/categories/${c.id}" class="row-form">${csrfField(req)}<span style="min-width:14em">${c.name}${c.status === 'archived' ? ' (removed)' : ''}</span><input type="number" name="default_points" min="0" max="1000" value="${c.default_points}" aria-label="Points" style="width:7em">
         <label class="check"><input type="checkbox" name="safety" value="1" ${c.safety ? 'checked' : ''}> Safety</label><select name="status" aria-label="Status">${options([['active', 'In use'], ['archived', 'Removed']], c.status)}</select><button class="btn btn-sm">Save</button></form>`)}
       ${archivedSection(req, cats.filter((c) => c.status === 'archived').length, html`${cats.filter((c) => c.status === 'archived').map((c) => html`<form method="post" action="/admin/rewards/categories/${c.id}" class="row-form">${csrfField(req)}<span style="min-width:14em">${c.name}${c.status === 'archived' ? ' (removed)' : ''}</span><input type="number" name="default_points" min="0" max="1000" value="${c.default_points}" aria-label="Points" style="width:7em">
-        <label class="check"><input type="checkbox" name="safety" value="1" ${c.safety ? 'checked' : ''}> Safety</label><select name="status" aria-label="Status">${options([['active', 'In use'], ['archived', 'Removed']], c.status)}</select><button class="btn btn-sm">Save</button></form>`)}`, 'Removed categories')}
+        <label class="check"><input type="checkbox" name="safety" value="1" ${c.safety ? 'checked' : ''}> Safety</label><select name="status" aria-label="Status">${options([['active', 'In use'], ['archived', 'Removed']], c.status)}</select><button class="btn btn-sm">Save</button></form>`)}`, 'Removed Categories')}
       <form method="post" action="/admin/rewards/categories" class="row-form">${csrfField(req)}<input name="name" required maxlength="80" placeholder="New category" aria-label="New category"><input type="number" name="default_points" min="0" max="1000" value="25" aria-label="Points" style="width:7em"><button class="btn btn-sm">Add</button></form></section>
-    <section class="card"><h2>Leaderboard period</h2><form method="post" action="/admin/rewards/period" class="row-form">${csrfField(req)}<select name="recognition_period" aria-label="Period">${options(PERIODS.map(([k, l]) => [k, l.replace('This ', '').replace(/^./, (m) => m.toUpperCase())]), settings().recognition_period)}</select><button class="btn btn-sm">Save</button></form></section>
+    <section class="card"><h2>Leaderboard Period</h2><form method="post" action="/admin/rewards/period" class="row-form">${csrfField(req)}<select name="recognition_period" aria-label="Period">${options(PERIODS.map(([k, l]) => [k, l.replace('This ', '').replace(/^./, (m) => m.toUpperCase())]), settings().recognition_period)}</select><button class="btn btn-sm">Save</button></form></section>
     <section class="card"><h2>Badges</h2><ul class="plain">${badges.filter((b) => b.status !== 'archived').map((b) => html`<li><form method="post" action="/admin/rewards/badges/${b.id}" class="row-form">${csrfField(req)}<b style="min-width:14em">${b.name}</b><input name="description" maxlength="200" value="${b.description || ''}" placeholder="How to earn it" aria-label="Description"><span class="small muted">${b.n} awarded</span>
       <select name="status" aria-label="Status">${options([['active', 'In use'], ['archived', 'Retired']], b.status)}</select><button class="btn btn-sm">Save</button></form></li>`)}</ul>
       ${archivedSection(req, badges.filter((b) => b.status === 'archived').length, html`<ul class="plain">${badges.filter((b) => b.status === 'archived').map((b) => html`<li><form method="post" action="/admin/rewards/badges/${b.id}" class="row-form">${csrfField(req)}<b style="min-width:14em">${b.name}</b><input name="description" maxlength="200" value="${b.description || ''}" placeholder="How to earn it" aria-label="Description"><span class="small muted">${b.n} awarded</span>
-      <select name="status" aria-label="Status">${options([['active', 'In use'], ['archived', 'Retired']], b.status)}</select><button class="btn btn-sm">Save</button></form></li>`)}</ul>`, 'Retired badges')}
+      <select name="status" aria-label="Status">${options([['active', 'In use'], ['archived', 'Retired']], b.status)}</select><button class="btn btn-sm">Save</button></form></li>`)}</ul>`, 'Retired Badges')}
       <form method="post" action="/admin/rewards/badges" class="row-form">${csrfField(req)}<input name="name" required maxlength="60" placeholder="New badge" aria-label="New badge"><button class="btn btn-sm">Add badge</button></form></section>`,
   });
 });
@@ -416,10 +416,10 @@ r.get('/admin/feedback', perm('rewards.manage'), (req, res) => {
   const locs = db.prepare("SELECT id, name FROM locations WHERE status = 'active' ORDER BY name").all();
   const cat = db.prepare("SELECT default_points FROM recognition_categories WHERE name = 'Positive customer feedback'").get();
   res.page({
-    title: 'Customer feedback', wide: true,
-    body: html`<p><a href="/admin/rewards">← Crew Rewards</a></p><h1>Verified customer feedback</h1>
+    title: 'Customer Feedback', wide: true,
+    body: html`<p><a href="/admin/rewards">← Crew Rewards</a></p><h1>Verified Customer Feedback</h1>
     <div class="notice info small">Until Google Business Profile and SmartMoving are connected, feedback is entered by hand with a link or reference to where it came from, and is labelled "Manually entered". Never create or reword reviews. ${REVIEW_NOTE}</div>
-    <section class="card"><h2>Enter feedback</h2><form method="post" action="/admin/feedback" class="stack">${csrfField(req)}
+    <section class="card"><h2>Enter Feedback</h2><form method="post" action="/admin/feedback" class="stack">${csrfField(req)}
       <div class="grid-3">${field('Source', html`<select name="source" required>${options(SOURCES, null, { blank: 'Choose…' })}</select>`)}${field('Link or reference', html`<input name="source_ref" required maxlength="300" placeholder="Review link, SmartMoving job #, email date">`)}
         ${field('Date received', html`<input type="date" name="received_date" required max="${pacificToday()}" value="${pacificToday()}">`)}</div>
       ${field('What the customer said (copy exactly)', html`<textarea name="excerpt" rows="3" required maxlength="2000"></textarea>`)}
@@ -474,9 +474,9 @@ r.get('/admin/competitions', perm('rewards.manage'), (req, res) => {
   const locs = db.prepare("SELECT id, name FROM locations WHERE status = 'active' ORDER BY name").all();
   res.page({
     title: 'Competitions', wide: true,
-    body: html`<p><a href="/admin/rewards">← Crew Rewards</a></p><h1>Customer service competitions</h1>
+    body: html`<p><a href="/admin/rewards">← Crew Rewards</a></p><h1>Customer Service Competitions</h1>
     <div class="notice info small">Base competitions on verified compliments and fair criteria, not on getting a number of Google reviews. ${REVIEW_NOTE}</div>
-    <section class="card"><h2>New competition</h2><form method="post" action="/admin/competitions" class="stack">${csrfField(req)}
+    <section class="card"><h2>New Competition</h2><form method="post" action="/admin/competitions" class="stack">${csrfField(req)}
       <div class="grid-3">${field('Name', html`<input name="name" required maxlength="100">`)}${field('Starts', html`<input type="date" name="start_date" required>`)}${field('Ends', html`<input type="date" name="end_date" required>`)}</div>
       ${field('Who can take part', html`<input name="eligibility" maxlength="300" placeholder="e.g. all active crew members">`)}
       ${field('How winners are chosen', html`<input name="criteria" maxlength="300" placeholder="e.g. most verified compliments per 10 jobs worked">`)}

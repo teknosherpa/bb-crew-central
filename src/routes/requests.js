@@ -81,8 +81,8 @@ r.get('/requests', login, (req, res) => {
   const status = req.query.status || 'open';
   const rows = listRows(req, { mine: view === 'mine', status, assigned: req.query.assigned === '1', escalated: req.query.escalated === '1' });
   res.page({
-    title: 'Requests and approvals', wide: true,
-    body: html`<div class="page-head"><h1>Requests and approvals</h1><a class="btn btn-primary" href="/requests/new">New request</a></div>
+    title: 'Requests and Approvals', wide: true,
+    body: html`<div class="page-head"><h1>Requests and Approvals</h1><a class="btn btn-primary" href="/requests/new">New request</a></div>
     ${isReviewer ? html`<nav class="tabs"><a class="${view === 'queue' ? 'active' : ''}" href="/requests">Review queue</a><a class="${view === 'mine' ? 'active' : ''}" href="/requests?view=mine">My requests</a></nav>` : ''}
     <form class="filters" method="get">${view === 'mine' && isReviewer ? html`<input type="hidden" name="view" value="mine">` : ''}
       <select name="status" aria-label="Status">${options([['open', 'Open'], ['all', 'All'], ...STATUSES], status)}</select>
@@ -96,8 +96,8 @@ r.get('/requests', login, (req, res) => {
 });
 
 r.get('/requests/new', login, (req, res) => res.page({
-  title: 'New request',
-  body: html`<h1>New request</h1><form method="post" action="/requests" class="card stack">${csrfField(req)}
+  title: 'New Request',
+  body: html`<h1>New Request</h1><form method="post" action="/requests" class="card stack">${csrfField(req)}
     ${field('What do you need?', html`<input name="title" required maxlength="200">`)}
     <div class="grid-2">${field('Type', html`<select name="category">${options(CATEGORIES, 'General Request')}</select>`)}${field('Priority', html`<select name="priority">${options(PRIORITIES, 'Routine')}</select>`)}</div>
     ${field('Details', html`<textarea name="comment" rows="5" maxlength="5000"></textarea>`)}
@@ -128,7 +128,7 @@ r.get('/requests/:id', login, (req, res, next) => {
     const s = db.prepare('SELECT * FROM form_submissions WHERE id = ?').get(rq.source_id);
     if (s) {
       const v = forms.submissionView(db, s);
-      source = html`<section class="card"><h2>Submitted form</h2><p><a href="/forms/submissions/${s.id}">${s.number}: ${v.versionTitle}</a> (version ${s.form_version})</p>
+      source = html`<section class="card"><h2>Submitted Form</h2><p><a href="/forms/submissions/${s.id}">${s.number}: ${v.versionTitle}</a> (version ${s.form_version})</p>
         <dl class="kv">${v.schema.fields.filter(forms.answerable).filter((f) => f.id in v.current).map((f) => html`<dt>${f.label}</dt><dd>${forms.answerText(f, v.current[f.id], v.fileNames)}</dd>`)}</dl></section>`;
     }
   }

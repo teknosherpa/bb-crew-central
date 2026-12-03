@@ -48,7 +48,7 @@ r.get('/equipment/check/:vehicleId', login, (req, res, next) => {
   const cats = [...new Set(lines.map((l) => l.category))];
   res.page({
     title: `Equipment: Unit ${v.unit_number}`,
-    body: html`<p><a href="/fleet/${v.id}">← Unit ${v.unit_number}</a></p><h1>Equipment checklist: Unit ${v.unit_number}</h1>
+    body: html`<p><a href="/fleet/${v.id}">← Unit ${v.unit_number}</a></p><h1>Equipment Checklist: Unit ${v.unit_number}</h1>
     ${lines.length ? html`<form method="post" enctype="multipart/form-data" action="/equipment/check/${v.id}" class="stack form-fill" data-autosave="eqcheck-${v.id}">${csrfField(req)}<input type="hidden" name="client_token" value="${randomToken(18)}">
       <p class="small muted">Count what is actually on the truck. Missing or damaged items are reported to management so they can be replaced. This is not used to charge anyone.</p>
       ${groupTools(cats)}
@@ -121,7 +121,7 @@ r.get('/equipment/checks/:id', login, (req, res, next) => {
   res.page({
     title: c.number,
     body: html`<p><a href="/fleet/${c.vehicle_id}">← Unit ${c.unit_number}</a></p>${req.query.done ? html`<div data-clear-draft="eqcheck-${c.vehicle_id}"></div>` : ''}
-    <article class="card"><div class="muted small">${c.number}</div><h1>Equipment checklist: Unit ${c.unit_number}</h1><p>${displayName(c)} · ${fmtDateTime(c.submitted_at)}</p>
+    <article class="card"><div class="muted small">${c.number}</div><h1>Equipment Checklist: Unit ${c.unit_number}</h1><p>${displayName(c)} · ${fmtDateTime(c.submitted_at)}</p>
       <div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Item</th><th>Required</th><th>Actual</th><th>Missing</th><th>Damaged</th><th>Condition</th><th>Replace</th><th>Comment</th></tr></thead><tbody>
       ${lines.map((l) => html`<tr class="${l.missing || l.damaged ? 'row-warn' : ''}"><td>${l.item}${l.safety ? ' (safety)' : ''}</td><td>${l.required}</td><td>${l.actual}</td><td>${l.missing || ''}</td><td>${l.damaged || ''}</td><td>${l.condition}</td><td>${l.replacement ? 'Yes' : ''}</td><td>${l.comment || ''}</td></tr>`)}</tbody></table></div>
       ${c.comments ? html`<h3>Comments</h3><div class="pre">${c.comments}</div>` : ''}
@@ -142,11 +142,11 @@ r.get('/admin/equipment', perm('fleet.view'), (req, res) => {
     title: 'Equipment', wide: true,
     body: html`<p><a href="/admin/fleet">← Fleet</a></p><div class="page-head"><h1>Equipment</h1><div class="btn-row"><a class="btn" href="/admin/equipment/stock">Inventories</a>
       ${manage ? html`<a class="btn" href="/admin/equipment/transfer">Transfer equipment</a><a class="btn" href="/admin/equipment/profiles">Standard lists</a><a class="btn" href="/admin/equipment/catalog">Equipment catalogue</a>` : ''}<a class="btn" href="/reports/equipment-discrepancies">Reports</a></div></div>
-    <section class="card"><h2>Open discrepancies</h2>${disc.length ? html`<div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Vehicle</th><th>Item</th><th>Missing</th><th>Damaged</th><th>Replace</th><th>Comment</th><th>Checklist</th>${manage ? html`<th>Resolve</th>` : ''}</tr></thead><tbody>
+    <section class="card"><h2>Open Discrepancies</h2>${disc.length ? html`<div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Vehicle</th><th>Item</th><th>Missing</th><th>Damaged</th><th>Replace</th><th>Comment</th><th>Checklist</th>${manage ? html`<th>Resolve</th>` : ''}</tr></thead><tbody>
       ${disc.map((d) => html`<tr><td>Unit ${d.unit_number}</td><td>${d.item}${d.safety ? html` ${pill('Safety', 'critical')}` : ''}</td><td>${d.missing || ''}</td><td>${d.damaged || ''}</td><td>${d.replacement_required ? 'Yes' : ''}</td><td>${d.comment || ''}</td>
         <td>${d.check_id ? html`<a href="/equipment/checks/${d.check_id}">${d.check_number}</a>` : ''}</td>
         ${manage ? html`<td><form method="post" action="/admin/equipment/discrepancies/${d.id}/resolve" class="row-form">${csrfField(req)}<input name="resolution" required maxlength="300" placeholder="Replaced, found, repaired…" aria-label="Resolution"><button class="btn btn-sm">Resolve</button></form></td>` : ''}</tr>`)}</tbody></table></div>` : empty('No open discrepancies.')}</section>
-    <section class="card"><h2>Restocking requests</h2>${rst.length ? html`<div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Request</th><th>For</th><th>Items</th><th>Status</th><th>Requested</th>${manage ? html`<th>Update</th>` : ''}</tr></thead><tbody>
+    <section class="card"><h2>Restocking Requests</h2>${rst.length ? html`<div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Request</th><th>For</th><th>Items</th><th>Status</th><th>Requested</th>${manage ? html`<th>Update</th>` : ''}</tr></thead><tbody>
       ${rst.map((x) => html`<tr><td>${x.number}</td><td>${x.unit_number ? `Unit ${x.unit_number}` : x.location_name || ''}</td><td>${JSON.parse(x.lines_json).map((l) => `${l.qty} × ${l.item}`).join(', ')}</td><td>${pill(x.status)}</td><td>${fmtDateTime(x.requested_at)}${x.legal_name ? ` · ${x.legal_name}` : ''}</td>
         ${manage ? html`<td><form method="post" action="/admin/equipment/restock/${x.id}" class="row-form">${csrfField(req)}<select name="status" aria-label="Status">${options(RESTOCK.filter((s) => s !== x.status && s !== 'Submitted'), 'Fulfilled')}</select>
           <input name="note" maxlength="300" placeholder="Note" aria-label="Note"><button class="btn btn-sm" ${confirmAttr('Fulfilled adds the quantities to the vehicle stock. Continue?')}>Save</button></form></td>` : ''}</tr>`)}</tbody></table></div>` : empty('No open restocking requests.')}
@@ -210,8 +210,8 @@ r.get('/admin/equipment/stock', perm('fleet.view'), (req, res) => {
   const rows = h && fleet.inScope(req.user, h.locationId) ? db.prepare(`SELECT i.id item_id, i.name, i.category, i.safety, i.consumable, COALESCE(s.required_qty, 0) required_qty, COALESCE(s.on_hand, 0) on_hand, COALESCE(s.damaged, 0) damaged, s.updated_at
     FROM equipment_items i LEFT JOIN equipment_stock s ON s.item_id = i.id AND s.holder_type = ? AND s.holder_id = ? WHERE i.status = 'active' OR s.on_hand > 0 ORDER BY i.category, i.sort, i.name`).all(h.type, h.id) : [];
   res.page({
-    title: 'Equipment inventories', wide: true,
-    body: html`<p><a href="/admin/equipment">← Equipment</a></p><h1>Equipment inventory</h1>
+    title: 'Equipment Inventories', wide: true,
+    body: html`<p><a href="/admin/equipment">← Equipment</a></p><h1>Equipment Inventory</h1>
     <form class="filters" method="get"><select name="holder" aria-label="Vehicle or location" data-autosubmit>${options(all, h ? `${h.type}:${h.id}` : null)}</select><noscript><button class="btn">Show</button></noscript></form>
     ${h ? html`<form method="post" action="/admin/equipment/stock" class="card stack">${csrfField(req)}<input type="hidden" name="holder" value="${h.type}:${h.id}"><h2>${h.label}</h2>
       <p class="small muted">Counts come from equipment checklists, transfers and restocking. ${manage ? 'Change a count here only to correct it; give a reason and it will be recorded as an adjustment.' : ''}</p>
@@ -260,14 +260,14 @@ r.get('/admin/equipment/transfer', perm('fleet.manage'), (req, res) => {
   const hs = holders(db);
   const recent = db.prepare("SELECT t.*, i.name, u.legal_name FROM equipment_transfers t JOIN equipment_items i ON i.id = t.item_id JOIN users u ON u.id = t.transferred_by ORDER BY t.id DESC LIMIT 20").all();
   res.page({
-    title: 'Transfer equipment',
-    body: html`<p><a href="/admin/equipment">← Equipment</a></p><h1>Transfer equipment</h1>
+    title: 'Transfer Equipment',
+    body: html`<p><a href="/admin/equipment">← Equipment</a></p><h1>Transfer Equipment</h1>
     <form method="post" action="/admin/equipment/transfer" class="card stack">${csrfField(req)}
       <div class="grid-2">${field('From', html`<select name="from" required>${options(hs, null, { blank: 'Choose…' })}</select>`)}${field('To', html`<select name="to" required>${options(hs, null, { blank: 'Choose…' })}</select>`)}</div>
       <div class="grid-2">${field('Item', html`<select name="item_id" required>${options(db.prepare("SELECT id, category, name FROM equipment_items WHERE status = 'active' ORDER BY category, sort, name").all().map((i) => [i.id, `${i.category}: ${i.name}`]), null, { blank: 'Choose…' })}</select>`)}
         ${field('Quantity', html`<input type="number" name="qty" min="1" required>`)}</div>
       ${field('Reason', html`<input name="reason" maxlength="300" required>`)}<div><button class="btn btn-primary">Transfer</button></div></form>
-    <section class="card"><h2>Recent movements</h2>${recent.length ? html`<ul class="plain small">${recent.map((t) => html`<li>${fmtDateTime(t.transferred_at)} · ${t.qty} × ${t.name} · ${holderName(db, t.from_type, t.from_id)} → ${holderName(db, t.to_type, t.to_id)} (${t.kind}) · ${t.legal_name}${t.reason ? `: ${t.reason}` : ''}</li>`)}</ul>` : empty('None yet.')}
+    <section class="card"><h2>Recent Movements</h2>${recent.length ? html`<ul class="plain small">${recent.map((t) => html`<li>${fmtDateTime(t.transferred_at)} · ${t.qty} × ${t.name} · ${holderName(db, t.from_type, t.from_id)} → ${holderName(db, t.to_type, t.to_id)} (${t.kind}) · ${t.legal_name}${t.reason ? `: ${t.reason}` : ''}</li>`)}</ul>` : empty('None yet.')}
       <a class="btn btn-sm" href="/reports/equipment-transfers">Full transfer history</a></section>`,
   });
 });
@@ -303,8 +303,8 @@ r.get('/admin/equipment/catalog', perm('fleet.manage'), (req, res) => {
   const addInSection = (cat) => html`<form method="post" action="/admin/equipment/catalog" class="row-form cat-add">${csrfField(req)}<input type="hidden" name="category" value="${cat}">
       <input name="name" required maxlength="120" placeholder="Add an item to ${cat}" aria-label="New item in ${cat}"><label class="check"><input type="checkbox" name="consumable" value="1"> Consumable</label><label class="check"><input type="checkbox" name="safety" value="1"> Safety</label><button class="btn btn-sm">Add</button></form>`;
   res.page({
-    title: 'Equipment catalogue', wide: true,
-    body: html`<p><a href="/admin/equipment">← Equipment</a></p><h1>Equipment catalogue</h1>
+    title: 'Equipment Catalogue', wide: true,
+    body: html`<p><a href="/admin/equipment">← Equipment</a></p><h1>Equipment Catalogue</h1>
     <form method="post" action="/admin/equipment/catalog" class="card row-form">${csrfField(req)}<input name="category" list="eq-cats" required maxlength="80" placeholder="Category" aria-label="Category"><datalist id="eq-cats">${cats.map((c) => html`<option value="${c}">`)}</datalist>
       <input name="name" required maxlength="120" placeholder="Item name" aria-label="Item name"><label class="check"><input type="checkbox" name="consumable" value="1"> Consumable</label><label class="check"><input type="checkbox" name="safety" value="1"> Safety equipment</label><button class="btn btn-primary">Add item</button></form>
     ${items.some((i) => i.status === 'active') ? html`<p class="small muted">Drag the ⠿ handle to put items in the order your crews load and check them. Truck checklists and standard lists follow this order. <span class="drag-status" role="status" aria-live="polite"></span></p>` : ''}
@@ -316,7 +316,7 @@ r.get('/admin/equipment/catalog', perm('fleet.manage'), (req, res) => {
       ${list.map((i) => itemRow(req, i))}</tbody></table></div>` : ''}${addInSection(cat)}</details>`; })}
     <form method="post" action="/admin/equipment/categories" class="row-form cat-new">${csrfField(req)}<input name="name" required maxlength="80" placeholder="New section name, e.g. Ladders" aria-label="New section name"><button class="btn">Add section</button></form>
     ${archivedSection(req, items.filter((i) => i.status !== 'active').length, html`<div class="tbl-wrap"><table class="tbl small tbl-fixed"><colgroup><col style="width:35%"><col style="width:25%"><col style="width:20%"><col style="width:20%"></colgroup><thead><tr><th>Item</th><th>Category</th><th>Type</th><th class="num"><span class="sr-only">Action</span></th></tr></thead><tbody>
-      ${items.filter((i) => i.status !== 'active').sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name)).map((i) => itemRow(req, i, true))}</tbody></table></div>`, 'Archived items')}
+      ${items.filter((i) => i.status !== 'active').sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name)).map((i) => itemRow(req, i, true))}</tbody></table></div>`, 'Archived Items')}
     ${items.length || cats.length ? '' : empty('No items yet. Add the first one above.')}`,
   });
 });
@@ -387,8 +387,8 @@ function profilesPage(req, res) {
   const sel = profiles.find((p) => p.id === Number(req.query.id)) || profiles[0];
   const items = db.prepare(`SELECT i.*, pi.required_qty FROM equipment_items i LEFT JOIN equipment_profile_items pi ON pi.item_id = i.id AND pi.profile_id = ? WHERE i.status = 'active' ORDER BY i.category, i.sort, i.name`).all(sel ? sel.id : 0);
   res.page({
-    title: 'Standard equipment lists', wide: true,
-    body: !editor ? html`<h1>Standard equipment lists</h1><p class="muted">What each type of vehicle should carry. Only Owners and Admins can change these lists. If something should be added, removed or changed, tap “Suggest an edit”.</p>
+    title: 'Standard Equipment Lists', wide: true,
+    body: !editor ? html`<h1>Standard Equipment Lists</h1><p class="muted">What each type of vehicle should carry. Only Owners and Admins can change these lists. If something should be added, removed or changed, tap “Suggest an edit”.</p>
     ${profiles.length ? html`<nav class="tabs">${profiles.map((p) => html`<a class="${sel && sel.id === p.id ? 'active' : ''}" href="/equipment/lists?id=${p.id}">${p.name}</a>`)}</nav>
     <section class="card stack"><div class="row-between"><h2>${sel.name}</h2><a class="btn btn-primary" href="${suggestHref(sel.name)}">Suggest an edit</a></div>
       ${(() => { const have = items.filter((i) => i.required_qty); const cats = [...new Set(have.map((i) => i.category))];
@@ -396,7 +396,7 @@ function profilesPage(req, res) {
           return html`<details class="cat-group" open><summary>${cat} <span class="cat-count">${list.length} item${list.length === 1 ? '' : 's'}</span></summary>
           <div class="tbl-wrap"><table class="tbl small tbl-fixed"><colgroup><col style="width:70%"><col style="width:30%"></colgroup><thead><tr><th>Item</th><th>Required</th></tr></thead><tbody>
           ${list.map((i) => html`<tr><td>${i.name}</td><td>${i.required_qty}</td></tr>`)}</tbody></table></div></details>`; })}` : empty('Nothing is on this list yet.'); })()}
-    </section>` : empty('No standard lists yet.')}` : html`<p><a href="/admin/equipment">← Equipment</a></p><h1>Standard equipment lists</h1><p class="muted">Set the required quantities for each type of vehicle. Choose the list on each vehicle's record.</p>
+    </section>` : empty('No standard lists yet.')}` : html`<p><a href="/admin/equipment">← Equipment</a></p><h1>Standard Equipment Lists</h1><p class="muted">Set the required quantities for each type of vehicle. Choose the list on each vehicle's record.</p>
     <form method="post" action="/admin/equipment/profiles" class="card row-form">${csrfField(req)}<input name="name" required maxlength="80" placeholder="e.g. 26-ft moving truck" aria-label="List name"><button class="btn btn-primary">Create list</button></form>
     ${profiles.length ? html`<nav class="tabs">${profiles.map((p) => html`<a class="${sel && sel.id === p.id ? 'active' : ''}" href="/admin/equipment/profiles?id=${p.id}">${p.name} (${p.vehicles})</a>`)}</nav>
     <form method="post" action="/admin/equipment/profiles/${sel.id}" class="card stack">${csrfField(req)}<h2>${sel.name}</h2>
@@ -408,7 +408,7 @@ function profilesPage(req, res) {
         ${list.map((i) => html`<tr data-id="${i.id}">${dragCell(i)}<td>${i.name}</td><td><input type="number" min="0" max="10000" name="q_${i.id}" value="${i.required_qty ?? ''}" style="width:6em" aria-label="${i.name}"></td></tr>`)}</tbody></table></div></details>`; })}
       <label class="check"><input type="checkbox" name="apply" value="1" checked> Update the required quantities on the ${sel.vehicles} vehicle${sel.vehicles === 1 ? '' : 's'} using this list (counts on hand are not changed)</label>
       <div><button class="btn btn-primary">Save list</button></div></form>
-    <div class="card stack"><h2>Rename or delete “${sel.name}”</h2>
+    <div class="card stack"><h2>Rename or Delete “${sel.name}”</h2>
       <form method="post" action="/admin/equipment/profiles/${sel.id}/rename" class="row-form">${csrfField(req)}<input name="name" required maxlength="80" value="${sel.name}" aria-label="New list name"><button class="btn">Rename list</button></form>
       <form method="post" action="/admin/equipment/profiles/${sel.id}/delete">${csrfField(req)}<p class="small muted">${sel.vehicles ? `${sel.vehicles} vehicle${sel.vehicles === 1 ? ' uses' : 's use'} this list. Deleting it unlinks ${sel.vehicles === 1 ? 'that vehicle' : 'those vehicles'}; their current equipment and required counts stay as they are until you choose a new list.` : 'No vehicles use this list.'}</p>
         <button class="btn btn-danger" data-confirm="Delete the standard list “${sel.name}”? This cannot be undone.">Delete list</button></form></div>` : empty('No standard lists yet.')}`,

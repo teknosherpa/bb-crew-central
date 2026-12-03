@@ -95,13 +95,13 @@ r.get('/forms', login, (req, res) => {
   const mine = db.prepare(`SELECT s.*, f.title FROM form_submissions s JOIN forms f ON f.id = s.form_id WHERE s.user_id = ? ORDER BY s.id DESC LIMIT 30`).all(req.user.id);
   const recLabel = { daily: 'today', weekly: 'this week', monthly: 'this month' };
   res.page({
-    title: 'Forms and checklists',
-    body: html`<div class="page-head"><h1>Forms and checklists</h1>${req.user.permissions.has('forms.manage') ? html`<a class="btn" href="/admin/forms">Manage forms</a>` : ''}</div>
+    title: 'Forms and Checklists',
+    body: html`<div class="page-head"><h1>Forms and Checklists</h1>${req.user.permissions.has('forms.manage') ? html`<a class="btn" href="/admin/forms">Manage forms</a>` : ''}</div>
     ${due.length ? html`<section class="card"><h2>Due ${due.length === 1 ? '' : ''}<span class="count">${due.length}</span></h2><div class="stack-sm">${due.map((f) => html`<a class="ann-card prio-important" href="/forms/${f.id}"><div class="ann-title">${f.title}</div><div class="muted small">Not yet submitted ${recLabel[f.recurrence]}</div></a>`)}</div></section>` : ''}
-    <section class="card"><h2>Available forms</h2>${forms.length ? html`<ul class="plain">${forms.map((f) => html`<li><a href="/forms/${f.id}"><b>${f.title}</b></a>
+    <section class="card"><h2>Available Forms</h2>${forms.length ? html`<ul class="plain">${forms.map((f) => html`<li><a href="/forms/${f.id}"><b>${f.title}</b></a>
       ${f.recurrence !== 'none' ? html` <span class="pill">${RECURRENCE.find((x) => x[0] === f.recurrence)[1]}</span>` : ''}${f.doneThisPeriod ? html` <span class="pill ok">Done ${recLabel[f.recurrence]}</span>` : ''}
       ${f.requires_approval ? html` <span class="pill">Needs approval</span>` : ''}${f.description ? html`<div class="small muted">${f.description}</div>` : ''}</li>`)}</ul>` : empty('No forms have been assigned to you yet.')}</section>
-    <section class="card"><h2>My recent submissions</h2>${mine.length ? html`<ul class="plain">${mine.map((s) => html`<li><a href="/forms/submissions/${s.id}">${s.title}</a> <span class="muted small">${s.number} · ${fmtDateTime(s.submitted_at)}</span> ${s.approval_status !== 'not_required' ? statusPill(APPROVAL_LABEL[s.approval_status]) : ''}</li>`)}</ul>` : empty('Nothing submitted yet.')}</section>`,
+    <section class="card"><h2>My Recent Submissions</h2>${mine.length ? html`<ul class="plain">${mine.map((s) => html`<li><a href="/forms/submissions/${s.id}">${s.title}</a> <span class="muted small">${s.number} · ${fmtDateTime(s.submitted_at)}</span> ${s.approval_status !== 'not_required' ? statusPill(APPROVAL_LABEL[s.approval_status]) : ''}</li>`)}</ul>` : empty('Nothing submitted yet.')}</section>`,
   });
 });
 
@@ -309,8 +309,8 @@ r.get('/admin/forms', manage, (req, res) => {
       (SELECT COUNT(*) FROM form_submissions s WHERE s.form_id = f.id AND s.approval_status = 'pending') pending
     FROM forms f ${st ? 'WHERE f.status = ?' : "WHERE f.status <> 'archived'"} ORDER BY f.status = 'active' DESC, f.title`).all(...(st ? [st] : []));
   res.page({
-    title: 'Forms and checklists', wide: true,
-    body: html`<div class="page-head"><h1>Forms and checklists</h1><div class="btn-row"><a class="btn" href="/reports/form-completion">Completion report</a></div></div>
+    title: 'Forms and Checklists', wide: true,
+    body: html`<div class="page-head"><h1>Forms and Checklists</h1><div class="btn-row"><a class="btn" href="/reports/form-completion">Completion report</a></div></div>
     <form method="post" action="/admin/forms" class="card row-form">${csrfField(req)}<input name="title" required maxlength="200" placeholder="New form title, e.g. Daily Vehicle Inspection" aria-label="New form title">
       <button class="btn btn-primary">Create form</button></form>
     <nav class="tabs"><a class="${!st ? 'active' : ''}" href="/admin/forms">Current</a><a class="${st === 'draft' ? 'active' : ''}" href="/admin/forms?status=draft">Drafts</a><a class="${st === 'archived' ? 'active' : ''}" href="/admin/forms?status=archived">Archived</a></nav>
@@ -381,7 +381,7 @@ r.get('/admin/forms/:id', manage, (req, res, next) => {
       ${field('Description (shown at the top)', html`<input name="description" maxlength="400" value="${form.description || ''}">`)}
       <div class="grid-2">${field('Repeats', html`<select name="recurrence">${options(RECURRENCE, form.recurrence)}</select>`, 'Repeating forms show as due until submitted, and missing submissions appear in the completion report.')}
         <label class="check" style="align-self:end"><input type="checkbox" name="requires_approval" value="1" ${form.requires_approval ? 'checked' : ''}> Each submission needs management approval</label></div>
-      <fieldset class="box"><legend>Who fills it in?</legend>${audienceFields(req, { type: form.audience_type, selected: aud })}</fieldset>
+      <fieldset class="box"><legend>Who Fills It In?</legend>${audienceFields(req, { type: form.audience_type, selected: aud })}</fieldset>
       <div><button class="btn">Save settings</button></div></form>
     <section class="stack"><h2>Questions ${changed && cur ? html`<span class="pill important">Unpublished changes</span>` : ''}</h2>
       ${form.draft.fields.length ? form.draft.fields.map((f, i) => fieldEditor(req, form, f, i)) : empty('No questions yet. Add the first one below.')}
@@ -392,7 +392,7 @@ r.get('/admin/forms/:id', manage, (req, res, next) => {
       <p class="small muted">${cur ? 'Publishing creates a new version. Earlier submissions stay tied to the exact version they answered.' : 'Publishing makes the form available to the people selected above and notifies them.'}</p>
       ${cur ? field('What changed?', html`<input name="change_note" maxlength="300" required>`) : ''}
       <div><button class="btn btn-primary" ${changed || form.status !== 'active' ? '' : 'disabled'} data-once>${cur ? `Publish version ${form.current_version + 1}` : 'Publish form'}</button></div></form>` : html`<section class="card"><p>This form is archived. Its versions and submissions are kept.</p></section>`}
-    <section class="card"><h2>Version history</h2>${versions.length ? html`<ul class="plain">${versions.map((v) => html`<li>v${v.version} · ${fmtDateTime(v.created_at)} · ${v.legal_name}${v.change_note ? ` · ${v.change_note}` : ''} (${parse(v.schema_json).fields.length} items)</li>`)}</ul>` : empty('Not published yet.')}</section>`,
+    <section class="card"><h2>Version History</h2>${versions.length ? html`<ul class="plain">${versions.map((v) => html`<li>v${v.version} · ${fmtDateTime(v.created_at)} · ${v.legal_name}${v.change_note ? ` · ${v.change_note}` : ''} (${parse(v.schema_json).fields.length} items)</li>`)}</ul>` : empty('Not published yet.')}</section>`,
   });
 });
 

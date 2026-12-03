@@ -102,7 +102,7 @@ test('onboarding, certifications, expiration reminders and the employee training
   const crewId = userId(t.db, 'crew');
   assert.equal((await admin.post('/admin/training/onboarding/start', { user_id: crewId })).status, 302);
   const crew = await as(t.base, 'crew');
-  assert.match((await crew.get('/training')).text, /New employee onboarding/);
+  assert.match((await crew.get('/training')).text, /New Employee Onboarding/);
   const empItem = t.db.prepare("SELECT * FROM onboarding_items WHERE owner = 'employee' AND course_id IS NULL ORDER BY sort").get();
   const mgrItem = t.db.prepare("SELECT * FROM onboarding_items WHERE owner = 'manager' ORDER BY sort").get();
   assert.equal((await crew.post(`/training/onboarding/${mgrItem.id}/done`, {})).status, 400, 'employees cannot check manager items');

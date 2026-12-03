@@ -78,9 +78,9 @@ r.get('/fleet/:id', login, (req, res, next) => {
       <a class="quick" href="/inspections/new?vehicle=${v.id}&kind=post"><span><b>Post-trip inspection</b></span></a>
       <a class="quick" href="/equipment/check/${v.id}"><span><b>Equipment checklist</b></span></a>
       <a class="quick" href="/maintenance/new?vehicle=${v.id}"><span><b>Report a problem</b></span></a></section>` : ''}
-    ${defects.length ? html`<section class="card"><h2>Open defects</h2><ul class="plain">${defects.map((d) => html`<li>${d.critical ? pill('Critical', 'critical') : pill('Defect', 'important')} <b>${d.item}</b>: ${d.description} <span class="muted small">(${d.number})</span></li>`)}</ul></section>` : ''}
-    ${v.instructions ? html`<section class="card"><h2>Instructions for this vehicle</h2><div class="pre">${v.instructions}</div></section>` : ''}
-    <section class="card"><div class="row-between"><h2>Equipment on this vehicle</h2>${(() => { const pr = v.equipment_profile_id && db.prepare('SELECT id, name FROM equipment_profiles WHERE id = ?').get(v.equipment_profile_id); return pr ? html`<a class="small" href="/equipment/lists?id=${pr.id}">Standard list: ${pr.name} →</a>` : html`<a class="small" href="/equipment/lists">Standard equipment lists →</a>`; })()}</div>${stock.length ? html`${[...new Set(stock.map((s) => s.category))].map((cat) => { const cs = stock.filter((s) => s.category === cat); const short = cs.filter((s) => s.on_hand < s.required_qty).length;
+    ${defects.length ? html`<section class="card"><h2>Open Defects</h2><ul class="plain">${defects.map((d) => html`<li>${d.critical ? pill('Critical', 'critical') : pill('Defect', 'important')} <b>${d.item}</b>: ${d.description} <span class="muted small">(${d.number})</span></li>`)}</ul></section>` : ''}
+    ${v.instructions ? html`<section class="card"><h2>Instructions for This Vehicle</h2><div class="pre">${v.instructions}</div></section>` : ''}
+    <section class="card"><div class="row-between"><h2>Equipment on This Vehicle</h2>${(() => { const pr = v.equipment_profile_id && db.prepare('SELECT id, name FROM equipment_profiles WHERE id = ?').get(v.equipment_profile_id); return pr ? html`<a class="small" href="/equipment/lists?id=${pr.id}">Standard list: ${pr.name} →</a>` : html`<a class="small" href="/equipment/lists">Standard equipment lists →</a>`; })()}</div>${stock.length ? html`${[...new Set(stock.map((s) => s.category))].map((cat) => { const cs = stock.filter((s) => s.category === cat); const short = cs.filter((s) => s.on_hand < s.required_qty).length;
       return html`<details class="cat-group" open><summary>${cat} <span class="cat-count">${cs.length} item${cs.length === 1 ? '' : 's'}${short ? ` · ${short} short` : ''}</span></summary><div class="tbl-wrap"><table class="tbl small tbl-fixed"><colgroup><col style="width:55%"><col style="width:20%"><col style="width:25%"></colgroup><thead><tr><th>Item</th><th>Required</th><th>Last count</th></tr></thead><tbody>
       ${cs.map((s) => html`<tr class="${s.on_hand < s.required_qty ? 'row-warn' : ''}"><td>${s.name}</td><td>${s.required_qty}</td><td>${s.on_hand}${s.damaged ? html` <span class="pill important">${s.damaged} damaged</span>` : ''}</td></tr>`)}</tbody></table></div></details>`; })}` : empty('No standard equipment list set for this vehicle yet.')}</section>`,
   });
@@ -157,11 +157,11 @@ function vehicleForm(req, v) {
       ${field('Assigned location', html`<select name="location_id">${options(locs.map((l) => [l.id, l.name]), val('location_id'), { blank: '—' })}</select>`)}
       ${field('Acquired', html`<input type="date" name="acquired_date" value="${val('acquired_date')}">`)}</div>
     ${v ? '' : field('Current mileage', html`<input name="mileage" inputmode="numeric" maxlength="8">`)}
-    <fieldset class="box"><legend>Compliance dates and insurance</legend><div class="grid-2">
+    <fieldset class="box"><legend>Compliance Dates and Insurance</legend><div class="grid-2">
       ${field('Registration expires', html`<input type="date" name="registration_exp" value="${val('registration_exp')}">`)}
       ${field('Annual inspection expires', html`<input type="date" name="annual_inspection_exp" value="${val('annual_inspection_exp')}">`)}</div>
       ${field('Insurance information (carrier, policy number, agent)', html`<textarea name="insurance_info" rows="2" maxlength="1000">${val('insurance_info')}</textarea>`, 'Upload the actual registration, insurance and inspection paperwork from the vehicle page after saving.')}</fieldset>
-    <fieldset class="box"><legend>Inspections, equipment and maintenance</legend>
+    <fieldset class="box"><legend>Inspections, Equipment and Maintenance</legend>
       <div class="lbl">Days a pre-trip inspection is expected</div><div class="choice-row">${WEEKDAYS.map(([n, l]) => html`<label class="check"><input type="checkbox" name="inspection_days" value="${n}" ${days.has(n) ? 'checked' : ''}> ${l}</label>`)}</div>
       <p class="small muted">Used by the missing-inspection report. Days the vehicle is out of service or retired are not counted.</p>
       <div class="grid-2">${field('Standard equipment list', html`<select name="equipment_profile_id">${options(profiles.map((x) => [x.id, x.name]), val('equipment_profile_id'), { blank: 'None' })}</select>`)}
@@ -180,7 +180,7 @@ function applyProfile(db, vehicleId, profileId) {
   for (const it of db.prepare('SELECT * FROM equipment_profile_items WHERE profile_id = ?').all(profileId)) up.run(vehicleId, it.item_id, it.required_qty, nowIso());
 }
 
-r.get('/admin/fleet/new', perm('fleet.manage'), (req, res) => res.page({ title: 'Add vehicle', body: html`<h1>Add vehicle</h1>${vehicleForm(req, null)}` }));
+r.get('/admin/fleet/new', perm('fleet.manage'), (req, res) => res.page({ title: 'Add Vehicle', body: html`<h1>Add Vehicle</h1>${vehicleForm(req, null)}` }));
 r.post('/admin/fleet', perm('fleet.manage'), (req, res, next) => {
   const { db, audit, fleet, saveUploads } = req.app.locals;
   let f; try { f = readVehicle(req); } catch (e) { return next(e); }
@@ -204,8 +204,8 @@ r.get('/admin/fleet/labels', perm('fleet.manage'), async (req, res) => {
   const vs = req.app.locals.db.prepare("SELECT * FROM vehicles WHERE status <> 'retired' ORDER BY unit_number").all();
   const svgs = await Promise.all(vs.map((v) => QRCode.toString(`${appBase(req)}/v/${v.qr_token}`, { type: 'svg', margin: 1 })));
   res.page({
-    title: 'Vehicle QR labels', wide: true,
-    body: html`<div class="page-head no-print"><h1>Vehicle QR labels</h1><button class="btn btn-primary" type="button" data-print>Print</button></div>
+    title: 'Vehicle QR Labels', wide: true,
+    body: html`<div class="page-head no-print"><h1>Vehicle QR Labels</h1><button class="btn btn-primary" type="button" data-print>Print</button></div>
     <p class="muted small no-print">Each code opens that vehicle's page in Crew Central after the employee signs in. Codes point to ${appBase(req)}; set the web address in Company Settings if this is wrong.</p>
     <div class="qr-grid">${vs.map((v, i) => html`<div class="qr-label"><div class="qr">${raw(svgs[i])}</div><b>${settingsName(req)}</b><div class="qr-unit">Unit ${v.unit_number}</div><div class="small">${v.name}</div><div class="small">Scan for inspections, equipment and problems</div></div>`)}</div>`,
   });
@@ -255,7 +255,7 @@ r.get('/admin/fleet/:id', perm('fleet.view'), (req, res, next) => {
         ${has('documents.regulatory') ? html`<a class="btn btn-sm" href="/admin/documents/new?vehicle=${v.id}">Upload a vehicle document</a>` : ''}
       </section>
     </div>
-    ${has('fleet.manage') || has('fleet.return_to_service') ? html`<section class="card stack"><h2>Status and assignment</h2>
+    ${has('fleet.manage') || has('fleet.return_to_service') ? html`<section class="card stack"><h2>Status and Assignment</h2>
       ${v.status === 'out_of_service' ? (has('fleet.return_to_service') ? html`<form method="post" action="/admin/fleet/${v.id}/return-to-service" class="stack box">${csrfField(req)}
           <b>Return to service</b>${critical.length ? html`<p class="txt-critical small">${critical.length} critical defect${critical.length > 1 ? 's are' : ' is'} still open. Record the correction on each one first (below), or confirm here that you checked it.</p>` : ''}
           ${field('What was checked or repaired? (required)', html`<input name="note" required maxlength="1000">`)}
@@ -274,15 +274,15 @@ r.get('/admin/fleet/:id', perm('fleet.view'), (req, res, next) => {
         <form method="post" action="/admin/fleet/${v.id}/status" class="row-form">${csrfField(req)}<input type="hidden" name="to" value="retired"><input name="reason" required maxlength="300" placeholder="Reason for retiring (sold, totaled…)" aria-label="Retirement reason">
           <button class="btn btn-quiet" ${confirmAttr('Retire this vehicle? All of its records are kept.')}>Retire vehicle</button></form>` : ''}
     </section>` : ''}
-    ${defects.length ? html`<section class="card"><h2>Open defects</h2><div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Reported</th><th>Item</th><th>Description</th><th></th></tr></thead><tbody>
+    ${defects.length ? html`<section class="card"><h2>Open Defects</h2><div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Reported</th><th>Item</th><th>Description</th><th></th></tr></thead><tbody>
       ${defects.map((d) => html`<tr><td><a href="/inspections/${d.inspection_id}">${d.number}</a></td><td>${d.critical ? pill('Critical', 'critical') : ''} ${d.item}</td><td>${d.description}</td><td><a href="/inspections/${d.inspection_id}#defects">Record correction</a></td></tr>`)}</tbody></table></div></section>` : ''}
     <div class="cols">
-      <section class="card"><h2>Recent inspections</h2>${insps.length ? html`<ul class="plain">${insps.map((i) => html`<li><a href="/inspections/${i.id}">${i.number}</a> ${i.kind === 'pre' ? 'Pre-trip' : 'Post-trip'} · ${fmtDateTime(i.submitted_at)} · ${displayName(i)} ${i.defect_count ? pill(`${i.defect_count} defect${i.defect_count > 1 ? 's' : ''}`, i.critical ? 'critical' : 'important') : pill('No defects', 'ok')}</li>`)}</ul>` : empty('No inspections yet.')}
+      <section class="card"><h2>Recent Inspections</h2>${insps.length ? html`<ul class="plain">${insps.map((i) => html`<li><a href="/inspections/${i.id}">${i.number}</a> ${i.kind === 'pre' ? 'Pre-trip' : 'Post-trip'} · ${fmtDateTime(i.submitted_at)} · ${displayName(i)} ${i.defect_count ? pill(`${i.defect_count} defect${i.defect_count > 1 ? 's' : ''}`, i.critical ? 'critical' : 'important') : pill('No defects', 'ok')}</li>`)}</ul>` : empty('No inspections yet.')}
         <a class="btn btn-sm" href="/reports/inspection-log?vehicle=${v.id}&run=1">All inspections</a></section>
-      <section class="card"><h2>Open maintenance</h2>${maint.length ? html`<ul class="plain">${maint.map((m) => html`<li><a href="/maintenance/${m.id}">${m.number}</a> ${m.category}: ${m.description.slice(0, 80)} ${pill(m.status)} ${m.priority === 'Critical Safety Issue' ? pill(m.priority, 'critical') : ''}</li>`)}</ul>` : empty('No open maintenance requests.')}
+      <section class="card"><h2>Open Maintenance</h2>${maint.length ? html`<ul class="plain">${maint.map((m) => html`<li><a href="/maintenance/${m.id}">${m.number}</a> ${m.category}: ${m.description.slice(0, 80)} ${pill(m.status)} ${m.priority === 'Critical Safety Issue' ? pill(m.priority, 'critical') : ''}</li>`)}</ul>` : empty('No open maintenance requests.')}
         <a class="btn btn-sm" href="/maintenance/new?vehicle=${v.id}">New maintenance request</a></section>
     </div>
-    <section class="card"><h2>Preventative maintenance</h2>
+    <section class="card"><h2>Preventative Maintenance</h2>
       ${pms.length ? html`<div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Service</th><th>Interval</th><th>Last done</th><th>Next due</th><th>Responsible</th><th></th></tr></thead><tbody>
       ${pms.map((p) => { const overdue = (p.next_date && p.next_date < today) || (p.next_mileage && v.mileage !== null && v.mileage >= p.next_mileage); return html`<tr><td>${p.name}${p.basis ? html`<div class="muted">${p.basis}</div>` : ''}</td>
         <td>${[p.interval_days && `${p.interval_days} days`, p.interval_miles && `${p.interval_miles.toLocaleString()} mi`].filter(Boolean).join(' or ')}</td>
@@ -295,7 +295,7 @@ r.get('/admin/fleet/:id', perm('fleet.view'), (req, res, next) => {
           ${field('Responsible', html`<select name="responsible_id">${options(drivers.map((u) => [u.id, displayName(u)]), null, { blank: 'Fleet managers' })}</select>`)}</div>
         ${field('Basis (manufacturer recommendation, company rule…)', html`<input name="basis" maxlength="200">`)}<div><button class="btn">Add schedule</button></div></form></details>` : ''}
     </section>
-    <section class="card"><h2>Service history</h2>${services.length ? html`<ul class="plain">${services.map((m) => html`<li><b>${fmtDate(m.performed_date)}</b>${m.mileage ? ` · ${m.mileage.toLocaleString()} mi` : ''} · ${m.work}${m.vendor ? ` · ${m.vendor}` : ''} <span class="muted small">${m.number}</span></li>`)}</ul>` : empty('No service recorded yet.')}
+    <section class="card"><h2>Service History</h2>${services.length ? html`<ul class="plain">${services.map((m) => html`<li><b>${fmtDate(m.performed_date)}</b>${m.mileage ? ` · ${m.mileage.toLocaleString()} mi` : ''} · ${m.work}${m.vendor ? ` · ${m.vendor}` : ''} <span class="muted small">${m.number}</span></li>`)}</ul>` : empty('No service recorded yet.')}
       ${has('maintenance.manage') || manage ? html`<details><summary>Record completed service</summary><form method="post" enctype="multipart/form-data" action="/admin/fleet/${v.id}/service" class="stack">${csrfField(req)}
         <div class="grid-3">${field('Date performed', html`<input type="date" name="performed_date" required max="${today}" value="${today}">`)}${field('Mileage', html`<input name="mileage" inputmode="numeric" maxlength="8">`)}
           ${field('Preventative schedule (if any)', html`<select name="schedule_id">${options(pms.map((p) => [p.id, p.name]), null, { blank: '—' })}</select>`)}</div>
@@ -312,8 +312,8 @@ r.get('/admin/fleet/:id', perm('fleet.view'), (req, res, next) => {
         <div><button class="btn">Save expense</button></div></form></details>` : ''}
       <p class="small muted">Repair costs entered on maintenance requests and service records are included in the expense reports.</p></section>` : ''}
     <div class="cols">
-      <section class="card"><h2>Mileage history</h2>${miles.length ? html`<ul class="plain small">${miles.map((m) => html`<li>${m.mileage.toLocaleString()} mi · ${fmtDateTime(m.recorded_at)} · ${m.source}${m.legal_name ? ` · ${m.legal_name}` : ''}</li>`)}</ul>` : empty('No readings yet.')}</section>
-      <section class="card"><h2>Status, assignment and authorization history</h2><ol class="timeline">${hist.map((h) => html`<li><div class="small muted">${fmtDateTime(h.changed_at)} · ${h.legal_name || 'System'}</div><b>${kindLabel[h.kind] || h.kind}</b>${h.to_status ? `: ${STATUS[h.from_status] || ''} → ${STATUS[h.to_status]}` : ''}${h.detail ? html`<div>${h.detail}</div>` : ''}${h.reason ? html`<div class="pre">${h.reason}</div>` : ''}</li>`)}</ol></section>
+      <section class="card"><h2>Mileage History</h2>${miles.length ? html`<ul class="plain small">${miles.map((m) => html`<li>${m.mileage.toLocaleString()} mi · ${fmtDateTime(m.recorded_at)} · ${m.source}${m.legal_name ? ` · ${m.legal_name}` : ''}</li>`)}</ul>` : empty('No readings yet.')}</section>
+      <section class="card"><h2>Status, Assignment and Authorization History</h2><ol class="timeline">${hist.map((h) => html`<li><div class="small muted">${fmtDateTime(h.changed_at)} · ${h.legal_name || 'System'}</div><b>${kindLabel[h.kind] || h.kind}</b>${h.to_status ? `: ${STATUS[h.from_status] || ''} → ${STATUS[h.to_status]}` : ''}${h.detail ? html`<div>${h.detail}</div>` : ''}${h.reason ? html`<div class="pre">${h.reason}</div>` : ''}</li>`)}</ol></section>
     </div>`,
   });
 });
@@ -461,8 +461,8 @@ const FILE_PARTS = [
 r.get('/admin/fleet/:id/file', perm('fleet.view'), (req, res, next) => {
   let v; try { v = loadVehicle(req, req.params.id, { admin: true }); } catch (e) { return next(e); }
   res.page({
-    title: 'Download vehicle file',
-    body: html`<p><a href="/admin/fleet/${v.id}">← ${vLabel(v)}</a></p><h1>Download complete vehicle file</h1>
+    title: 'Download Vehicle File',
+    body: html`<p><a href="/admin/fleet/${v.id}">← ${vLabel(v)}</a></p><h1>Download Complete Vehicle File</h1>
     <form method="post" action="/admin/fleet/${v.id}/file" class="card stack">${csrfField(req)}
       <p>Choose what to include. Each section is a PDF report, and supporting files keep their original names, organized by category and date.</p>
       ${FILE_PARTS.map(([k, l]) => html`<label class="check"><input type="checkbox" name="parts" value="${k}" checked> ${l}</label>`)}

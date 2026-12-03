@@ -71,7 +71,7 @@ r.get('/feedback', login, (req, res) => {
       <a class="quick" href="/feedback/check"><b>Check an anonymous submission</b><span class="small muted">Use your receipt code</span></a>
     </div>
     <p class="small muted">${NOT_DISCIPLINE} If anyone is in immediate danger, call 911 first.</p>
-    <section class="card"><h2>My submissions</h2>
+    <section class="card"><h2>My Submissions</h2>
       ${mine.length ? html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>ID</th><th>Title</th><th>Category</th><th>Sent</th><th>Status</th></tr></thead><tbody>
         ${mine.map((x) => html`<tr><td>${x.number}</td><td><a href="/feedback/${x.id}">${x.title}</a></td><td>${x.category}</td><td>${fmtDate(x.created_at)}</td><td>${sPill(x.status)}</td></tr>`)}</tbody></table></div>`
         : empty('Nothing yet. Anonymous submissions are not listed here, because they are not linked to you.')}</section>`,
@@ -96,7 +96,7 @@ r.get('/feedback/new', login, (req, res) => {
       ${serious ? '' : field('Your suggested solution (optional)', html`<textarea name="proposed_solution" rows="3" maxlength="4000"></textarea>`)}
       ${field('Location', html`<select name="location_id">${options(locs, req.user.primary_location_id, { blank: 'Not location specific' })}</select>`)}
       ${field('Photos or documents (optional)', html`<input type="file" name="files" multiple accept="image/*,application/pdf">`)}
-      <fieldset class="box"><legend>Who can see that it came from you?</legend>
+      <fieldset class="box"><legend>Who Can See That It Came from You?</legend>
         ${priv.map(([k, [l, d]]) => html`<label class="check"><input type="radio" name="privacy" value="${k}" ${k === dflt ? 'checked' : ''}> <b>${l}</b> – ${d}</label>`)}
         ${s.feedback_anonymous === '1' ? html`<p class="small muted">${ANON_LIMITS}</p>` : html`<p class="small muted">Anonymous submissions are turned off. Choose Confidential to limit who sees your name.</p>`}
       </fieldset>
@@ -127,7 +127,7 @@ r.post('/feedback', login, (req, res, next) => {
   const to = svc.usersWithPermission(pathway === 'serious' ? 'feedback.sensitive' : 'feedback.manage').filter((x) => privacy === 'anonymous' || x !== req.user.id);
   svc.notify(to, { kind: 'feedback', title: pathway === 'serious' ? `Serious workplace concern ${number} received` : `New ${cat.toLowerCase()}: ${title}`, body: `${PRIVACY[privacy][0]} submission`, link: `/admin/suggestions/${id}`, priority: pathway === 'serious' || cat === 'Safety concern' ? 'important' : 'normal' });
   if (code) {
-    return res.page({ title: 'Submitted anonymously', body: html`<h1>Thank you. Your submission was sent anonymously.</h1>
+    return res.page({ title: 'Submitted Anonymously', body: html`<h1>Thank you. Your submission was sent anonymously.</h1>
       <section class="card stack"><p>Your private receipt code:</p><p class="receipt-code">${code}</p>
       <p>Write it down or take a screenshot now. It is shown only once and is not stored anywhere in a readable form. Use it on <a href="/feedback/check">Check an anonymous submission</a> to see replies or answer questions.</p>
       <p class="small muted">${ANON_LIMITS}</p><a class="btn" href="/feedback">Done</a></section>` });
@@ -141,13 +141,13 @@ function loadMine(req, id) {
   if (!it || it.submitter_id !== req.user.id) throw new HttpError(404, 'Submission not found.');
   return it;
 }
-r.get('/feedback/check', login, (req, res) => res.page({ title: 'Check an anonymous submission', body: html`<p><a href="/feedback">← Help Us Get Better</a></p><h1>Check an anonymous submission</h1>
+r.get('/feedback/check', login, (req, res) => res.page({ title: 'Check an Anonymous Submission', body: html`<p><a href="/feedback">← Help Us Get Better</a></p><h1>Check an Anonymous Submission</h1>
   <form method="post" action="/feedback/check" class="card stack">${csrfField(req)}${field('Receipt code', html`<input name="code" required maxlength="30" autocomplete="off" placeholder="XXXX-XXXX-XXXX-XXXX">`)}<div><button class="btn btn-primary">Look up</button></div></form>` }));
 function anonView(req, res, it, code) {
   const { db } = req.app.locals;
   const events = db.prepare('SELECT * FROM feedback_events WHERE item_id = ? AND shared = 1 ORDER BY id').all(it.id);
   res.page({ title: it.number, body: html`<p><a href="/feedback">← Help Us Get Better</a></p><h1>${it.title}</h1><p>${sPill(it.status)} <span class="muted">${it.number} · ${it.category} · sent ${fmtDate(it.created_at)}</span></p>
-    <section class="card"><h2>What you sent</h2><div class="pre">${it.description}</div>${it.proposed_solution ? html`<h3>Suggested solution</h3><div class="pre">${it.proposed_solution}</div>` : ''}</section>
+    <section class="card"><h2>What You Sent</h2><div class="pre">${it.description}</div>${it.proposed_solution ? html`<h3>Suggested Solution</h3><div class="pre">${it.proposed_solution}</div>` : ''}</section>
     <section class="card"><h2>Replies</h2>${sharedTimeline(events)}
       <form method="post" action="/feedback/check/reply" class="stack">${csrfField(req)}<input type="hidden" name="code" value="${code}">${field('Add more information (still anonymous)', html`<textarea name="body" rows="3" required maxlength="4000"></textarea>`)}<div><button class="btn">Send</button></div></form></section>` });
 }
@@ -184,8 +184,8 @@ r.get('/feedback/:id', login, (req, res, next) => {
   const events = db.prepare('SELECT * FROM feedback_events WHERE item_id = ? AND shared = 1 ORDER BY id').all(it.id);
   res.page({ title: it.number, body: html`<p><a href="/feedback">← Help Us Get Better</a></p><h1>${it.title}</h1>
     <p>${sPill(it.status)} <span class="muted">${it.number} · ${it.category} · ${PRIVACY[it.privacy][0]} · sent ${fmtDate(it.created_at)}</span></p>
-    <section class="card"><h2>What you sent</h2><div class="pre">${it.description}</div>${it.proposed_solution ? html`<h3>Suggested solution</h3><div class="pre">${it.proposed_solution}</div>` : ''}${fileList(filesOf(db, it.id))}</section>
-    <section class="card"><h2>Replies and progress</h2>${sharedTimeline(events)}
+    <section class="card"><h2>What You Sent</h2><div class="pre">${it.description}</div>${it.proposed_solution ? html`<h3>Suggested Solution</h3><div class="pre">${it.proposed_solution}</div>` : ''}${fileList(filesOf(db, it.id))}</section>
+    <section class="card"><h2>Replies and Progress</h2>${sharedTimeline(events)}
       ${it.status !== 'Closed' ? html`<form method="post" action="/feedback/${it.id}/reply" class="stack">${csrfField(req)}${field(it.status === 'Additional Information Needed' ? 'Management asked for more information' : 'Add more information', html`<textarea name="body" rows="3" required maxlength="4000"></textarea>`)}<div><button class="btn">Send</button></div></form>` : ''}</section>` });
 });
 r.post('/feedback/:id/reply', login, (req, res, next) => {
@@ -213,8 +213,8 @@ r.get('/admin/suggestions', manage, (req, res) => {
   const rows = db.prepare('SELECT f.*, l.name location_name FROM feedback_items f LEFT JOIN locations l ON l.id = f.location_id ORDER BY f.id DESC').all()
     .filter((x) => canSeeItem(req, x) && (st === 'open' ? x.status !== 'Closed' : x.status === st) && (!path || x.pathway === path));
   res.page({
-    title: 'Help Us Get Better: review', wide: true,
-    body: html`<div class="page-head"><div><h1>Employee suggestions and concerns</h1><p class="muted">${NOT_DISCIPLINE}</p></div><a class="btn" href="/reports#employee-feedback">Reports</a></div>
+    title: 'Help Us Get Better: Review', wide: true,
+    body: html`<div class="page-head"><div><h1>Employee Suggestions and Concerns</h1><p class="muted">${NOT_DISCIPLINE}</p></div><a class="btn" href="/reports#employee-feedback">Reports</a></div>
     <form class="filters" method="get"><select name="status" data-autosubmit aria-label="Status">${options([['open', 'All open'], ...STATUSES.map((s) => [s, s])], st)}</select>
       <select name="pathway" data-autosubmit aria-label="Type">${options([['standard', 'Suggestions and concerns'], ...(has(req, 'feedback.sensitive') ? [['serious', 'Serious workplace concerns']] : [])], path, { blank: 'All types' })}</select><noscript><button class="btn">Apply</button></noscript></form>
     <section class="card">${rows.length ? html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>ID</th><th>Title</th><th>Category</th><th>From</th><th>Location</th><th>Received</th><th>Status</th></tr></thead><tbody>
@@ -241,7 +241,7 @@ r.get('/admin/suggestions/:id', manage, (req, res, next) => {
           <dt>Received</dt><dd>${fmtDateTime(it.created_at)}</dd><dt>Assigned to</dt><dd>${asg ? displayName(asg) : 'Nobody yet'}</dd>
           ${it.recognized_at ? html`<dt>Recognized</dt><dd>${fmtDate(it.recognized_at)}: ${it.recognition_note}</dd>` : ''}
           ${it.implemented_at ? html`<dt>Implemented</dt><dd>${fmtDate(it.implemented_at)}: ${it.implementation_note}</dd>` : ''}</dl>
-        <div class="pre">${it.description}</div>${it.proposed_solution ? html`<h3>Suggested solution</h3><div class="pre">${it.proposed_solution}</div>` : ''}${fileList(filesOf(db, it.id))}
+        <div class="pre">${it.description}</div>${it.proposed_solution ? html`<h3>Suggested Solution</h3><div class="pre">${it.proposed_solution}</div>` : ''}${fileList(filesOf(db, it.id))}
         ${ca.length ? html`<p>Corrective actions: ${ca.map((a) => html`<a href="/compliance/corrective/${a.id}">${a.number}</a> (${a.status}) `)}</p>` : ''}
         <p class="small muted">${NOT_DISCIPLINE}</p></section>
       <section class="card stack"><h2>Respond</h2>

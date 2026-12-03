@@ -1,9 +1,9 @@
 // Crew Central service worker: caches only the app shell (styles, script, icons, offline page).
 // Employee records are never cached on the device. The one exception is the Emergency page (company emergency
 // contacts and approved procedures), kept so it still opens without signal.
-const CACHE = 'cc-shell-v20';
+const CACHE = 'cc-shell-v21';
 const EMERGENCY = 'cc-emergency';
-const SHELL = ['/app.css?v=18', '/app.js?v=5', '/icon.svg', '/crew-central-logo.svg', '/icon-192.png', '/offline.html', '/manifest.webmanifest'];
+const SHELL = ['/app.css?v=19', '/app.js?v=5', '/icon.svg', '/crew-central-logo.svg', '/icon-192.png', '/offline.html', '/manifest.webmanifest'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== EMERGENCY).map((k) => caches.delete(k)))).then(() => self.clients.claim()));

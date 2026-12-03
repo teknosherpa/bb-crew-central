@@ -116,7 +116,7 @@ function empForm(req, u) {
       ${field('Additional departments', html`<select name="extra_departments" multiple size="4">${options(depts.map((d) => [d.id, d.name]), extraD)}</select>`)}
     </div>
     ${u ? '' : field('Permission level', html`<select name="role_id" required>${options(roles.map((x) => [x.id, x.name]), roles.find((x) => x.key === 'crew') ? roles.find((x) => x.key === 'crew').id : null)}</select>`, 'You can only assign levels below your own. Owners can assign any level.')}
-    <fieldset class="box"><legend>Emergency contact</legend><div class="grid-3">
+    <fieldset class="box"><legend>Emergency Contact</legend><div class="grid-3">
       ${field('Name', html`<input name="emergency_name" maxlength="120" value="${v('emergency_name')}">`)}
       ${field('Relationship', html`<input name="emergency_relation" maxlength="60" value="${v('emergency_relation')}">`)}
       ${field('Phone', html`<input name="emergency_phone" type="tel" maxlength="40" value="${v('emergency_phone')}">`)}
@@ -192,7 +192,7 @@ async function emailLink(app, u, kind, token, fallbackBase) {
 }
 
 r.get('/admin/employees/new', perm('employees.manage'), (req, res) => {
-  res.page({ title: 'Add employee', body: html`<h1>Add employee</h1><p class="muted">The employee gets a one-time invitation link to set their own password. Only collect what the business needs.</p>${empForm(req, null)}` });
+  res.page({ title: 'Add Employee', body: html`<h1>Add Employee</h1><p class="muted">The employee gets a one-time invitation link to set their own password. Only collect what the business needs.</p>${empForm(req, null)}` });
 });
 
 r.post('/admin/employees', perm('employees.manage'), (req, res, next) => {
@@ -310,18 +310,18 @@ r.get('/admin/employees/:id', perm('employees.view', 'team.view'), (req, res, ne
         ${t.status === 'active' ? html`<form method="post" action="/admin/employees/${t.id}/reset" class="inline">${csrfField(req)}<button class="btn">Create password reset link</button></form>
           <form method="post" action="/admin/employees/${t.id}/signout" class="inline">${csrfField(req)}<button class="btn" ${confirmAttr('Sign this employee out of every device?')}>Sign out everywhere</button></form>` : ''}
         ${statusActions.length ? html`<form method="post" action="/admin/employees/${t.id}/status" class="stack box">
-          ${csrfField(req)}<h3>Change account status</h3>
+          ${csrfField(req)}<h3>Change Account Status</h3>
           ${field('New status', html`<select name="to_status" required>${options(statusActions, null, { blank: 'Choose…' })}</select>`)}
           ${field('Separation date (when deactivating)', html`<input type="date" name="separation_date" value="${pacificToday()}">`)}
           ${field('Reason (required)', html`<input name="reason" required maxlength="300">`, 'Recorded permanently in the account history.')}
           <button class="btn" ${confirmAttr('Change this account\'s status?')}>Change status</button></form>` : ''}
         ${assignable.length ? html`<form method="post" action="/admin/employees/${t.id}/role" class="stack box">
-          ${csrfField(req)}<h3>Permission level</h3>
+          ${csrfField(req)}<h3>Permission Level</h3>
           ${field('Level', html`<select name="role_id">${options(assignable.map((x) => [x.id, x.name]), t.role_id)}</select>`)}
           ${field('Reason (required)', html`<input name="reason" required maxlength="300">`)}
           <button class="btn" ${confirmAttr('Change this employee\'s permission level?')}>Change level</button></form>` : ''}`
         : html`<p class="muted small">${self ? 'You cannot change your own status or permission level. Another authorized person must do it.' : 'You do not have authority to change this account.'}</p>`}
-        ${req.user.isOwner && t.email !== 'deleted-employee@invalid' ? html`<form method="post" action="/admin/employees/${t.id}/number" class="stack box">${csrfField(req)}<h3>Employee number</h3>
+        ${req.user.isOwner && t.email !== 'deleted-employee@invalid' ? html`<form method="post" action="/admin/employees/${t.id}/number" class="stack box">${csrfField(req)}<h3>Employee Number</h3>
           ${field('Employee number', html`<input name="employee_number" required maxlength="20" pattern="[A-Za-z0-9_-]{1,20}" value="${t.employee_number}">`, 'Letters, numbers and dashes, up to 20 characters. Each employee needs a different number.')}
           ${field('Reason (optional)', html`<input name="reason" maxlength="300">`)}
           <div><button class="btn">Save number</button></div></form>` : ''}
@@ -331,12 +331,12 @@ r.get('/admin/employees/:id', perm('employees.view', 'team.view'), (req, res, ne
             ${field(`Type their full legal name to confirm: ${t.legal_name}`, html`<input name="confirm_name" required maxlength="120" autocomplete="off">`)}
             ${field('Reason (required)', html`<input name="reason" required maxlength="300" placeholder="For example: test account">`)}
             <div><button class="btn btn-danger">Permanently delete</button></div></form></details>` : ''}
-        <h3>Status history</h3><ul class="plain">${status.map((h) => html`<li>${fmtDateTime(h.changed_at)}: ${STATUS_LABEL[h.from_status] || 'New'} → <b>${STATUS_LABEL[h.to_status]}</b>${h.reason ? ` · “${h.reason}”` : ''} <span class="muted small">by ${h.by_name || 'System'}</span></li>`)}</ul>
-        <h3>Permission level history</h3><ul class="plain">${roles.map((h) => html`<li>${fmtDateTime(h.changed_at)}: ${h.from_name || 'New'} → <b>${h.to_name}</b>${h.reason ? ` · “${h.reason}”` : ''} <span class="muted small">by ${h.by_name || 'System'}</span></li>`)}</ul>
+        <h3>Status History</h3><ul class="plain">${status.map((h) => html`<li>${fmtDateTime(h.changed_at)}: ${STATUS_LABEL[h.from_status] || 'New'} → <b>${STATUS_LABEL[h.to_status]}</b>${h.reason ? ` · “${h.reason}”` : ''} <span class="muted small">by ${h.by_name || 'System'}</span></li>`)}</ul>
+        <h3>Permission Level History</h3><ul class="plain">${roles.map((h) => html`<li>${fmtDateTime(h.changed_at)}: ${h.from_name || 'New'} → <b>${h.to_name}</b>${h.reason ? ` · “${h.reason}”` : ''} <span class="muted small">by ${h.by_name || 'System'}</span></li>`)}</ul>
       </section>
     </div>
     ${has('training.manage') ? (() => { const T = require('../training'); const en = T.myEnrollments(req.app.locals.db, t.id); const certs = req.app.locals.db.prepare("SELECT * FROM certifications WHERE user_id = ? AND status = 'active' ORDER BY name").all(t.id); const ob = T.onboardingState(req.app.locals.db, t.id);
-      return html`<section class="card"><h2>Training and certifications</h2>${ob ? html`<p>Onboarding: <a href="/admin/training/onboarding/${t.id}">${ob.n} of ${ob.total} done</a>${ob.completed_at ? ` · completed ${fmtDate(ob.completed_at)}` : ''}</p>` : ''}
+      return html`<section class="card"><h2>Training and Certifications</h2>${ob ? html`<p>Onboarding: <a href="/admin/training/onboarding/${t.id}">${ob.n} of ${ob.total} done</a>${ob.completed_at ? ` · completed ${fmtDate(ob.completed_at)}` : ''}</p>` : ''}
         ${en.length ? html`<ul class="list">${en.map((e) => html`<li>${e.title} ${T.pill(e.st)}${e.st.completion ? html` <span class="small muted">${fmtDate(e.st.completion.completed_on)}</span>` : ''}</li>`)}</ul>` : empty('No training assigned.')}
         ${certs.length ? html`<h3>Certifications</h3><ul class="plain">${certs.map((c) => html`<li>${c.name}${c.expires_date ? ` · expires ${fmtDate(c.expires_date)}` : ''}</li>`)}</ul>` : ''}</section>`; })() : ''}
     <section class="card"><h2>Acknowledgments</h2>
@@ -345,9 +345,9 @@ r.get('/admin/employees/:id', perm('employees.view', 'team.view'), (req, res, ne
         : empty('No announcements have required this employee\'s acknowledgment.')}
     </section>
     <div class="cols">
-      <section class="card"><h2>Correction requests</h2>${corr.length ? html`<ul class="plain">${corr.map((c) => html`<li>${statusPill(c.status)} ${(CORRECTABLE.find((x) => x[0] === c.field) || [, c.field])[1]}: “${c.current_value || ''}” → “${c.requested_value}” <span class="muted small">${fmtDate(c.created_at)}</span></li>`)}</ul>` : empty('None.')}
+      <section class="card"><h2>Correction Requests</h2>${corr.length ? html`<ul class="plain">${corr.map((c) => html`<li>${statusPill(c.status)} ${(CORRECTABLE.find((x) => x[0] === c.field) || [, c.field])[1]}: “${c.current_value || ''}” → “${c.requested_value}” <span class="muted small">${fmtDate(c.created_at)}</span></li>`)}</ul>` : empty('None.')}
         ${has('corrections.review') && corr.some((c) => c.status === 'pending') ? html`<a class="btn btn-sm" href="/admin/corrections">Review pending requests</a>` : ''}</section>
-      ${notes ? html`<section class="card confidential"><h2>Confidential management notes</h2>
+      ${notes ? html`<section class="card confidential"><h2>Confidential Management Notes</h2>
         <p class="muted small">Visible only to people with confidential-records permission. Notes cannot be edited or deleted once saved.</p>
         <form method="post" action="/admin/employees/${t.id}/notes" class="stack">${csrfField(req)}<textarea name="body" rows="3" required maxlength="4000" aria-label="New note"></textarea><button class="btn">Add note</button></form>
         ${notes.length ? html`<ul class="plain">${notes.map((n) => html`<li><div class="muted small">${fmtDateTime(n.created_at)} · ${n.author}</div>${n.body}</li>`)}</ul>` : ''}
@@ -358,7 +358,7 @@ r.get('/admin/employees/:id', perm('employees.view', 'team.view'), (req, res, ne
 
 r.get('/admin/employees/:id/edit', perm('employees.manage'), (req, res, next) => {
   let t; try { t = loadTarget(req, req.params.id); assertCanManage(req, t); } catch (e) { return next(e); }
-  res.page({ title: 'Edit employee', body: html`<h1>Edit ${displayName(t)}</h1>${empForm(req, t)}` });
+  res.page({ title: 'Edit Employee', body: html`<h1>Edit ${displayName(t)}</h1>${empForm(req, t)}` });
 });
 
 r.post('/admin/employees/:id/edit', perm('employees.manage'), (req, res, next) => {
@@ -539,16 +539,16 @@ r.get('/admin/corrections', perm('corrections.review'), (req, res) => {
   const done = db.prepare(`SELECT c.*, u.legal_name, u.preferred_name, u.employee_number, rv.legal_name reviewer FROM correction_requests c JOIN users u ON u.id = c.user_id LEFT JOIN users rv ON rv.id = c.reviewed_by WHERE c.status <> 'pending' ORDER BY c.reviewed_at DESC LIMIT 100`).all();
   const label = (f) => (CORRECTABLE.find((x) => x[0] === f) || [, f])[1];
   res.page({
-    title: 'Correction requests', wide: true,
-    body: html`<h1>Employee correction requests</h1>
-    <section class="card"><h2>Waiting for review</h2>${pending.length ? html`<div class="stack">${pending.map((c) => html`<div class="box">
+    title: 'Correction Requests', wide: true,
+    body: html`<h1>Employee Correction Requests</h1>
+    <section class="card"><h2>Waiting for Review</h2>${pending.length ? html`<div class="stack">${pending.map((c) => html`<div class="box">
       <b>${displayName(c)}</b> <span class="muted small">${empNo(c.employee_number, '', ' · ')}${fmtDateTime(c.created_at)}</span>
       <div>${label(c.field)}: <span class="muted">“${c.current_value || 'blank'}”</span> → <b>“${c.requested_value}”</b></div>${c.reason ? html`<div class="small">Note: ${c.reason}</div>` : ''}
       <form method="post" action="/admin/corrections/${c.id}" class="row-form">${csrfField(req)}
         <input name="review_note" placeholder="Note to employee (required if denying)" maxlength="300" aria-label="Review note">
         ${c.field === 'other' ? html`<button class="btn" name="decision" value="approved">Mark resolved</button>` : html`<button class="btn btn-primary" name="decision" value="approved" ${confirmAttr('Apply this change to the employee record?')}>Approve and apply</button>`}
         <button class="btn" name="decision" value="denied">Deny</button></form></div>`)}</div>` : empty('No pending requests.')}</section>
-    <section class="card"><h2>Recently reviewed</h2>${done.length ? html`<ul class="plain">${done.map((c) => html`<li>${statusPill(c.status)} ${displayName(c)}: ${label(c.field)} → “${c.requested_value}” <span class="muted small">by ${c.reviewer} ${fmtDateTime(c.reviewed_at)}</span></li>`)}</ul>` : empty('None yet.')}</section>`,
+    <section class="card"><h2>Recently Reviewed</h2>${done.length ? html`<ul class="plain">${done.map((c) => html`<li>${statusPill(c.status)} ${displayName(c)}: ${label(c.field)} → “${c.requested_value}” <span class="muted small">by ${c.reviewer} ${fmtDateTime(c.reviewed_at)}</span></li>`)}</ul>` : empty('None yet.')}</section>`,
   });
 });
 

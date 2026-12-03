@@ -111,8 +111,8 @@ r.get('/admin/announcements', manage, (req, res) => {
     FROM announcements a JOIN announcement_versions v ON v.announcement_id = a.id AND v.version = a.current_version
     ${w.length ? 'WHERE ' + w.join(' AND ') : ''} ORDER BY a.id DESC LIMIT 300`).all(...p);
   res.page({
-    title: 'Manage announcements', wide: true,
-    body: html`<div class="page-head"><h1>Manage announcements</h1><div class="btn-row"><a class="btn" href="/reports/announcement-history">Reports</a><a class="btn btn-primary" href="/admin/announcements/new">New announcement</a></div></div>
+    title: 'Manage Announcements', wide: true,
+    body: html`<div class="page-head"><h1>Manage Announcements</h1><div class="btn-row"><a class="btn" href="/reports/announcement-history">Reports</a><a class="btn btn-primary" href="/admin/announcements/new">New announcement</a></div></div>
     <form class="filters" method="get">
       <input name="q" value="${q}" placeholder="Search title, text or ID" aria-label="Search">
       <select name="status" aria-label="Status">${options([['draft', 'Draft'], ['scheduled', 'Scheduled'], ['published', 'Published'], ['archived', 'Archived']], st, { blank: 'Any status' })}</select>
@@ -154,7 +154,7 @@ function annForm(req, a, aud) {
       ${published && a.requires_ack ? html`<input type="hidden" name="requires_ack" value="1"><small class="hint">Acknowledgment can't be turned off after publication, so the record stays complete.</small>` : ''}
       ${field('Acknowledge by (optional, Pacific time)', html`<input type="datetime-local" name="ack_due" value="${a ? utcToPacificLocal(a.ack_due_at) : ''}">`, 'After this, unacknowledged items show as Overdue.')}
     </fieldset>
-    <fieldset class="box"><legend>Who should receive it?</legend>
+    <fieldset class="box"><legend>Who Should Receive It?</legend>
       ${published ? html`<p class="small">Recipients were fixed when this was published. Use “Add newly matching employees” on the announcement page to include people hired since.</p>` : html`
       <div class="radio-row" data-audience>
         ${[['all', 'Everyone'], ['locations', 'Specific locations'], ['departments', 'Specific departments'], ['users', 'Selected employees']].map(([v, l]) => html`<label class="check"><input type="radio" name="audience_type" value="${v}" ${(a ? a.audience_type : 'all') === v ? 'checked' : ''}> ${l}</label>`)}
@@ -163,7 +163,7 @@ function annForm(req, a, aud) {
       <div class="aud-pick" data-for="departments">${field('Departments', html`<select name="departments" multiple size="6">${options(depts.map((d) => [d.id, d.name]), sel('department'))}</select>`)}</div>
       <div class="aud-pick" data-for="users">${field('Employees', html`<select name="users" multiple size="8">${options(users.map((u) => [u.id, `${displayName(u)}${empNo(u.employee_number, ' (', ')')}`]), sel('user'))}</select>`, 'Hold Ctrl (Windows) or ⌘ (Mac) to choose several.')}</div>`}
     </fieldset>
-    ${published ? html`<fieldset class="box"><legend>About this change</legend>
+    ${published ? html`<fieldset class="box"><legend>About This Change</legend>
       ${field('What changed and why?', html`<input name="change_note" required maxlength="300">`, 'The original version is kept exactly as it was. This note is saved with the new version.')}
       ${a.requires_ack ? html`<label class="check"><input type="checkbox" name="reack" value="1"> This is a meaningful change. Everyone must acknowledge the new version.</label>
         <small class="hint">Leave unticked for typo fixes. Existing acknowledgments then remain tied to the version people actually read.</small>` : ''}
@@ -201,7 +201,7 @@ function saveAudience(db, id, type, refs) {
 }
 
 r.get('/admin/announcements/new', manage, (req, res) => {
-  res.page({ title: 'New announcement', body: html`<h1>New announcement</h1>${annForm(req, null, null)}` });
+  res.page({ title: 'New Announcement', body: html`<h1>New Announcement</h1>${annForm(req, null, null)}` });
 });
 
 r.post('/admin/announcements', manage, (req, res, next) => {
@@ -275,7 +275,7 @@ r.get('/admin/announcements/:id', manage, (req, res, next) => {
         <a class="btn btn-sm" href="/reports/ack-report/download?format=xlsx&announcement=${a.id}">Export Excel</a>
         <a class="btn btn-sm" href="/reports/announcement-versions?announcement=${a.id}">Version history report</a></div>
       </section>
-      <section class="card"><h2>Current text</h2><div class="ann-body">${paragraphs(a.body)}</div>${attachList(attachmentsOf(db, a.id))}</section>
+      <section class="card"><h2>Current Text</h2><div class="ann-body">${paragraphs(a.body)}</div>${attachList(attachmentsOf(db, a.id))}</section>
     </div>
     <section class="card"><h2>Recipients</h2>
       ${recips.length ? html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Employee</th><th>Location</th><th>First viewed</th>${a.requires_ack ? html`<th>Acknowledgment</th>` : ''}</tr></thead><tbody>
@@ -285,10 +285,10 @@ r.get('/admin/announcements/:id', manage, (req, res, next) => {
       </tbody></table></div>` : empty(a.status === 'draft' || a.status === 'scheduled' ? 'Recipients are fixed when the announcement is published.' : 'No recipients matched the audience.')}
     </section>
     <div class="cols">
-      <section class="card"><h2>Version history</h2><p class="small muted">Every version is kept exactly as published. Acknowledgments are tied to the version the employee read.</p>
+      <section class="card"><h2>Version History</h2><p class="small muted">Every version is kept exactly as published. Acknowledgments are tied to the version the employee read.</p>
         <ul class="plain">${versions.map((v) => html`<li><b>v${v.version}</b> · ${fmtDateTime(v.created_at)} · ${v.legal_name}${v.change_note ? html` · <i>${v.change_note}</i>` : ''}
           <details><summary>Show text</summary><div class="ann-body"><h3>${v.title}</h3>${paragraphs(v.body)}</div></details></li>`)}</ul></section>
-      <section class="card"><h2>Reminders sent</h2>${reminders.length ? html`<ul class="plain">${reminders.map((x) => html`<li>${fmtDateTime(x.sent_at)} · ${x.recipient_count} people · by ${x.legal_name}</li>`)}</ul>` : empty('No reminders sent.')}</section>
+      <section class="card"><h2>Reminders Sent</h2>${reminders.length ? html`<ul class="plain">${reminders.map((x) => html`<li>${fmtDateTime(x.sent_at)} · ${x.recipient_count} people · by ${x.legal_name}</li>`)}</ul>` : empty('No reminders sent.')}</section>
     </div>`,
   });
 });
@@ -298,7 +298,7 @@ r.get('/admin/announcements/:id/edit', manage, (req, res, next) => {
   const a = getAnn(db, req.params.id);
   if (!a || a.status === 'archived') return next(new HttpError(404, 'Announcement not found or archived.'));
   const aud = db.prepare('SELECT * FROM announcement_audience WHERE announcement_id = ?').all(a.id);
-  res.page({ title: 'Edit announcement', body: html`<h1>Edit ${a.number}</h1>${annForm(req, a, aud)}` });
+  res.page({ title: 'Edit Announcement', body: html`<h1>Edit ${a.number}</h1>${annForm(req, a, aud)}` });
 });
 
 r.post('/admin/announcements/:id/edit', manage, (req, res, next) => {

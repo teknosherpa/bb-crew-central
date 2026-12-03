@@ -453,3 +453,7 @@ tr.dragging .drag-handle{cursor:grabbing}
   .eq-line > div:first-child { align-self: center; }
   .eq-line > .check { padding-bottom: 10px; }
 }
+/* Emergency procedure icons */
+.proc-ico { width: 26px; height: 26px; color: var(--crit); flex: none; }
+.proc-link { display: inline-flex; align-items: center; gap: 8px; }
+.proc-link .proc-ico { width: 20px; height: 20px; }

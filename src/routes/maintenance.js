@@ -57,8 +57,8 @@ r.get('/maintenance', login, (req, res) => {
   const { db } = req.app.locals;
   const rows = db.prepare('SELECT m.*, v.unit_number FROM maintenance_requests m LEFT JOIN vehicles v ON v.id = m.vehicle_id WHERE m.submitted_by = ? ORDER BY m.id DESC LIMIT 50').all(req.user.id);
   res.page({
-    title: 'Maintenance requests',
-    body: html`<div class="page-head"><h1>Maintenance requests</h1><div class="btn-row">${req.user.permissions.has('maintenance.manage') ? html`<a class="btn" href="/admin/maintenance">Maintenance queue</a>` : ''}<a class="btn btn-primary" href="/maintenance/new">Report a problem</a></div></div>
+    title: 'Maintenance Requests',
+    body: html`<div class="page-head"><h1>Maintenance Requests</h1><div class="btn-row">${req.user.permissions.has('maintenance.manage') ? html`<a class="btn" href="/admin/maintenance">Maintenance queue</a>` : ''}<a class="btn btn-primary" href="/maintenance/new">Report a problem</a></div></div>
     ${rows.length ? html`<ul class="plain">${rows.map((m) => html`<li><a href="/maintenance/${m.id}">${m.number}</a> ${m.unit_number ? `Unit ${m.unit_number} · ` : m.subject_text ? `${m.subject_text} · ` : ''}${m.category} ${pill(m.status)} ${m.priority !== 'Routine' ? prioPill(m.priority) : ''}<div class="small muted">${fmtDateTime(m.created_at)}</div></li>`)}</ul>` : empty('You have not reported any problems.')}`,
   });
 });
@@ -69,8 +69,8 @@ r.get('/maintenance/new', login, (req, res) => {
   const locs = db.prepare("SELECT id, name FROM locations WHERE status = 'active' ORDER BY name").all();
   const veh = Number(req.query.vehicle) || null;
   res.page({
-    title: 'Report a problem',
-    body: html`<h1>Report a maintenance problem</h1>
+    title: 'Report a Problem',
+    body: html`<h1>Report a Maintenance Problem</h1>
     <form method="post" enctype="multipart/form-data" action="/maintenance" class="card stack form-fill" data-autosave="maint-new">${csrfField(req)}<input type="hidden" name="client_token" value="${randomToken(18)}">
       ${field('What needs attention?', html`<select name="subject_type">${options(SUBJECTS, veh ? 'vehicle' : 'vehicle')}</select>`)}
       <div class="ff" data-show-field="subject_type" data-show-value="vehicle">${field('Vehicle', html`<select name="vehicle_id">${options(vs.map((v) => [v.id, `Unit ${v.unit_number} · ${v.name}`]), veh, { blank: 'Choose…' })}</select>`)}</div>
@@ -144,11 +144,11 @@ r.get('/maintenance/:id', login, (req, res, next) => {
       <dl class="kv"><dt>Reported by</dt><dd>${m.sub_legal ? displayName({ legal_name: m.sub_legal, preferred_name: m.sub_pref }) : ''} · ${fmtDateTime(m.created_at)}</dd><dt>Discovered</dt><dd>${fmtDate(m.discovered_date)}</dd><dt>Location</dt><dd>${m.location_name || ''}</dd>
         ${m.source_type === 'inspection' ? html`<dt>From inspection</dt><dd><a href="/inspections/${m.source_id}">View inspection</a></dd>` : ''}</dl>
       ${files.length ? html`<h3>Files</h3><ul class="plain">${files.map((f) => html`<li><a href="/files/${f.id}" target="_blank" rel="noopener">${f.original_name}</a> <span class="muted small">${fileLabel[f.purpose] || ''} · ${fmtDateTime(f.uploaded_at)}</span></li>`)}</ul>` : ''}</section>
-      <section class="card"><h2>Repair details</h2><dl class="kv"><dt>Assigned to</dt><dd>${m.asg_legal ? displayName({ legal_name: m.asg_legal, preferred_name: m.asg_pref }) : 'Unassigned'}</dd>
+      <section class="card"><h2>Repair Details</h2><dl class="kv"><dt>Assigned to</dt><dd>${m.asg_legal ? displayName({ legal_name: m.asg_legal, preferred_name: m.asg_pref }) : 'Unassigned'}</dd>
         <dt>Scheduled</dt><dd>${fmtDate(m.scheduled_date) || '—'}</dd><dt>Vendor</dt><dd>${m.vendor || '—'}</dd>
         ${mgr ? html`<dt>Parts</dt><dd>${dollars(m.parts_cents) || '—'}</dd><dt>Labor</dt><dd>${dollars(m.labor_cents) || '—'}</dd>` : ''}
         <dt>Completed</dt><dd>${fmtDateTime(m.completed_at) || '—'}</dd></dl>
-        ${records.length ? html`<h3>Work recorded</h3><ul class="plain">${records.map((x) => html`<li>${fmtDate(x.performed_date)} · ${x.work}${x.verification ? ` · Verified: ${x.verification}` : ''}</li>`)}</ul>` : ''}</section></div>
+        ${records.length ? html`<h3>Work Recorded</h3><ul class="plain">${records.map((x) => html`<li>${fmtDate(x.performed_date)} · ${x.work}${x.verification ? ` · Verified: ${x.verification}` : ''}</li>`)}</ul>` : ''}</section></div>
     ${mgr ? html`<section class="card stack"><h2>Manage</h2>
       <form method="post" action="/maintenance/${m.id}/update" class="stack">${csrfField(req)}
         <div class="grid-3">${field('Status', html`<select name="status">${options(STATUSES, m.status)}</select>`)}${field('Priority', html`<select name="priority">${options(PRIORITIES, m.priority)}</select>`)}
@@ -251,7 +251,7 @@ r.get('/admin/maintenance', perm('maintenance.manage', 'fleet.view'), (req, res)
   res.page({
     title: 'Maintenance', wide: true,
     body: html`<p><a href="/admin/fleet">← Fleet</a></p><div class="page-head"><h1>Maintenance</h1><div class="btn-row"><a class="btn" href="/reports/maintenance-requests">Reports</a><a class="btn btn-primary" href="/maintenance/new">New request</a></div></div>
-    ${pm.length ? html`<section class="card"><h2>Preventative maintenance due soon or overdue</h2><ul class="plain">${pm.map((x) => { const od = (x.next_date && x.next_date < today) || (x.next_mileage && x.mileage >= x.next_mileage); return html`<li>${od ? pill('Overdue', 'critical') : pill('Due soon', 'important')} <a href="/admin/fleet/${x.vehicle_id}">Unit ${x.unit_number}</a>: ${x.name} · ${[x.next_date && fmtDate(x.next_date), x.next_mileage && `${x.next_mileage.toLocaleString()} mi (now ${x.mileage !== null ? x.mileage.toLocaleString() : '?'})`].filter(Boolean).join(' or ')}</li>`; })}</ul></section>` : ''}
+    ${pm.length ? html`<section class="card"><h2>Preventative Maintenance Due Soon or Overdue</h2><ul class="plain">${pm.map((x) => { const od = (x.next_date && x.next_date < today) || (x.next_mileage && x.mileage >= x.next_mileage); return html`<li>${od ? pill('Overdue', 'critical') : pill('Due soon', 'important')} <a href="/admin/fleet/${x.vehicle_id}">Unit ${x.unit_number}</a>: ${x.name} · ${[x.next_date && fmtDate(x.next_date), x.next_mileage && `${x.next_mileage.toLocaleString()} mi (now ${x.mileage !== null ? x.mileage.toLocaleString() : '?'})`].filter(Boolean).join(' or ')}</li>`; })}</ul></section>` : ''}
     <form class="filters" method="get"><select name="status" aria-label="Status">${options([['open', 'Open'], ['all', 'All'], ...STATUSES], st)}</select>
       <label class="check"><input type="checkbox" name="mine" value="1" ${req.query.mine === '1' ? 'checked' : ''}> Assigned to me</label><button class="btn">Filter</button></form>
     ${rows.length ? html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Request</th><th>What</th><th>Priority</th><th>Status</th><th>Reported by</th><th>Assigned</th><th>Opened</th></tr></thead><tbody>

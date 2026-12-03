@@ -40,7 +40,7 @@ r.get('/compliance', perm(...VIEW), (req, res) => {
     body: html`${head(req, 'dash', 'UTC Audit & Compliance Center', html`${has(req, 'audits.manage') ? html`<a class="btn btn-primary btn-lg" href="/compliance/packages/new">Generate UTC Audit Package</a><a class="btn" href="/compliance/audits/new">Open audit case</a>` : ''}`)}
     <div class="flash flash-info"><b>Internal documentation tool.</b> ${C.DISCLAIMER}</div>
     ${d.suggested ? html`<div class="flash flash-error"><b>${d.suggested} suggested requirement${d.suggested > 1 ? 's are' : ' is'} switched off until ownership confirms ${d.suggested > 1 ? 'they apply' : 'it applies'}.</b> <a href="/compliance/requirements">Review requirements</a></div>` : ''}
-    <section class="card"><h2>Record status</h2>
+    <section class="card"><h2>Record Status</h2>
       <div class="status-strip">${C.STATUSES.map((s) => html`<a href="/compliance/gaps${['Missing', 'Incomplete', 'Expired', 'Pending Verification'].includes(s) ? `?status=${encodeURIComponent(s)}` : ''}" class="status-cell">${C.statusPill(s)}<b>${d.counts[s]}</b></a>`)}</div>
       <p class="small muted">Counts cover regulatory library documents, driver qualification records and every open gap found by the active requirements. Not Applicable includes switched-off requirements and documented exceptions.</p></section>
     <section class="tiles">
@@ -62,14 +62,14 @@ r.get('/compliance', perm(...VIEW), (req, res) => {
       ${tile('Active preservation holds', d.holds, '/compliance/holds')}
     </section>
     <div class="cols">
-      <section class="card"><h2>Upcoming regulatory deadlines</h2>
+      <section class="card"><h2>Upcoming Regulatory Deadlines</h2>
         ${d.deadlines.length ? html`<ul class="plain">${d.deadlines.map((x) => html`<li><span class="${x.due < pacificToday() ? 'txt-critical' : ''}">${fmtDate(x.due)}</span> · <a href="${x.link}">${x.label}</a></li>`)}</ul>` : empty('Nothing due in the next 30 days.')}
         <a href="/compliance/renewals">Full renewal calendar →</a></section>
-      <section class="card"><h2>Open audit cases</h2>
+      <section class="card"><h2>Open Audit Cases</h2>
         ${d.cases.length ? html`<ul class="plain">${d.cases.map((c) => html`<li>${c.practice ? pill('PRACTICE', 'muted') : ''} <a href="/compliance/audits/${c.id}">${c.number} ${c.name}</a> · ${c.authority} · ${pill(c.status, 'info')}${c.deadline ? html` · due ${fmtDate(c.deadline)}` : ''}</li>`)}</ul>` : empty('No open regulatory requests.')}
         ${has(req, 'audits.manage') ? html`<a href="/compliance/audits">All audit cases →</a>` : ''}</section>
     </div>
-    <section class="card"><h2>Find any record</h2>
+    <section class="card"><h2>Find Any Record</h2>
       <p class="small">Every module can be searched and downloaded without help from a developer. Each report has PDF, Excel and CSV downloads; record files are ZIP packages.</p>
       <ul class="link-grid">
         <li><a href="/reports#employees">Employees and rosters</a></li><li><a href="/compliance/drivers">Driver qualification files</a></li><li><a href="/reports#fleet">Vehicles and retired vehicles</a></li>
@@ -91,7 +91,7 @@ r.get('/compliance/gaps', perm('compliance.view'), (req, res) => {
   const snaps = db.prepare('SELECT s.*, u.legal_name, u.preferred_name FROM gap_snapshots s JOIN users u ON u.id = s.created_by ORDER BY s.id DESC LIMIT 5').all();
   const qs = new URLSearchParams(Object.entries({ location: loc || '' }).filter(([, v]) => v)).toString();
   res.page({
-    title: 'Compliance gap analysis', wide: true,
+    title: 'Compliance Gap Analysis', wide: true,
     body: html`${head(req, 'gaps', 'Compliance gap analysis', html`<a class="btn" href="/reports/compliance-gaps?run=1${qs ? `&${qs}` : ''}">Download gap report</a>`)}
     <p class="muted">Each line is an expected record that is missing, expired, incomplete or waiting for verification, based on the <a href="/compliance/requirements">requirements management has switched on</a>. Nothing here creates or back-fills records. Fix the underlying record, open a corrective action, or document why the item does not apply.</p>
     <form class="filters" method="get">
@@ -123,7 +123,7 @@ r.get('/compliance/gaps', perm('compliance.view'), (req, res) => {
             ${has(req, 'compliance.manage') && g.exception ? html`<form method="post" action="/compliance/exceptions/${g.exception.id}/revoke" class="inline">${csrfField(req)}<input type="hidden" name="back" value="${req.originalUrl}"><input name="revoke_reason" required maxlength="300" placeholder="Why revoke?"><button class="btn btn-sm">Revoke</button></form>` : ''}</td></tr>`)}
         </tbody></table></div>${rows.length > 400 ? html`<p class="small">Showing 400 of ${rows.length}. The downloadable gap report has every line.</p>` : ''}` : empty(showExc ? 'No documented exceptions.' : 'No open gaps for the active requirements. This does not by itself mean the company is compliant.')}
     </section>
-    ${has(req, 'compliance.manage') ? html`<section class="card"><h2>Save a snapshot</h2><p class="small">Saves the current list of gaps exactly as shown now, so you can later show what was outstanding on this date.</p>
+    ${has(req, 'compliance.manage') ? html`<section class="card"><h2>Save a Snapshot</h2><p class="small">Saves the current list of gaps exactly as shown now, so you can later show what was outstanding on this date.</p>
       <form method="post" action="/compliance/gaps/snapshot" class="row-form">${csrfField(req)}<input name="note" maxlength="200" placeholder="Note (optional), e.g. Quarterly internal review"><button class="btn">Save snapshot</button></form>
       ${snaps.length ? html`<ul class="plain small">${snaps.map((s) => html`<li>${s.number} · ${fmtDateTime(s.created_at)} · ${displayName(s)} · ${s.open_count} open of ${s.total_count}${s.note ? ` · ${s.note}` : ''} · <a href="/reports/gap-snapshot?snapshot=${s.id}&run=1">View</a></li>`)}</ul>` : ''}</section>` : ''}
     ${disclaimer}`,
@@ -210,7 +210,7 @@ r.get('/compliance/requirements', perm('compliance.view'), (req, res) => {
   const counts = new Map(); for (const g of C.gaps(db)) if (!g.exception) counts.set(g.req_id, (counts.get(g.req_id) || 0) + 1);
   const manage = has(req, 'compliance.manage');
   res.page({
-    title: 'Compliance requirements', wide: true,
+    title: 'Compliance Requirements', wide: true,
     body: html`${head(req, 'reqs', 'Compliance requirements', manage ? html`<a class="btn btn-primary" href="/compliance/requirements/new">Add requirement</a>` : '')}
     <p class="muted">Requirements tell the gap analysis which records BackBreakersNW expects to have. Ownership decides which ones apply, based on the company's operating authority, vehicles and policies. Suggested requirements stay switched off until someone confirms them; nothing regulatory is assumed.</p>
     <section class="card"><div class="tbl-wrap"><table class="tbl small"><thead><tr><th>ID</th><th>Requirement</th><th>What it checks</th><th>Detail</th><th>Basis</th><th>Responsible</th><th>Status</th><th>Open gaps</th></tr></thead><tbody>
@@ -239,7 +239,7 @@ function reqForm(req, q, action) {
   </form>`;
 }
 r.get('/compliance/requirements/new', perm('compliance.manage'), (req, res) => {
-  res.page({ title: 'Add requirement', body: html`${head(req, 'reqs', 'Add a compliance requirement')}${reqForm(req, {}, '/compliance/requirements')}` });
+  res.page({ title: 'Add Requirement', body: html`${head(req, 'reqs', 'Add a compliance requirement')}${reqForm(req, {}, '/compliance/requirements')}` });
 });
 r.get('/compliance/requirements/:id', perm('compliance.manage'), (req, res, next) => {
   const q = req.app.locals.db.prepare('SELECT * FROM compliance_requirements WHERE id = ?').get(Number(req.params.id));
@@ -291,7 +291,7 @@ r.get('/compliance/library', perm('documents.regulatory'), (req, res) => {
       pending: docs.filter((d) => d.verification_status === 'pending').length, verified: docs.filter((d) => d.verification_status === 'verified').length, req: reqCats.get(cat) };
   });
   res.page({
-    title: 'Regulatory document library', wide: true,
+    title: 'Regulatory Document Library', wide: true,
     body: html`${head(req, 'library', 'Regulatory document library', html`<a class="btn btn-primary" href="/admin/documents/new">Upload document</a><a class="btn" href="/admin/documents/download?library=regulatory&versions=all">Download entire library (ZIP)</a>`)}
     <p class="muted">Each regulatory document keeps its issuing organization, reference number, effective and expiration dates, location, employee or vehicle, verification and every earlier version. Use <a href="/compliance/requirements">requirements</a> to say which categories apply to BackBreakersNW.</p>
     <section class="card"><div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Category</th><th>Required?</th><th>On file</th><th>Verified</th><th>Pending verification</th><th>Expiring soon</th><th>Expired</th><th></th></tr></thead><tbody>
@@ -313,7 +313,7 @@ r.get('/compliance/renewals', perm('compliance.view'), (req, res) => {
   const hist = db.prepare('SELECT h.*, u.legal_name, u.preferred_name FROM renewal_completions h LEFT JOIN users u ON u.id = h.completed_by ORDER BY h.id DESC LIMIT 10').all();
   const months = [...new Set(rows.map((x) => x.due.slice(0, 7)))];
   res.page({
-    title: 'Renewal calendar', wide: true,
+    title: 'Renewal Calendar', wide: true,
     body: html`${head(req, 'renewals', 'Regulatory renewal calendar', html`${manage ? html`<a class="btn btn-primary" href="/compliance/renewals/items/new">Add renewal item</a>` : ''}<a class="btn" href="/reports/renewal-calendar?run=1">Download calendar</a>`)}
     <p class="muted">Operating authority, insurance, registrations, annual inspections, driver licenses and medical certificates, certifications, refresher training and anything else you add. Reminders go to the responsible person on this schedule: <b>${C.settingsOf(db).compliance_reminder_days}</b> days (negative = after expiration). Documents use their own reminder settings.</p>
     <form class="filters" method="get">
@@ -327,7 +327,7 @@ r.get('/compliance/renewals', perm('compliance.view'), (req, res) => {
         <td>${manage && !x.fixed_resp ? html`<form method="post" action="/compliance/renewals/assign" class="inline">${csrfField(req)}<input type="hidden" name="entity_type" value="${x.entity_type}"><input type="hidden" name="entity_id" value="${x.entity_id}"><input type="hidden" name="kind" value="${x.kind}">
           <select name="user_id" aria-label="Responsible" data-autosubmit>${options(people, x.responsible_id, { blank: 'Not assigned' })}</select><noscript><button class="btn btn-sm">Save</button></noscript></form>` : x.responsible || html`<span class="muted">Not assigned</span>`}</td></tr>`)}
       </tbody></table></div></section>`) : html`<section class="card">${empty('Nothing with an expiration date in this window.')}</section>`}
-    <section class="card"><h2>Recent renewals completed</h2>${hist.length ? html`<ul class="plain small">${hist.map((h) => html`<li>${fmtDateTime(h.completed_at)} · ${h.label}: ${fmtDate(h.old_due)} → ${fmtDate(h.new_due)}${h.legal_name ? ` · ${displayName(h)}` : ''}${h.note ? ` · ${h.note}` : ''}</li>`)}</ul>` : empty('None recorded yet.')}
+    <section class="card"><h2>Recent Renewals Completed</h2>${hist.length ? html`<ul class="plain small">${hist.map((h) => html`<li>${fmtDateTime(h.completed_at)} · ${h.label}: ${fmtDate(h.old_due)} → ${fmtDate(h.new_due)}${h.legal_name ? ` · ${displayName(h)}` : ''}${h.note ? ` · ${h.note}` : ''}</li>`)}</ul>` : empty('None recorded yet.')}
       <a href="/reports/renewal-history?run=1">Renewal completion history →</a></section>`,
   });
 });
@@ -355,7 +355,7 @@ function itemForm(req, it) {
       ${field('Reminder days (blank = company default)', html`<input name="reminder_days" maxlength="60" value="${it.reminder_days || ''}" placeholder="90,60,30,14,7,0,-7">`)}</div>
     <div class="btn-row"><button class="btn btn-primary">Save</button><a class="btn btn-quiet" href="/compliance/renewals">Cancel</a></div></form>`;
 }
-r.get('/compliance/renewals/items/new', perm('compliance.manage'), (req, res) => res.page({ title: 'Add renewal item', body: html`${head(req, 'renewals', 'Add renewal item')}${itemForm(req, {})}` }));
+r.get('/compliance/renewals/items/new', perm('compliance.manage'), (req, res) => res.page({ title: 'Add Renewal Item', body: html`${head(req, 'renewals', 'Add renewal item')}${itemForm(req, {})}` }));
 r.get('/compliance/renewals/items/:id', perm('compliance.view'), (req, res, next) => {
   const { db } = req.app.locals;
   const it = db.prepare('SELECT * FROM renewal_items WHERE id = ?').get(Number(req.params.id));
@@ -366,11 +366,11 @@ r.get('/compliance/renewals/items/:id', perm('compliance.view'), (req, res, next
     title: it.name,
     body: html`${head(req, 'renewals', `${it.number} · ${it.name}`)}
     <section class="card"><dl class="kv"><dt>Category</dt><dd>${it.category}</dd><dt>Next due</dt><dd>${fmtDate(it.due_date)}</dd><dt>Responsible</dt><dd>${C.nameOf(db, it.responsible_id) || 'Not assigned'}</dd><dt>Status</dt><dd>${it.status}</dd>${it.description ? html`<dt>Details</dt><dd class="pre">${it.description}</dd>` : ''}</dl></section>
-    ${manage && it.status === 'active' ? html`<section class="card"><h2>Record the renewal</h2><form method="post" action="/compliance/renewals/items/${it.id}/renew" class="stack">${csrfField(req)}
+    ${manage && it.status === 'active' ? html`<section class="card"><h2>Record the Renewal</h2><form method="post" action="/compliance/renewals/items/${it.id}/renew" class="stack">${csrfField(req)}
       <div class="grid-2">${field('New due date', html`<input type="date" name="new_due" required>`)}${field('Note (what was filed or renewed, reference number)', html`<input name="note" maxlength="300" required>`)}</div>
       <p class="small muted">Upload the renewed document to the regulatory library so it is preserved with the record.</p><div><button class="btn btn-primary">Record renewal</button></div></form></section>
       <section class="card"><h2>Edit</h2>${itemForm(req, it)}<form method="post" action="/compliance/renewals/items/${it.id}/archive" class="inline">${csrfField(req)}<button class="btn btn-quiet" ${confirmAttr('Stop tracking this item? Its history is kept.')}>Stop tracking</button></form></section>` : ''}
-    <section class="card"><h2>Renewal history</h2>${hist.length ? html`<ul class="plain">${hist.map((h) => html`<li>${fmtDateTime(h.completed_at)} · ${fmtDate(h.old_due)} → ${fmtDate(h.new_due)} · ${displayName(h)}${h.note ? ` · ${h.note}` : ''}</li>`)}</ul>` : empty('No renewals recorded yet.')}</section>`,
+    <section class="card"><h2>Renewal History</h2>${hist.length ? html`<ul class="plain">${hist.map((h) => html`<li>${fmtDateTime(h.completed_at)} · ${fmtDate(h.old_due)} → ${fmtDate(h.new_due)} · ${displayName(h)}${h.note ? ` · ${h.note}` : ''}</li>`)}</ul>` : empty('No renewals recorded yet.')}</section>`,
   });
 });
 const readItem = (b) => {
@@ -432,7 +432,7 @@ r.get('/compliance/holds', perm('holds.manage', 'retention.manage', 'compliance.
   const canHold = has(req, 'holds.manage');
   const pick = (t, sql) => db.prepare(sql).all().map((x) => [x.id, x.n]);
   res.page({
-    title: 'Preservation holds', wide: true,
+    title: 'Preservation Holds', wide: true,
     body: html`${head(req, 'holds', 'Preservation holds and record disposal')}
     <p class="muted">Crew Central never deletes records automatically. A preservation hold marks records that must be kept for a legal, regulatory or insurance matter: they are flagged on their pages, appear in hold reports, and no disposal can be authorized for them until an Owner releases the hold with a reason.</p>
     <section class="card"><h2>Holds</h2>${holds.length ? html`<div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Hold</th><th>Covers</th><th>Reason</th><th>Placed</th><th>Status</th><th></th></tr></thead><tbody>
@@ -441,7 +441,7 @@ r.get('/compliance/holds', perm('holds.manage', 'retention.manage', 'compliance.
         <td>${canHold && h.status === 'active' ? html`<form method="post" action="/compliance/holds/${h.id}/release" class="stack">${csrfField(req)}<input name="reason" required maxlength="300" placeholder="Reason for release (required)">
           <label class="check small"><input type="checkbox" name="confirm" value="1" required> The matter is concluded and counsel or ownership approved the release.</label><button class="btn btn-sm" ${confirmAttr('Release this preservation hold?')}>Release hold</button></form>` : ''}</td></tr>`)}
     </tbody></table></div>` : empty('No preservation holds have been placed.')}<a href="/reports/preservation-holds?run=1">Preservation hold report →</a></section>
-    ${canHold ? html`<section class="card"><h2>Place a preservation hold</h2><form method="post" action="/compliance/holds" class="stack">${csrfField(req)}
+    ${canHold ? html`<section class="card"><h2>Place a Preservation Hold</h2><form method="post" action="/compliance/holds" class="stack">${csrfField(req)}
       ${field('Title', html`<input name="title" required maxlength="200" placeholder="e.g. Insurance claim 2026-114, Unit 3 accident">`)}
       ${field('Reason (legal, regulatory or insurance matter)', html`<textarea name="reason" required rows="2" maxlength="1000"></textarea>`)}
       ${field('What the hold covers', html`<select name="scope_kind">${options(Object.entries(C.HOLD_SCOPES), 'employee')}</select>`)}
@@ -456,7 +456,7 @@ r.get('/compliance/holds', perm('holds.manage', 'retention.manage', 'compliance.
       <div class="grid-2">${field('Period from (optional)', html`<input type="date" name="period_from">`)}${field('Period to (optional)', html`<input type="date" name="period_to">`)}</div>
       
       <div><button class="btn btn-primary">Place hold</button></div></form></section>` : ''}
-    ${has(req, 'retention.manage') ? html`<section class="card"><h2>Record disposal authorization</h2>
+    ${has(req, 'retention.manage') ? html`<section class="card"><h2>Record Disposal Authorization</h2>
       <p class="small">When ownership decides records in a category may be disposed of under the <a href="/admin/retention">retention policy</a>, record that decision here. Crew Central does not delete anything itself; this keeps a permanent record of who authorized disposal and why. Authorizations are refused while an active hold covers the category.</p>
       <form method="post" action="/compliance/disposals" class="stack">${csrfField(req)}
         <div class="grid-2">${field('Record category', html`<select name="category" required>${options(RETENTION_CATEGORIES, null, { blank: 'Choose…' })}</select>`)}${field('Records dated before', html`<input type="date" name="records_before" required>`)}</div>
@@ -464,7 +464,7 @@ r.get('/compliance/holds', perm('holds.manage', 'retention.manage', 'compliance.
         ${field('Reason and retention basis', html`<input name="reason" required maxlength="500">`)}
         <label class="check"><input type="checkbox" name="confirm" value="1" required> I confirm the retention period has ended and no legal, regulatory or insurance matter requires these records.</label>
         <div><button class="btn">Record authorization</button></div></form>
-      ${disp.length ? html`<h3>Previous authorizations</h3><ul class="plain small">${disp.map((d) => html`<li>${d.number} · ${fmtDateTime(d.authorized_at)} · ${displayName(d)} · ${(RETENTION_CATEGORIES.find((c) => c[0] === d.category) || [, d.category])[1]} before ${fmtDate(d.records_before)} · ${d.description}</li>`)}</ul>` : ''}</section>` : ''}`,
+      ${disp.length ? html`<h3>Previous Authorizations</h3><ul class="plain small">${disp.map((d) => html`<li>${d.number} · ${fmtDateTime(d.authorized_at)} · ${displayName(d)} · ${(RETENTION_CATEGORIES.find((c) => c[0] === d.category) || [, d.category])[1]} before ${fmtDate(d.records_before)} · ${d.description}</li>`)}</ul>` : ''}</section>` : ''}`,
   });
 });
 r.post('/compliance/holds', perm('holds.manage'), (req, res, next) => {

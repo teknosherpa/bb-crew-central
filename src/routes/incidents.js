@@ -52,10 +52,10 @@ r.get('/incidents', login, (req, res) => {
   const { db } = req.app.locals;
   const mine = db.prepare('SELECT * FROM incidents WHERE user_id = ? ORDER BY id DESC').all(req.user.id);
   res.page({
-    title: 'Incident reports',
-    body: html`<div class="page-head"><h1>Incident reports</h1><div class="btn-row"><a class="btn btn-primary" href="/incidents/new">Report an incident</a>${req.user.permissions.has('incidents.manage') ? html`<a class="btn" href="/admin/incidents">All incidents</a>` : ''}</div></div>
+    title: 'Incident Reports',
+    body: html`<div class="page-head"><h1>Incident Reports</h1><div class="btn-row"><a class="btn btn-primary" href="/incidents/new">Report an incident</a>${req.user.permissions.has('incidents.manage') ? html`<a class="btn" href="/admin/incidents">All incidents</a>` : ''}</div></div>
     ${EMERGENCY}
-    <section class="card"><h2>My reports</h2>${mine.length ? html`<ul class="list">${mine.map((i) => html`<li><a href="/incidents/${i.id}${i.status === 'Draft' ? '/edit' : ''}"><b>${i.category}</b> · ${i.number} · ${i.occurred_at ? fmtDateTime(i.occurred_at) : 'date not set'}</a> ${ipill(i.status)}</li>`)}</ul>` : empty('You have not reported any incidents.')}</section>`,
+    <section class="card"><h2>My Reports</h2>${mine.length ? html`<ul class="list">${mine.map((i) => html`<li><a href="/incidents/${i.id}${i.status === 'Draft' ? '/edit' : ''}"><b>${i.category}</b> · ${i.number} · ${i.occurred_at ? fmtDateTime(i.occurred_at) : 'date not set'}</a> ${ipill(i.status)}</li>`)}</ul>` : empty('You have not reported any incidents.')}</section>`,
   });
 });
 
@@ -95,7 +95,7 @@ function form(req, i) {
       <button class="btn btn-lg" name="action" value="draft" formnovalidate>Save draft</button></div></form>`;
 }
 
-r.get('/incidents/new', login, (req, res) => res.page({ title: 'Report an incident', body: html`<p><a href="/incidents">← Incident reports</a></p><h1>Report an incident</h1>${EMERGENCY}${form(req, null)}` }));
+r.get('/incidents/new', login, (req, res) => res.page({ title: 'Report an Incident', body: html`<p><a href="/incidents">← Incident reports</a></p><h1>Report an Incident</h1>${EMERGENCY}${form(req, null)}` }));
 
 function readForm(req, submitting) {
   const { db } = req.app.locals; const b = req.body;
@@ -168,7 +168,7 @@ r.get('/incidents/:id/edit', login, (req, res, next) => {
   let i; try { i = load(req, req.params.id); } catch (e) { return next(e); }
   if (i.status !== 'Draft' || i.user_id !== req.user.id) return res.redirect(`/incidents/${i.id}`);
   const files = ops.filesFor(req.app.locals.db, 'incident', i.id);
-  res.page({ title: `Draft ${i.number}`, body: html`<p><a href="/incidents">← Incident reports</a></p><h1>Draft report ${i.number}</h1>${EMERGENCY}
+  res.page({ title: `Draft ${i.number}`, body: html`<p><a href="/incidents">← Incident reports</a></p><h1>Draft Report ${i.number}</h1>${EMERGENCY}
     ${files.length ? html`<p class="small">Attached so far: ${files.map((f) => f.original_name).join(', ')}</p>` : ''}${form(req, i)}
     <form method="post" action="/incidents/${i.id}/discard" class="inline">${csrfField(req)}<button class="btn btn-quiet btn-sm" ${confirmAttr('Discard this draft? It has not been submitted.')}>Discard draft</button></form>` });
 });
@@ -209,15 +209,15 @@ r.get('/incidents/:id', login, (req, res, next) => {
     body: html`<p><a href="${mgr ? '/admin/incidents' : '/incidents'}">← Incidents</a></p>${req.query.done ? html`<div data-clear-draft="incident-new"></div>` : ''}
     <div class="page-head"><div><div class="muted small">${i.number} · CONFIDENTIAL</div><h1>${i.category}</h1>${ipill(i.status)}${i.severity ? html` ${pill(i.severity, ['Serious', 'Critical'].includes(i.severity) ? 'critical' : 'important')}` : ''}</div>
       <div class="btn-row">${mgr ? html`<a class="btn" href="/reports/incident-report/download?format=pdf&incident=${i.id}">PDF</a><a class="btn btn-primary" href="/incidents/${i.id}/file">Download complete incident file</a>` : ''}</div></div>
-    <article class="card"><h2>Original report</h2><p class="small muted">Submitted ${fmtDateTime(i.submitted_at)} by ${displayName(i)}${empNo(i.employee_number, ' [', ']')}. Preserved exactly as submitted; corrections are listed separately.</p>
+    <article class="card"><h2>Original Report</h2><p class="small muted">Submitted ${fmtDateTime(i.submitted_at)} by ${displayName(i)}${empNo(i.employee_number, ' [', ']')}. Preserved exactly as submitted; corrections are listed separately.</p>
       <dl class="kv">${row('When', fmtDateTime(i.occurred_at))}${row('Job', i.job_number ? html`<a href="/jobs/${i.job_id}">${i.job_number}</a>` : '')}${row('Job reference', i.job_ref)}${row('Location', [i.location_name, i.place].filter(Boolean).join(' · '))}
         ${row('Vehicle', i.unit_number ? `Unit ${i.unit_number}` : '')}${row('Employees involved', ppl.map((p) => displayName(p)).join(', '))}${row('What happened', i.description, true)}${row('Immediate actions', i.immediate_actions, true)}
         ${row('Witnesses', i.witnesses, true)}${row('Management notified', i.mgmt_notified)}${row('Follow-up needed', i.followup_needed, true)}
         ${i.injury_details ? (med ? row('Injury details (restricted)', i.injury_details, true) : html`<dt>Injury details</dt><dd class="muted">Restricted</dd>`) : ''}</dl></article>
     ${corr.length ? html`<section class="card"><h2>Corrections</h2><ul class="timeline">${corr.map((c) => html`<li><span class="muted small">${fmtDateTime(c.at)} · ${displayName(c)}</span><div><b>${(CORRECTABLE.find(([k]) => k === c.field) || [, c.field])[1]}</b>: ${c.after}<div class="small muted">Before: ${c.before || '(blank)'} · Reason: ${c.comment}</div></div></li>`)}</ul></section>` : ''}
-    <section class="card"><h2>Photos and documents</h2>${files.length ? html`<ul class="plain">${files.map((f) => html`<li><a href="/files/${f.id}" target="_blank" rel="noopener">${f.original_name}</a> · ${f.label || ''} · ${fmtDateTime(f.uploaded_at)}</li>`)}</ul>` : empty('None.')}
+    <section class="card"><h2>Photos and Documents</h2>${files.length ? html`<ul class="plain">${files.map((f) => html`<li><a href="/files/${f.id}" target="_blank" rel="noopener">${f.original_name}</a> · ${f.label || ''} · ${fmtDateTime(f.uploaded_at)}</li>`)}</ul>` : empty('None.')}
       <form method="post" action="/incidents/${i.id}/files" enctype="multipart/form-data" class="row-form">${csrfField(req)}${mgr ? html`<select name="label" aria-label="Document type">${options(DOC_LABELS, 'Witness statement')}</select>` : ''}<input type="file" name="files" multiple required><button class="btn btn-sm">Add</button></form></section>
-    <section class="card"><h2>Add a correction</h2><p class="small muted">The original stays on record. ${FACTS}</p>
+    <section class="card"><h2>Add a Correction</h2><p class="small muted">The original stays on record. ${FACTS}</p>
       <form method="post" action="/incidents/${i.id}/correct" class="stack">${csrfField(req)}<div class="grid-2">${field('Part to correct', html`<select name="field" required>${options(CORRECTABLE.filter(([k]) => med || !RESTRICTED_FIELDS.has(k)), null, { blank: 'Choose…' })}</select>`)}
         ${field('Reason', html`<input name="reason" required maxlength="300">`)}</div>${field('Corrected text', html`<textarea name="value" rows="3" required maxlength="8000"></textarea>`)}<div><button class="btn">Add correction</button></div></form></section>
     ${mgr ? html`<section class="card"><h2>Investigation</h2><p class="small muted">Record facts, findings and corrective actions. Crew Central does not assign fault, decide legal liability or start discipline.</p>
@@ -296,7 +296,7 @@ r.get('/incidents/:id/file', perm('incidents.manage'), async (req, res, next) =>
   let i; try { i = load(req, req.params.id); if (!canManage(req, i)) throw new HttpError(404, 'Report not found.'); } catch (e) { return next(e); }
   const purpose = str(req.query.purpose, 200);
   if (!purpose) {
-    return res.page({ title: `Incident file ${i.number}`, body: html`<p><a href="/incidents/${i.id}">← ${i.number}</a></p><h1>Download complete incident file: ${i.number}</h1>
+    return res.page({ title: `Incident file ${i.number}`, body: html`<p><a href="/incidents/${i.id}">← ${i.number}</a></p><h1>Download Complete Incident File: ${i.number}</h1>
       <p class="muted">A ZIP with the original report, corrections, investigation and history, and every photo and document.${req.user.permissions.has('incidents.medical') ? '' : ' Injury details are left out because you do not have the medical permission.'}</p>
       <form method="get" class="card stack">${field('Purpose (recorded in the audit log)', html`<input name="purpose" required maxlength="200" placeholder="e.g. insurance claim, UTC audit">`)}<div><button class="btn btn-primary btn-lg">Download ZIP</button></div></form>` });
   }

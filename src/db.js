@@ -1588,8 +1588,8 @@ const STARTER_REQUIREMENTS = [
 ];
 
 // Emergency procedure guides named in the specification (Part Six §29). Content must be written and approved by management.
-const STARTER_PROCEDURES = ['Employee injury', 'Customer injury', 'Vehicle accident', 'Vehicle breakdown', 'Fire', 'Severe weather', 'Hazardous material discovery',
-  'Unsafe jobsite conditions', 'Customer threats', 'Aggressive behavior', 'Medical emergencies', 'Natural disasters'];
+const STARTER_PROCEDURES = ['Employee Injury', 'Customer Injury', 'Vehicle Accident', 'Vehicle Breakdown', 'Fire', 'Severe Weather', 'Hazardous Material Discovery',
+  'Unsafe Jobsite Conditions', 'Customer Threats', 'Aggressive Behavior', 'Medical Emergencies', 'Natural Disasters'];
 
 const INITIAL_LOCATIONS = ['Freeland, Washington', 'Oak Harbor, Washington'];
 // Departments requested by ownership (2026-11-29). The spec's original eight are archived, not deleted.
@@ -1871,6 +1871,12 @@ BEGIN SELECT RAISE(ABORT, 'status history is immutable'); END;`);
       db.exec('CREATE TABLE IF NOT EXISTS equipment_categories (name TEXT PRIMARY KEY, created_at TEXT NOT NULL)');
       db.prepare('INSERT OR IGNORE INTO equipment_categories (name, created_at) VALUES (?, ?)').run('Tool Box', now);
       db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (15, ?)').run(now);
+    }
+    if (!db.prepare('SELECT 1 FROM schema_migrations WHERE version = 16').get()) {
+      // Title Case for the starter emergency procedure names (Kris, 2026-12-03). Only names still exactly as first created.
+      const up = db.prepare('UPDATE emergency_procedures SET title = ?, updated_at = ? WHERE is_starter = 1 AND title = ?');
+      STARTER_PROCEDURES.forEach((t) => up.run(t, now, t.charAt(0) + t.slice(1).toLowerCase()));
+      db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (16, ?)').run(now);
     }
     const insInt = db.prepare('INSERT OR IGNORE INTO integrations (key, updated_at) VALUES (?, ?)');
     INTEGRATION_KEYS.forEach((k) => insInt.run(k, now));

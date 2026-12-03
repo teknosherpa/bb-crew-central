@@ -29,8 +29,8 @@ test('company job calendar: every job and its crew, Owners and Administrators on
   assert.equal((await crew.get('/calendar/company')).status, 403);
   assert.equal((await lead.get('/calendar/company')).status, 403, 'managers do not get it by default');
   assert.equal((await crew.post('/calendar/company/link', {})).status, 403);
-  assert.doesNotMatch((await crew.get('/calendar')).text, /Company job calendar/);
-  assert.match((await admin.get('/calendar')).text, /Company job calendar/);
+  assert.doesNotMatch((await crew.get('/calendar')).text, /Company Job Calendar/);
+  assert.match((await admin.get('/calendar')).text, /Company Job Calendar/);
   assert.match((await admin.get('/admin/schedule')).text, /\/calendar\/company/);
 
   const made = await admin.post('/calendar/company/link', {});

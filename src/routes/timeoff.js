@@ -71,10 +71,10 @@ r.get('/time-off', login, (req, res) => {
   const mine = db.prepare('SELECT * FROM timeoff_requests WHERE user_id = ? ORDER BY start_date DESC, id DESC').all(req.user.id);
   const bal = latestBalances(db, req.user.id);
   res.page({
-    title: 'Time off',
-    body: html`<div class="page-head"><h1>Time off</h1><div class="btn-row"><a class="btn btn-primary" href="/time-off/new">Request time off</a><a class="btn" href="/time-off/calendar">Who's off</a></div></div>
-    <section class="card"><h2>My requests</h2>${mine.length ? html`<ul class="list">${mine.map((q) => html`<li><a href="/time-off/${q.id}"><b>${q.category}</b> · ${span(q)}</a> ${tpill(q.status)}</li>`)}</ul>` : empty('You have not requested time off yet.')}</section>
-    ${bal.length ? html`<section class="card"><h2>My leave balances</h2>${balanceTable(bal)}</section>` : ''}`,
+    title: 'Time Off',
+    body: html`<div class="page-head"><h1>Time Off</h1><div class="btn-row"><a class="btn btn-primary" href="/time-off/new">Request time off</a><a class="btn" href="/time-off/calendar">Who's off</a></div></div>
+    <section class="card"><h2>My Requests</h2>${mine.length ? html`<ul class="list">${mine.map((q) => html`<li><a href="/time-off/${q.id}"><b>${q.category}</b> · ${span(q)}</a> ${tpill(q.status)}</li>`)}</ul>` : empty('You have not requested time off yet.')}</section>
+    ${bal.length ? html`<section class="card"><h2>My Leave Balances</h2>${balanceTable(bal)}</section>` : ''}`,
   });
 });
 
@@ -83,7 +83,7 @@ r.get('/time-off/calendar', login, (req, res) => {
   const m = monthGrid(db, monthOf(req.query.month), { scope: ops.userLocs(db, req.user.id), detail: false });
   res.page({
     title: "Who's off", wide: true,
-    body: html`<p><a href="/time-off">← Time off</a></p><div class="page-head"><h1>Who's off: ${m.title}</h1><div class="btn-row"><a class="btn" href="?month=${m.prev}">← Previous</a><a class="btn" href="?month=${m.next}">Next →</a></div></div>
+    body: html`<p><a href="/time-off">← Time off</a></p><div class="page-head"><h1>Who's Off: ${m.title}</h1><div class="btn-row"><a class="btn" href="?month=${m.prev}">← Previous</a><a class="btn" href="?month=${m.next}">Next →</a></div></div>
     <p class="muted small">Approved time off for your location. Reasons are private and never shown here.</p>${m.grid}`,
   });
 });
@@ -91,8 +91,8 @@ r.get('/time-off/calendar', login, (req, res) => {
 r.get('/time-off/new', login, (req, res) => {
   const prot = protectedSet(req.app.locals.settings);
   res.page({
-    title: 'Request time off',
-    body: html`<p><a href="/time-off">← Time off</a></p><h1>Request time off</h1>
+    title: 'Request Time Off',
+    body: html`<p><a href="/time-off">← Time off</a></p><h1>Request Time Off</h1>
     <form method="post" action="/time-off" class="card stack form-fill" data-autosave="timeoff-new">${csrfField(req)}<input type="hidden" name="client_token" value="${randomToken(18)}">
       ${field('Type of leave', html`<select name="category" required>${options(CATEGORIES, null, { blank: 'Choose…' })}</select>`)}
       <div class="grid-2">${field('First day', html`<input type="date" name="start_date" required>`)}${field('Last day', html`<input type="date" name="end_date" required>`, 'Same as the first day for a single day.')}</div>
@@ -151,9 +151,9 @@ r.get('/time-off/:id', login, (req, res, next) => {
         ${q.decided_at ? html`<dt>Decision</dt><dd>${q.status} · ${fmtDateTime(q.decided_at)}${q.decision_note ? html`<div class="pre">${q.decision_note}</div>` : ''}</dd>` : ''}</dl>
       ${q.protected && reviewer ? html`<div class="notice warn"><b>This may be protected leave</b> (for example Washington paid sick leave). Do not deny it because of staffing shortages, scheduling conflicts or advance-notice rules. Do not ask for medical details beyond what the law allows.</div>` : ''}
     </article>
-    ${reviewer ? html`<div class="cols"><section class="card"><h2>Scheduling conflicts</h2>${jobs.length ? html`<ul class="plain">${jobs.map((j) => html`<li><a href="/jobs/${j.id}">${j.number}</a> · ${fmtDate(j.job_date)} · ${j.job_type}</li>`)}</ul>` : empty('Not assigned to any jobs on these dates.')}</section>
-      <section class="card"><h2>Others off on these dates</h2>${overlaps.length ? html`<ul class="plain">${overlaps.map((t) => html`<li>${displayName(t)} · ${span(t)} ${tpill(t.status)}</li>`)}</ul>` : empty('Nobody else.')}</section></div>
-      ${bal.length ? html`<section class="card"><h2>Leave balances (manual)</h2>${balanceTable(bal)}</section>` : ''}` : ''}
+    ${reviewer ? html`<div class="cols"><section class="card"><h2>Scheduling Conflicts</h2>${jobs.length ? html`<ul class="plain">${jobs.map((j) => html`<li><a href="/jobs/${j.id}">${j.number}</a> · ${fmtDate(j.job_date)} · ${j.job_type}</li>`)}</ul>` : empty('Not assigned to any jobs on these dates.')}</section>
+      <section class="card"><h2>Others Off on These Dates</h2>${overlaps.length ? html`<ul class="plain">${overlaps.map((t) => html`<li>${displayName(t)} · ${span(t)} ${tpill(t.status)}</li>`)}</ul>` : empty('Nobody else.')}</section></div>
+      ${bal.length ? html`<section class="card"><h2>Leave Balances (Manual)</h2>${balanceTable(bal)}</section>` : ''}` : ''}
     ${reviewer && PENDING.includes(q.status) ? html`<section class="card"><h2>Decision</h2>
       <form method="post" action="/time-off/${q.id}/decide" class="stack">${csrfField(req)}
         ${field('Message to the employee', html`<textarea name="note" rows="2" maxlength="1000"></textarea>`, 'Required to deny or to ask for more information.')}
@@ -222,13 +222,13 @@ r.get('/admin/time-off', perm('timeoff.review'), (req, res) => {
   const m = monthGrid(db, monthOf(req.query.month), { scope: ops.scopeOf(db, req.user), detail: true, link: (t) => `/time-off/${t.id}` });
   const staff = db.prepare("SELECT id, legal_name, preferred_name, employee_number FROM users WHERE status = 'active' ORDER BY legal_name").all().filter((u) => ops.employeeInScope(db, req.user, u.id));
   res.page({
-    title: 'Time-off requests', wide: true,
-    body: html`<div class="page-head"><h1>Time-off requests</h1><div class="btn-row"><a class="btn" href="/reports/timeoff-requests">Reports</a></div></div>
-    <section class="card"><h2>Waiting for a decision</h2>${pending.length ? html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Request</th><th>Employee</th><th>Type</th><th>Dates</th><th>Status</th></tr></thead><tbody>
+    title: 'Time-Off Requests', wide: true,
+    body: html`<div class="page-head"><h1>Time-Off Requests</h1><div class="btn-row"><a class="btn" href="/reports/timeoff-requests">Reports</a></div></div>
+    <section class="card"><h2>Waiting for a Decision</h2>${pending.length ? html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Request</th><th>Employee</th><th>Type</th><th>Dates</th><th>Status</th></tr></thead><tbody>
       ${pending.map((q) => html`<tr><td><a href="/time-off/${q.id}">${q.number}</a></td><td>${displayName(q)}</td><td>${q.category}${q.protected ? html` ${pill('Possibly protected', 'info')}` : ''}</td><td>${span(q)}</td><td>${tpill(q.status)}</td></tr>`)}</tbody></table></div>` : empty('Nothing waiting.')}</section>
-    <section class="card"><div class="page-head"><h2>Absence calendar: ${m.title}</h2><div class="btn-row"><a class="btn btn-sm" href="?month=${m.prev}">← Previous</a><a class="btn btn-sm" href="?month=${m.next}">Next →</a></div></div>
+    <section class="card"><div class="page-head"><h2>Absence Calendar: ${m.title}</h2><div class="btn-row"><a class="btn btn-sm" href="?month=${m.prev}">← Previous</a><a class="btn btn-sm" href="?month=${m.next}">Next →</a></div></div>
       <p class="small muted">Solid: approved. Outlined: waiting for a decision.</p>${m.grid}</section>
-    <section class="card"><h2>Enter a leave balance</h2><p class="small muted">For reference only. Balances entered here are labelled as manually entered and are not official payroll records.</p>
+    <section class="card"><h2>Enter a Leave Balance</h2><p class="small muted">For reference only. Balances entered here are labelled as manually entered and are not official payroll records.</p>
       <form method="post" action="/admin/time-off/balances" class="grid-4">${csrfField(req)}
         ${field('Employee', html`<select name="user_id" required>${options(staff.map((u) => [u.id, `${displayName(u)}${empNo(u.employee_number, ' (', ')')}`]), null, { blank: 'Choose…' })}</select>`)}
         ${field('Category', html`<select name="category" required>${options(CATEGORIES, 'Sick leave')}</select>`)}

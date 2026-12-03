@@ -146,8 +146,8 @@ r.get('/admin', perm('dashboard.admin'), (req, res) => {
 
   const tile = (label, value, href, level = '') => html`<a class="tile ${level}" href="${href}"><div class="tile-v">${value}</div><div class="tile-l">${label}</div></a>`;
   res.page({
-    title: 'Admin dashboard', wide: true,
-    body: html`<div class="page-head"><div><div class="muted small">${fmtDate(new Date().toISOString())}</div><h1>Owner & Administrator dashboard</h1></div>
+    title: 'Admin Dashboard', wide: true,
+    body: html`<div class="page-head"><div><div class="muted small">${fmtDate(new Date().toISOString())}</div><h1>Owner & Administrator Dashboard</h1></div>
       <div class="btn-row">
         ${req.user.permissions.has('reports.view') ? html`<a class="btn btn-primary" href="/reports/company-summary">Generate Company Report</a><a class="btn" href="/reports">Reports & Downloads</a>` : ''}
         ${req.user.permissions.has('announcements.manage') ? html`<a class="btn" href="/admin/announcements/new">New announcement</a>` : ''}
@@ -179,27 +179,27 @@ r.get('/admin', perm('dashboard.admin'), (req, res) => {
       ${docsActive.length || req.user.permissions.has('documents.manage') ? tile('Documents expired or expiring', docsExpired.length + docsExpiring.length, '/reports/expiring-documents', docsExpired.length ? 'critical' : docsExpiring.length ? 'attention' : '') : ''}
     </section>
     <div class="cols">
-      <section class="card"><h2>Needs attention</h2>
+      <section class="card"><h2>Needs Attention</h2>
         ${pending.length ? html`<ul class="pending">${pending.map((p) => html`<li class="lvl-${p.level}"><a href="${p.href}">${p.level === 'critical' ? icon('alert') : ''}${p.text}</a></li>`)}</ul>` : empty('Nothing needs attention right now.')}
       </section>
-      <section class="card"><h2>Acknowledgment progress</h2>
+      <section class="card"><h2>Acknowledgment Progress</h2>
         ${annProgress.length ? html`<ul class="progress-list">${annProgress.map((e) => html`<li><a href="/admin/announcements/${e.id}">${e.number} · ${e.title}</a> ${priorityPill(e.priority)}
           <div class="bar" role="progressbar" aria-valuenow="${e.done}" aria-valuemax="${e.total}"><span style="width:${Math.round((e.done / e.total) * 100)}%"></span></div>
           <div class="small muted">${e.done} of ${e.total} acknowledged${e.overdue ? html` · <b class="txt-critical">${e.overdue} overdue</b>` : ''}</div></li>`)}</ul>` : empty('Every required acknowledgment is complete.')}
       </section>
     </div>
     <div class="cols">
-      <section class="card"><h2>Employees by location</h2><ul class="bars">${byLoc.map((l) => html`<li><span>${l.name}</span><b>${l.c}</b></li>`)}</ul>
-        <h2>Employees by department</h2><ul class="bars">${byDept.map((d) => html`<li><span>${d.name}</span><b>${d.c}</b></li>`)}</ul></section>
-      <section class="card"><h2>Upcoming (next 30 days)</h2>
-        <h3>Work anniversaries</h3>${annivs.length ? html`<ul class="plain">${annivs.map((u) => html`<li><a href="/admin/employees/${u.id}">${displayName(u)}</a> · ${fmtDate(`${today.slice(0, 4)}-${u.hire_date.slice(5)}`)} · ${Number(today.slice(0, 4)) - Number(u.hire_date.slice(0, 4)) + (u.hire_date.slice(5) < mdToday ? 1 : 0)} years</li>`)}</ul>` : empty('None.')}
-        <h3>Birthdays (shared by the employee)</h3>${bdays.length ? html`<ul class="plain">${bdays.map((u) => html`<li>${displayName(u)} · ${fmtDate(`2000-${u.birth_month_day}`).replace(', 2000', '')}</li>`)}</ul>` : empty('None shared.')}
-        <h3>Scheduled announcements</h3>${scheduled.length ? html`<ul class="plain">${scheduled.map((a) => html`<li><a href="/admin/announcements/${a.id}">${a.title}</a> · ${fmtDateTime(a.publish_at)}</li>`)}</ul>` : empty('None scheduled.')}
+      <section class="card"><h2>Employees by Location</h2><ul class="bars">${byLoc.map((l) => html`<li><span>${l.name}</span><b>${l.c}</b></li>`)}</ul>
+        <h2>Employees by Department</h2><ul class="bars">${byDept.map((d) => html`<li><span>${d.name}</span><b>${d.c}</b></li>`)}</ul></section>
+      <section class="card"><h2>Upcoming (Next 30 Days)</h2>
+        <h3>Work Anniversaries</h3>${annivs.length ? html`<ul class="plain">${annivs.map((u) => html`<li><a href="/admin/employees/${u.id}">${displayName(u)}</a> · ${fmtDate(`${today.slice(0, 4)}-${u.hire_date.slice(5)}`)} · ${Number(today.slice(0, 4)) - Number(u.hire_date.slice(0, 4)) + (u.hire_date.slice(5) < mdToday ? 1 : 0)} years</li>`)}</ul>` : empty('None.')}
+        <h3>Birthdays (Shared by the Employee)</h3>${bdays.length ? html`<ul class="plain">${bdays.map((u) => html`<li>${displayName(u)} · ${fmtDate(`2000-${u.birth_month_day}`).replace(', 2000', '')}</li>`)}</ul>` : empty('None shared.')}
+        <h3>Scheduled Announcements</h3>${scheduled.length ? html`<ul class="plain">${scheduled.map((a) => html`<li><a href="/admin/announcements/${a.id}">${a.title}</a> · ${fmtDateTime(a.publish_at)}</li>`)}</ul>` : empty('None scheduled.')}
       </section>
     </div>
-    ${recent ? html`<section class="card"><h2>Recent administrative activity</h2><ul class="plain">${recent.map((e) => html`<li><span class="muted small">${fmtDateTime(e.at)}</span> · ${e.actor_name} · <code>${e.action}</code>${e.entity_type ? ` · ${e.entity_type} ${e.entity_id}` : ''}</li>`)}</ul>
+    ${recent ? html`<section class="card"><h2>Recent Administrative Activity</h2><ul class="plain">${recent.map((e) => html`<li><span class="muted small">${fmtDateTime(e.at)}</span> · ${e.actor_name} · <code>${e.action}</code>${e.entity_type ? ` · ${e.entity_type} ${e.entity_id}` : ''}</li>`)}</ul>
       <a href="/admin/audit-log">Full audit log →</a></section>` : ''}
-    <section class="card muted-card"><h2>Coming in the final phase</h2>
+    <section class="card muted-card"><h2>Coming in the Final Phase</h2>
       <p class="small">Suggestions and confidential feedback, offline emergency procedures, and launch preparation are planned for Phase 7. See the <a href="/admin/roadmap">build roadmap</a>.</p></section>`,
   });
 });
@@ -210,13 +210,13 @@ r.get('/admin/locations', perm('org.manage'), (req, res) => {
   const locs = db.prepare(`SELECT l.*, m.legal_name manager_name, (SELECT COUNT(*) FROM users u WHERE u.status = 'active' AND (u.primary_location_id = l.id OR u.id IN (SELECT user_id FROM user_locations WHERE location_id = l.id))) c FROM locations l LEFT JOIN users m ON m.id = l.manager_user_id ORDER BY l.status, l.name`).all();
   const depts = db.prepare(`SELECT d.*, (SELECT COUNT(*) FROM users u WHERE u.status = 'active' AND (u.primary_department_id = d.id OR u.id IN (SELECT user_id FROM user_departments WHERE department_id = d.id))) c FROM departments d ORDER BY d.status, d.name`).all();
   res.page({
-    title: 'Locations & departments', wide: true,
-    body: html`<div class="page-head"><h1>Locations & departments</h1><div class="btn-row"><a class="btn" href="/reports/location-profiles">Location reports</a><a class="btn" href="/reports/department-rosters">Department rosters</a></div></div>
+    title: 'Locations & Departments', wide: true,
+    body: html`<div class="page-head"><h1>Locations & Departments</h1><div class="btn-row"><a class="btn" href="/reports/location-profiles">Location reports</a><a class="btn" href="/reports/department-rosters">Department rosters</a></div></div>
     <div class="cols">
     <section class="card"><h2>Locations</h2>
       <table class="tbl"><thead><tr><th>Location</th><th>Manager</th><th>Active staff</th><th>Status</th></tr></thead><tbody>
       ${locs.filter((l) => l.status !== 'archived').map((l) => html`<tr><td><a href="/admin/locations/${l.id}">${l.name}</a><div class="muted small">${l.address || ''}</div></td><td>${l.manager_name || ''}</td><td>${l.c}</td><td>${statusPill(l.status === 'active' ? 'active' : 'archived')}</td></tr>`)}</tbody></table>
-      ${archivedSection(req, locs.filter((l) => l.status === 'archived').length, html`<table class="tbl"><thead><tr><th>Location</th><th>Manager</th><th>Active staff</th><th>Status</th></tr></thead><tbody>${locs.filter((l) => l.status === 'archived').map((l) => html`<tr><td><a href="/admin/locations/${l.id}">${l.name}</a><div class="muted small">${l.address || ''}</div></td><td>${l.manager_name || ''}</td><td>${l.c}</td><td>${statusPill(l.status === 'active' ? 'active' : 'archived')}</td></tr>`)}</tbody></table>`, 'Archived locations')}
+      ${archivedSection(req, locs.filter((l) => l.status === 'archived').length, html`<table class="tbl"><thead><tr><th>Location</th><th>Manager</th><th>Active staff</th><th>Status</th></tr></thead><tbody>${locs.filter((l) => l.status === 'archived').map((l) => html`<tr><td><a href="/admin/locations/${l.id}">${l.name}</a><div class="muted small">${l.address || ''}</div></td><td>${l.manager_name || ''}</td><td>${l.c}</td><td>${statusPill(l.status === 'active' ? 'active' : 'archived')}</td></tr>`)}</tbody></table>`, 'Archived Locations')}
       <form method="post" action="/admin/locations" class="row-form">${csrfField(req)}<input name="name" required placeholder="New location name" maxlength="100" aria-label="New location name"><button class="btn">Add location</button></form>
     </section>
     <section class="card"><h2>Departments</h2>
@@ -226,7 +226,7 @@ r.get('/admin/locations', perm('org.manage'), (req, res) => {
         <button class="btn btn-sm btn-quiet" ${confirmAttr(d.status === 'active' ? 'Archive this department? Employees and history are kept.' : 'Restore this department?')}>${d.status === 'active' ? 'Archive' : 'Restore'}</button></form></td></tr>`)}</tbody></table>
       ${archivedSection(req, depts.filter((d) => d.status !== 'active').length, html`<table class="tbl"><thead><tr><th>Department</th><th>Active staff</th><th>Status</th><th></th></tr></thead><tbody>${depts.filter((d) => d.status !== 'active').map((d) => html`<tr><td>${d.name}</td><td>${d.c}</td><td>${statusPill(d.status === 'active' ? 'active' : 'archived')}</td>
         <td><form method="post" action="/admin/departments/${d.id}/status" class="inline">${csrfField(req)}<input type="hidden" name="status" value="${d.status === 'active' ? 'archived' : 'active'}">
-        <button class="btn btn-sm btn-quiet" ${confirmAttr(d.status === 'active' ? 'Archive this department? Employees and history are kept.' : 'Restore this department?')}>${d.status === 'active' ? 'Archive' : 'Restore'}</button></form></td></tr>`)}</tbody></table>`, 'Archived departments')}
+        <button class="btn btn-sm btn-quiet" ${confirmAttr(d.status === 'active' ? 'Archive this department? Employees and history are kept.' : 'Restore this department?')}>${d.status === 'active' ? 'Archive' : 'Restore'}</button></form></td></tr>`)}</tbody></table>`, 'Archived Departments')}
       <form method="post" action="/admin/departments" class="row-form">${csrfField(req)}<input name="name" required placeholder="New department name" maxlength="100" aria-label="New department name"><button class="btn">Add department</button></form>
     </section></div>`,
   });
@@ -262,7 +262,7 @@ r.get('/admin/locations/:id', perm('org.manage'), (req, res, next) => {
       ${field('Location-specific instructions', html`<textarea name="instructions" rows="4" maxlength="4000">${l.instructions || ''}</textarea>`)}
       ${field('Status', html`<select name="status">${options([['active', 'Active'], ['inactive', 'Inactive'], ['archived', 'Archived']], l.status)}</select>`, 'Archiving hides it from new assignments. Records and history are kept.')}
       <button class="btn btn-primary">Save location</button></form>
-    <section class="card"><h2>Assigned employees (${staff.length})</h2>${staff.length ? html`<ul class="people">${staff.map((u) => html`<li>${avatar(u, 32)} <a href="/admin/employees/${u.id}">${displayName(u)}</a> <span class="muted small">${u.job_title || ''} · ${u.a}</span></li>`)}</ul>` : empty('No active employees assigned.')}
+    <section class="card"><h2>Assigned Employees (${staff.length})</h2>${staff.length ? html`<ul class="people">${staff.map((u) => html`<li>${avatar(u, 32)} <a href="/admin/employees/${u.id}">${displayName(u)}</a> <span class="muted small">${u.job_title || ''} · ${u.a}</span></li>`)}</ul>` : empty('No active employees assigned.')}
       <p class="muted small">Assigned vehicles, equipment and location compliance documents will appear here in later phases.</p></section></div>`,
   });
 });
@@ -308,17 +308,17 @@ r.get('/admin/roles', perm('roles.manage'), (req, res) => {
   const roles = db.prepare("SELECT r.*, (SELECT COUNT(*) FROM users u WHERE u.role_id = r.id AND u.status <> 'deactivated') n FROM roles r ORDER BY rank DESC").all();
   const permsOf = (id) => new Set(db.prepare('SELECT permission FROM role_permissions WHERE role_id = ?').all(id).map((x) => x.permission));
   res.page({
-    title: 'Roles & permissions', wide: true,
-    body: html`<div class="page-head"><h1>Roles & permissions</h1><div class="btn-row"><a class="btn" href="/reports/user-permissions">User permission report</a><a class="btn" href="/reports/role-history">Change history</a></div></div>
+    title: 'Roles & Permissions', wide: true,
+    body: html`<div class="page-head"><h1>Roles & Permissions</h1><div class="btn-row"><a class="btn" href="/reports/user-permissions">User permission report</a><a class="btn" href="/reports/role-history">Change history</a></div></div>
     <p class="muted">Only Owners can change what each level allows. Owners always hold every permission. Administrators can never grant themselves more access, change Owners, or bypass these controls.</p>
     ${roles.map((ro) => { const ps = permsOf(ro.id); const locked = ro.key === 'owner'; return html`<form method="post" action="/admin/roles/${ro.id}" class="card stack">${csrfField(req)}
-      <div class="page-head"><h2>${ro.name} <span class="muted small">· ${ro.n} account${ro.n === 1 ? '' : 's'} · authority rank ${ro.rank}${ro.is_system ? ' · built-in' : ''}</span></h2></div>
+      <div class="page-head"><h2>${ro.name} <span class="muted small">· ${ro.n} Account${ro.n === 1 ? '' : 's'} · Authority Rank ${ro.rank}${ro.is_system ? ' · built-in' : ''}</span></h2></div>
       ${locked ? '' : html`<div class="grid-2">${field('Name', html`<input name="name" required maxlength="60" value="${ro.name}" ${ro.is_system ? 'readonly' : ''}>`)}
         ${field('Authority rank (1–99)', html`<input name="rank" type="number" min="1" max="99" value="${ro.rank}" ${ro.is_system ? 'readonly' : ''}>`, 'People can only manage accounts with a lower rank than their own.')}</div>`}
       <div class="perm-grid">${Object.entries(PERMISSIONS).map(([k, label]) => html`<label class="check ${OWNER_ONLY.has(k) ? 'owner-only' : ''}"><input type="checkbox" name="perms" value="${k}" ${ps.has(k) || locked ? 'checked' : ''} ${locked || OWNER_ONLY.has(k) ? 'disabled' : ''}> <span><b>${label}</b> <code class="small">${k}</code>${OWNER_ONLY.has(k) ? ' · Owner only' : ''}</span></label>`)}</div>
       ${locked ? html`<p class="muted small">The Owner level cannot be edited.</p>` : html`${field('Reason for change (required)', html`<input name="reason" required maxlength="300">`)}<div><button class="btn btn-primary">Save ${ro.name}</button></div>`}
     </form>`; })}
-    <form method="post" action="/admin/roles" class="card stack">${csrfField(req)}<h2>Create a custom permission level</h2>
+    <form method="post" action="/admin/roles" class="card stack">${csrfField(req)}<h2>Create a Custom Permission Level</h2>
       <div class="grid-2">${field('Name', html`<input name="name" required maxlength="60" placeholder="e.g. Office Manager">`)}${field('Authority rank (1–99)', html`<input name="rank" type="number" min="1" max="99" value="60" required>`)}</div>
       ${field('Description', html`<input name="description" maxlength="200">`)}
       <button class="btn">Create level</button><p class="muted small">After creating it, choose its permissions above.</p></form>`,
@@ -374,8 +374,8 @@ r.get('/admin/audit-log', perm('audit.view'), (req, res) => {
   const chain = req.query.verify ? audit.verifyChain() : null;
   const qs = (n) => `?${new URLSearchParams({ ...req.query, page: String(n) })}`;
   res.page({
-    title: 'Audit log', wide: true,
-    body: html`<div class="page-head"><h1>Administrative audit log</h1><div class="btn-row"><a class="btn" href="/admin/audit-log?verify=1">Verify integrity</a>
+    title: 'Audit Log', wide: true,
+    body: html`<div class="page-head"><h1>Administrative Audit Log</h1><div class="btn-row"><a class="btn" href="/admin/audit-log?verify=1">Verify integrity</a>
       ${req.user.permissions.has('reports.confidential') ? html`<a class="btn" href="/reports/audit-log">Export</a>` : ''}</div></div>
     <p class="muted small">Every entry is permanent. The database rejects any attempt to edit or delete entries, and each entry is chained to the previous one so tampering outside the app can be detected.</p>
     ${chain ? html`<div class="flash ${chain.ok ? 'flash-ok' : 'flash-error'}">${chain.ok ? `Integrity verified: all ${chain.count} entries are intact and in order.` : `Integrity check FAILED at entry #${chain.brokenAt}. Contact your system administrator.`}</div>` : ''}
@@ -397,8 +397,8 @@ const SETTING_FIELDS = [
 r.get('/admin/settings', perm('settings.manage'), (req, res) => {
   const s = req.app.locals.settings();
   res.page({
-    title: 'Company settings',
-    body: html`<h1>Company settings</h1>
+    title: 'Company Settings',
+    body: html`<h1>Company Settings</h1>
     <form method="post" action="/admin/settings" enctype="multipart/form-data" class="card stack">${csrfField(req)}
       ${SETTING_FIELDS.map(([k, l]) => field(l, k.startsWith('report_') ? html`<textarea name="${k}" rows="2" maxlength="500">${s[k]}</textarea>` : html`<input name="${k}" maxlength="300" value="${s[k]}">`))}
       <p class="small">Emergency contacts and procedure guides are managed in the <a href="/admin/emergency">Emergency Center</a>.</p>
@@ -407,14 +407,14 @@ r.get('/admin/settings', perm('settings.manage'), (req, res) => {
         <label class="check"><input type="checkbox" name="feedback_anonymous" value="1" ${s.feedback_anonymous === '1' ? 'checked' : ''}> Allow anonymous submissions (the privacy limits are explained to employees on the form)</label>
         ${field('Note shown on the serious workplace concern form', html`<textarea name="serious_concern_note" rows="3" maxlength="1000">${s.serious_concern_note}</textarea>`)}
       </fieldset>
-      <fieldset class="box"><legend>Official logo</legend>
+      <fieldset class="box"><legend>Official Logo</legend>
         ${s.logo_file_id ? html`<img src="/branding/logo" alt="Current logo" class="logo-preview">` : html`<p class="small">No logo uploaded. The app shows a plain text wordmark until the official logo is added. We will not invent a logo.</p>`}
         ${field('Upload official logo (PNG or JPG; used on screens and reports)', html`<input type="file" name="files" accept="image/png,image/jpeg">`)}
       </fieldset>
       ${field('Reason for change (optional)', html`<input name="reason" maxlength="300">`)}
       <button class="btn btn-primary">Save settings</button></form>
     ${(() => { const em = req.app.locals.email; const st = Object.fromEntries(req.app.locals.db.prepare("SELECT status, COUNT(*) c FROM email_outbox WHERE created_at > ? GROUP BY status").all(new Date(Date.now() - 7 * 864e5).toISOString()).map((x) => [x.status, x.c]));
-      return html`<section class="card stack"><h2>Email and reminders</h2>
+      return html`<section class="card stack"><h2>Email and Reminders</h2>
       ${em.configured() ? html`<p><span class="pill ok">Connected</span> Sending through ${em.describe()}.</p>
         <p class="small muted">Last 7 days: ${st.sent || 0} sent, ${st.queued || 0} waiting, ${st.failed || 0} failed.</p>
         <form method="post" action="/admin/settings/test-email" class="inline">${csrfField(req)}<button class="btn">Send me a test email</button></form>`
@@ -430,17 +430,17 @@ r.get('/admin/settings', perm('settings.manage'), (req, res) => {
         <p class="small muted">Non-urgent email waits until quiet hours end. Urgent safety alerts are sent right away.</p>
         ${field('Default document reminder schedule (days before expiration)', html`<input name="default_reminder_days" maxlength="60" value="${s.default_reminder_days}">`, '0 means on the day it expires; negative numbers mean after it expires.')}
         <div><button class="btn">Save email and reminder settings</button></div></form></section>`; })()}
-    ${req.user.isOwner ? html`<section class="card stack"><h2>Employee numbers</h2>
+    ${req.user.isOwner ? html`<section class="card stack"><h2>Employee Numbers</h2>
       <form method="post" action="/admin/settings/employee-numbers" class="stack">${csrfField(req)}
         <label class="check"><input type="checkbox" name="show_employee_numbers" value="1" ${s.show_employee_numbers !== '0' ? 'checked' : ''}> Show employee numbers on screens</label>
         <p class="small muted">When this is off, employee numbers are hidden everywhere people look (lists, profiles, choosers). They are still kept on each record and in downloaded reports and record packages, which need a unique ID. Owners can change a person's number on their employee record.</p>
         <div><button class="btn">Save</button></div></form></section>` : ''}
-    ${req.user.isOwner ? html`<section class="card stack"><h2>Testing phase</h2>
+    ${req.user.isOwner ? html`<section class="card stack"><h2>Testing Phase</h2>
       <form method="post" action="/admin/settings/employee-delete" class="stack">${csrfField(req)}
         <label class="check"><input type="checkbox" name="allow_employee_delete" value="1" ${s.allow_employee_delete === '1' ? 'checked' : ''}> Let Owners permanently delete employees</label>
         <p class="small muted">Useful for removing test accounts. Turn it off before real employees start using Crew Central: Washington requires keeping personnel records, and audits rely on job and driver history. Deactivate is always available for people who leave.</p>
         <div><button class="btn">Save</button></div></form></section>` : ''}
-    <section class="card"><h2>Daily operations policies</h2><p class="small muted">Set these to match current company policy and Washington rules. Crew Central alerts and records; it never decides legal questions.</p>
+    <section class="card"><h2>Daily Operations Policies</h2><p class="small muted">Set these to match current company policy and Washington rules. Crew Central alerts and records; it never decides legal questions.</p>
       <form method="post" action="/admin/settings/operations" class="stack">${csrfField(req)}
         <div class="grid-2">${field('Scope change limit (% of original estimate)', html`<input type="number" min="100" max="300" name="scope_threshold_pct" value="${s.scope_threshold_pct}">`, 'Management is alerted when a job is projected to reach this. The company procedure references 125%.')}
           ${field('Early warning at (% of original estimate)', html`<input type="number" min="100" max="300" name="scope_warning_pct" value="${s.scope_warning_pct}">`)}</div>
@@ -449,8 +449,8 @@ r.get('/admin/settings', perm('settings.manage'), (req, res) => {
         ${field('Serious incident categories (urgent alerts, comma separated)', html`<input name="serious_incident_categories" maxlength="400" value="${s.serious_incident_categories}">`)}
         ${field('Days after a job that the crew can still see customer details', html`<input type="number" min="0" max="365" name="customer_info_days" value="${s.customer_info_days}">`)}
         <div><button class="btn">Save operations policies</button></div></form></section>
-    ${req.user.permissions.has('retention.manage') ? html`<section class="card"><h2>Record retention</h2><p class="small">Record how long each kind of record must be kept. <a href="/admin/retention">Retention settings</a></p></section>` : ''}
-    <section class="card"><h2>Data ownership</h2>
+    ${req.user.permissions.has('retention.manage') ? html`<section class="card"><h2>Record Retention</h2><p class="small">Record how long each kind of record must be kept. <a href="/admin/retention">Retention settings</a></p></section>` : ''}
+    <section class="card"><h2>Data Ownership</h2>
       <p class="small">Download a complete copy of Crew Central's records: a database snapshot, every uploaded file, and a readable JSON and spreadsheet export of every table. Passwords, sign-in secrets and session tokens are excluded. This is also a backup you can restore from.</p>
       ${req.user.permissions.has('data.export') ? html`<form method="post" action="/admin/data-export">${csrfField(req)}<button class="btn" ${confirmAttr('Generate a full company data export? This download is recorded in the audit log.')}>Download full company data export</button></form>` : ''}
     </section>
@@ -561,8 +561,8 @@ r.get('/admin/retention', perm('retention.manage'), (req, res) => {
   const { db } = req.app.locals;
   const rows = db.prepare('SELECT p.*, u.legal_name FROM retention_policies p LEFT JOIN users u ON u.id = p.updated_by ORDER BY p.rowid').all();
   res.page({
-    title: 'Record retention', wide: true,
-    body: html`<h1>Record retention</h1>
+    title: 'Record Retention', wide: true,
+    body: html`<h1>Record Retention</h1>
     <div class="banner warn"><b>Nothing is ever deleted automatically.</b> These settings record how long ownership has decided each kind of record must be kept, so reports can show it. Periods are not filled in for you: confirm them with your attorney, accountant or the Washington UTC before entering them.</div>
     <form method="post" action="/admin/retention" class="card stack">${csrfField(req)}
       <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Record type</th><th>Keep for</th><th>Counted from</th><th>Source or reference</th><th>Last changed</th></tr></thead><tbody>
@@ -674,8 +674,8 @@ const ROADMAP = [
 ];
 r.get('/admin/roadmap', perm('dashboard.admin'), (req, res) => {
   res.page({
-    title: 'Build roadmap',
-    body: html`<h1>Crew Central build roadmap</h1><p class="muted">Follows the phases in the master specification. Only items marked Live are available; nothing on later phases is simulated.</p>
+    title: 'Build Roadmap',
+    body: html`<h1>Crew Central Build Roadmap</h1><p class="muted">Follows the phases in the master specification. Only items marked Live are available; nothing on later phases is simulated.</p>
     ${ROADMAP.map(([t, st, items]) => html`<section class="card roadmap ${st}"><h2>${t} ${st === 'live' ? html`<span class="pill ok">Live</span>` : st === 'next' ? html`<span class="pill info">Next</span>` : html`<span class="pill muted">Planned</span>`}</h2>
       <ul>${items.map((i) => html`<li>${i}</li>`)}</ul></section>`)}`,
   });

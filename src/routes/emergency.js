@@ -9,6 +9,11 @@ const { icon } = require('../layout');
 const ops = require('../ops');
 const T = require('../training');
 
+// An icon for each emergency procedure, chosen from its title (custom titles get the general alert icon).
+const PROC_ICONS = [[/customer injur/i, 'bandage'], [/injur|first aid/i, 'medkit'], [/accident|crash|collision/i, 'crash'], [/breakdown|flat|tow/i, 'breakdown'], [/fire|smoke/i, 'flame'],
+  [/weather|storm|wind|snow|ice/i, 'storm'], [/hazard|chemical|spill|asbestos/i, 'hazmat'], [/jobsite|unsafe|site condition/i, 'cone'], [/threat|violence|weapon/i, 'threat'],
+  [/aggress|behavio/i, 'hand'], [/medical|heart|cardiac/i, 'pulse'], [/natural|disaster|earthquake|flood|tsunami/i, 'quake']];
+const procIcon = (title) => (PROC_ICONS.find(([re]) => re.test(title || '')) || [null, 'alert'])[1];
 const r = express.Router();
 const login = (req, res, next) => req.app.locals.auth.requireLogin(req, res, next);
 const perm = (...p) => (req, res, next) => req.app.locals.auth.requirePerm(...p)(req, res, next);
@@ -41,8 +46,8 @@ r.get('/emergency', login, (req, res) => {
   const procs = published(db);
   res.set('Cache-Control', 'private, no-cache');
   res.page({
-    title: 'Emergency resources',
-    body: html`<h1>Emergency resources</h1>
+    title: 'Emergency Resources',
+    body: html`<h1>Emergency Resources</h1>
     <section class="card emergency-card">
       <p class="emergency-lead">${FIRST}</p>
       <a class="btn btn-danger btn-xl" href="tel:911">${icon('phone')} Call 911</a>
@@ -55,15 +60,15 @@ r.get('/emergency', login, (req, res) => {
         ${field('Note (optional: where you are, who is with you, what you need)', html`<input name="note" maxlength="500">`)}</form>
       <p class="small muted">Crew Central does not track your location. Only what you type here is shared with management.</p></section>`; })}
     <section class="card">
-      <h2>Company emergency contacts</h2>
+      <h2>Company Emergency Contacts</h2>
       ${contacts.length ? html`<div class="stack-sm">${contacts.filter((c) => c.status !== 'archived').map((c) => html`<div class="contact-row">${icon('phone')}<span><b>${c.name}</b> <span class="muted small">${c.category}${c.location_name ? ` · ${c.location_name}` : ''}</span>
         ${c.notes ? html`<span class="small">${c.notes}</span>` : ''}
         <span class="btn-row">${c.phone ? html`<a class="btn btn-sm" href="${tel(c.phone)}">Call ${c.phone}</a>` : ''}${c.alt_phone ? html`<a class="btn btn-sm" href="${tel(c.alt_phone)}">Call ${c.alt_phone}</a>` : ''}</span></span></div>`)}</div>`
         : empty('Company emergency contacts have not been entered yet. Management adds them in the Emergency Center.')}
     </section>
     <section class="card">
-      <h2>Emergency procedures</h2>
-      ${procs.length ? procs.map((p) => html`<details class="procedure"><summary><b>${p.title}</b> ${p.requires_ack && !acked(db, p.id, u.id, p.current_version) ? pill('Please read and acknowledge', 'important') : ''}</summary>
+      <h2>Emergency Procedures</h2>
+      ${procs.length ? procs.map((p) => html`<details class="procedure"><summary>${icon(procIcon(p.title), 'ico proc-ico')}<b>${p.title}</b> ${p.requires_ack && !acked(db, p.id, u.id, p.current_version) ? pill('Please read and acknowledge', 'important') : ''}</summary>
         <p class="emergency-lead small">${FIRST}</p>${T.renderContent(p.body)}
         <p class="small muted">Version ${p.current_version}, approved ${fmtDate(p.approved_at)}.</p>
         ${p.requires_ack && !acked(db, p.id, u.id, p.current_version) ? html`<form method="post" action="/emergency/procedures/${p.id}/ack">${csrfField(req)}<button class="btn btn-primary">I have read and understand this procedure</button></form>` : ''}</details>`)
@@ -107,7 +112,7 @@ r.get('/admin/emergency', MANAGE, (req, res) => {
   res.page({
     title: 'Emergency Center', wide: true,
     body: html`<div class="page-head"><div><h1>Emergency Center</h1><p class="muted">Contacts, procedure guides and safety check-ins. Employees see the published versions on their Emergency page, even offline.</p></div><a class="btn" href="/reports#emergency">Reports</a></div>
-    <section class="card"><h2>Safety check-in</h2>
+    <section class="card"><h2>Safety Check-In</h2>
       ${events.filter((e) => !e.ended_at).map((e) => html`<p>${pill(e.is_drill ? 'Drill in progress' : 'Active', 'critical')} <a href="/admin/emergency/events/${e.id}">${e.number} ${e.title}</a> · started ${fmtDateTime(e.started_at)}</p>`)}
       ${canEdit ? html`<details><summary>Start a company-wide safety check-in</summary><form method="post" action="/admin/emergency/events" class="stack">${csrfField(req)}
         ${field('What is happening', html`<input name="title" required maxlength="150" placeholder="e.g. Windstorm and power outage">`)}
@@ -116,19 +121,19 @@ r.get('/admin/emergency', MANAGE, (req, res) => {
         <label class="check"><input type="checkbox" name="is_drill" value="1"> This is a drill</label>
         <p class="small muted">Everyone asked gets an urgent notification and can answer "I am safe", "I need help" or "Not affected". Nobody's location is tracked.</p>
         <div><button class="btn btn-danger" ${confirmAttr('Send an urgent safety check-in to everyone selected?')}>Start check-in</button></div></form></details>` : ''}
-      ${events.filter((e) => e.ended_at).length ? html`<h3>Past check-ins</h3><ul class="plain small">${events.filter((e) => e.ended_at).map((e) => html`<li><a href="/admin/emergency/events/${e.id}">${e.number} ${e.is_drill ? '(drill) ' : ''}${e.title}</a> · ${fmtDate(e.started_at)}</li>`)}</ul>` : ''}</section>
-    <section class="card"><h2>Emergency procedures</h2>
+      ${events.filter((e) => e.ended_at).length ? html`<h3>Past Check-Ins</h3><ul class="plain small">${events.filter((e) => e.ended_at).map((e) => html`<li><a href="/admin/emergency/events/${e.id}">${e.number} ${e.is_drill ? '(drill) ' : ''}${e.title}</a> · ${fmtDate(e.started_at)}</li>`)}</ul>` : ''}</section>
+    <section class="card"><h2>Emergency Procedures</h2>
       <p class="small muted">Each guide must be written and approved by management before employees see it. ${has(req, 'emergency.approve') ? '' : 'An Owner (or someone with approval permission) publishes them.'}</p>
       <div class="tbl-wrap"><table class="tbl"><thead><tr><th>ID</th><th>Procedure</th><th>Status</th><th>Version</th><th>Acknowledged</th></tr></thead><tbody>
-      ${procs.filter((p) => p.status !== 'archived').map((p) => html`<tr><td>${p.number}</td><td><a href="/admin/emergency/procedures/${p.id}">${p.title}</a></td><td>${pill(p.status === 'published' ? 'Published' : p.status === 'draft' ? (T.PLACEHOLDER.test(p.draft_body || '') || /^\[Management must/.test(p.draft_body || '') ? 'Needs content' : 'Draft') : 'Archived', p.status === 'published' ? 'ok' : p.status === 'draft' ? 'important' : 'muted')}</td>
+      ${procs.filter((p) => p.status !== 'archived').map((p) => html`<tr><td>${p.number}</td><td><a class="proc-link" href="/admin/emergency/procedures/${p.id}">${icon(procIcon(p.title), 'ico proc-ico')}<span>${p.title}</span></a></td><td>${pill(p.status === 'published' ? 'Published' : p.status === 'draft' ? (T.PLACEHOLDER.test(p.draft_body || '') || /^\[Management must/.test(p.draft_body || '') ? 'Needs content' : 'Draft') : 'Archived', p.status === 'published' ? 'ok' : p.status === 'draft' ? 'important' : 'muted')}</td>
         <td>${p.current_version || '–'}</td><td>${p.status === 'published' && p.requires_ack ? `${db.prepare('SELECT COUNT(*) c FROM emergency_procedure_acks k JOIN users u ON u.id = k.user_id AND u.status = \'active\' WHERE k.procedure_id = ? AND k.version = ?').get(p.id, p.current_version).c} of ${users}` : ''}</td></tr>`)}</tbody></table></div>
       ${archivedSection(req, contacts.filter((c) => c.status === 'archived').length, html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Name</th><th>Category</th><th>Phone</th><th>Location</th><th>Status</th><th></th></tr></thead><tbody>${contacts.filter((c) => c.status === 'archived').map((c) => html`<div class="contact-row">${icon('phone')}<span><b>${c.name}</b> <span class="muted small">${c.category}${c.location_name ? ` · ${c.location_name}` : ''}</span>
         ${c.notes ? html`<span class="small">${c.notes}</span>` : ''}
-        <span class="btn-row">${c.phone ? html`<a class="btn btn-sm" href="${tel(c.phone)}">Call ${c.phone}</a>` : ''}${c.alt_phone ? html`<a class="btn btn-sm" href="${tel(c.alt_phone)}">Call ${c.alt_phone}</a>` : ''}</span></span></div>`)}</tbody></table></div>`, 'Archived contacts')}
-      ${archivedSection(req, procs.filter((p) => p.status === 'archived').length, html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>ID</th><th>Procedure</th><th>Status</th><th>Version</th><th>Acknowledged</th></tr></thead><tbody>${procs.filter((p) => p.status === 'archived').map((p) => html`<tr><td>${p.number}</td><td><a href="/admin/emergency/procedures/${p.id}">${p.title}</a></td><td>${pill(p.status === 'published' ? 'Published' : p.status === 'draft' ? (T.PLACEHOLDER.test(p.draft_body || '') || /^\[Management must/.test(p.draft_body || '') ? 'Needs content' : 'Draft') : 'Archived', p.status === 'published' ? 'ok' : p.status === 'draft' ? 'important' : 'muted')}</td>
-        <td>${p.current_version || '–'}</td><td>${p.status === 'published' && p.requires_ack ? `${db.prepare('SELECT COUNT(*) c FROM emergency_procedure_acks k JOIN users u ON u.id = k.user_id AND u.status = \'active\' WHERE k.procedure_id = ? AND k.version = ?').get(p.id, p.current_version).c} of ${users}` : ''}</td></tr>`)}</tbody></table></div>`, 'Archived procedures')}
+        <span class="btn-row">${c.phone ? html`<a class="btn btn-sm" href="${tel(c.phone)}">Call ${c.phone}</a>` : ''}${c.alt_phone ? html`<a class="btn btn-sm" href="${tel(c.alt_phone)}">Call ${c.alt_phone}</a>` : ''}</span></span></div>`)}</tbody></table></div>`, 'Archived Contacts')}
+      ${archivedSection(req, procs.filter((p) => p.status === 'archived').length, html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>ID</th><th>Procedure</th><th>Status</th><th>Version</th><th>Acknowledged</th></tr></thead><tbody>${procs.filter((p) => p.status === 'archived').map((p) => html`<tr><td>${p.number}</td><td><a class="proc-link" href="/admin/emergency/procedures/${p.id}">${icon(procIcon(p.title), 'ico proc-ico')}<span>${p.title}</span></a></td><td>${pill(p.status === 'published' ? 'Published' : p.status === 'draft' ? (T.PLACEHOLDER.test(p.draft_body || '') || /^\[Management must/.test(p.draft_body || '') ? 'Needs content' : 'Draft') : 'Archived', p.status === 'published' ? 'ok' : p.status === 'draft' ? 'important' : 'muted')}</td>
+        <td>${p.current_version || '–'}</td><td>${p.status === 'published' && p.requires_ack ? `${db.prepare('SELECT COUNT(*) c FROM emergency_procedure_acks k JOIN users u ON u.id = k.user_id AND u.status = \'active\' WHERE k.procedure_id = ? AND k.version = ?').get(p.id, p.current_version).c} of ${users}` : ''}</td></tr>`)}</tbody></table></div>`, 'Archived Procedures')}
       ${canEdit ? html`<form method="post" action="/admin/emergency/procedures" class="row-form">${csrfField(req)}<input name="title" required maxlength="150" placeholder="New procedure title" aria-label="New procedure title"><button class="btn">Add procedure</button></form>` : ''}</section>
-    <section class="card"><h2>Emergency contacts</h2>
+    <section class="card"><h2>Emergency Contacts</h2>
       <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Name</th><th>Category</th><th>Phone</th><th>Location</th><th>Status</th><th></th></tr></thead><tbody>
       ${contacts.map((c) => html`<tr class="${c.status === 'archived' ? 'muted-row' : ''}"><td>${c.name}${c.notes ? html`<div class="small muted">${c.notes}</div>` : ''}</td><td>${c.category}</td><td>${c.phone || ''}${c.alt_phone ? html`<br>${c.alt_phone}` : ''}</td><td>${c.location_name || 'All'}</td><td>${c.status}</td>
         <td>${canEdit ? html`<details><summary>Edit</summary>${contactForm(req, db, c)}</details>` : ''}</td></tr>`)}</tbody></table></div>
@@ -199,14 +204,14 @@ r.get('/admin/emergency/procedures/:id', MANAGE, (req, res, next) => {
           ${field('Order', html`<input name="sort" type="number" value="${p.sort}">`)}
           <div><button class="btn">Save draft</button></div></form>` : html`<div>${T.renderContent(draft)}</div>`}
         ${has(req, 'emergency.approve') ? html`<form method="post" action="/admin/emergency/procedures/${p.id}/publish" class="stack box">${csrfField(req)}
-          <h3>Approve and publish</h3>
+          <h3>Approve and Publish</h3>
           ${needsContent(draft) ? html`<p class="flash flash-error">The draft still contains the starting placeholder. Write the company's instructions first.</p>` : ''}
           ${field('What changed', html`<input name="change_note" required maxlength="300" value="${p.current_version ? '' : 'First published version'}">`)}
           <label class="check"><input type="checkbox" name="approve" value="1" required> I approve these instructions for BackBreakersNW employees.</label>
           <div><button class="btn btn-primary" ${needsContent(draft) ? 'disabled' : ''}>Publish version ${p.current_version + 1}</button></div></form>` : html`<p class="small muted">An Owner reviews and publishes procedure guides.</p>`}
         ${p.status === 'published' && has(req, 'emergency.approve') ? html`<form method="post" action="/admin/emergency/procedures/${p.id}/archive">${csrfField(req)}<button class="btn btn-sm" ${confirmAttr('Hide this procedure from employees? All versions are kept.')}>Archive</button></form>` : ''}
       </section>
-      <section class="card"><h2>Published versions</h2>
+      <section class="card"><h2>Published Versions</h2>
         ${versions.length ? versions.map((v) => html`<details ${v.version === p.current_version ? 'open' : ''}><summary>Version ${v.version} · approved ${fmtDate(v.approved_at)} by ${displayName(v)}${v.change_note ? ` · ${v.change_note}` : ''}</summary>${T.renderContent(v.body)}</details>`) : empty('Not published yet.')}
       </section>
     </div>`,

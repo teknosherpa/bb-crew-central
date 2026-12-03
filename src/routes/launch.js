@@ -87,19 +87,19 @@ r.get('/admin/launch', perm('dashboard.admin'), (req, res) => {
   const total = checks.length + manual.length; const done = checks.filter((c) => c.ok).length + manual.filter((m) => m.done).length;
   const backups = listBackups(req.app.locals.backupDir);
   res.page({
-    title: 'Launch readiness',
-    body: html`<h1>Launch readiness</h1>
+    title: 'Launch Readiness',
+    body: html`<h1>Launch Readiness</h1>
     <p class="lead">${done} of ${total} items ready. Complete final testing before entering real employee information.</p>
     <p class="small muted">This checklist only reports on setup. It does not mean the company is legally compliant; confirm requirements with your own advisors.</p>
-    <section class="card"><h2>Checked automatically</h2>
+    <section class="card"><h2>Checked Automatically</h2>
       <ul class="launch-list">${checks.map((c) => html`<li class="${c.ok ? 'is-ok' : ''}">${c.ok ? pill('Ready', 'ok') : pill(c.warn ? 'Recommended' : 'To do', c.warn ? 'warn' : 'critical')}
         <span><b>${c.title}</b><br><span class="small">${c.detail}</span>${c.link && !c.ok ? html` <a class="small" href="${c.link}">Open</a>` : ''}</span></li>`)}</ul>
     </section>
-    <section class="card"><h2>Restore test</h2>
+    <section class="card"><h2>Restore Test</h2>
       <p class="small">Opens the newest backup in a separate scratch copy with this version of Crew Central, checks it for damage, compares record counts with the live system and re-checks a sample of uploaded files. Your live records are not touched.</p>
       ${req.user.permissions.has('data.export') ? html`<form method="post" action="/admin/launch/restore-test" data-once>${csrfField(req)}<button class="btn">${backups.length ? 'Test the newest backup' : 'Back up now and test it'}</button></form>` : html`<p class="small muted">Requires the data export permission.</p>`}
     </section>
-    <section class="card"><h2>Confirmed by an administrator</h2>
+    <section class="card"><h2>Confirmed by an Administrator</h2>
       <ul class="launch-list">${manual.map((m) => html`<li class="${m.done ? 'is-ok' : ''}">${m.done ? pill('Done', 'ok') : pill('To do', 'critical')}
         <span><b>${m.title}</b><br><span class="small">${m.help}</span>
         ${m.done ? html`<br><span class="small muted">Recorded ${fmtDateTime(m.done.done_at)} by ${displayName(m.done)}${m.done.note ? `: ${m.done.note}` : ''}</span>` : ''}

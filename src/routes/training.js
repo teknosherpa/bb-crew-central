@@ -40,19 +40,19 @@ r.get('/training', login, (req, res) => {
   res.page({
     title: 'Training Academy',
     body: html`<div class="page-head"><div><div class="muted small">BackBreakersNW</div><h1>Training Academy</h1></div></div>
-    ${ob && !ob.completed_at ? html`<section class="card"><h2>New employee onboarding <span class="count">${ob.total - ob.n}</span></h2>
+    ${ob && !ob.completed_at ? html`<section class="card"><h2>New Employee Onboarding <span class="count">${ob.total - ob.n}</span></h2>
       <div class="bar" role="progressbar" aria-valuenow="${ob.n}" aria-valuemax="${ob.total}"><span style="width:${ob.total ? Math.round((ob.n / ob.total) * 100) : 0}%"></span></div>
       <p class="small muted">${ob.n} of ${ob.total} done${ob.due_date ? ` · aim to finish by ${fmtDate(ob.due_date)}` : ''}</p>
       <ul class="checklist">${ob.items.map((it) => html`<li class="${it.complete ? 'done' : ''}"><span class="tick">${it.complete ? '✓' : ''}</span><div><b>${it.title}</b>${it.detail ? html`<div class="small muted">${it.detail}</div>` : ''}
         ${it.owner === 'manager' ? html`<div class="small muted">Your manager will check this off.</div>` : ''}
         ${!it.complete && it.course_id ? html`<a class="btn btn-sm" href="/training/courses/${it.course_id}">Start course</a>` : ''}
         ${!it.complete && it.owner === 'employee' && !it.course_id ? html`<form method="post" action="/training/onboarding/${it.id}/done" class="inline">${csrfField(req)}<button class="btn btn-sm">Mark done</button></form>` : ''}</div></li>`)}</ul></section>` : ''}
-    <section class="card"><h2>Assigned to me ${todo.length ? html`<span class="count">${todo.length}</span>` : ''}</h2>
+    <section class="card"><h2>Assigned to Me ${todo.length ? html`<span class="count">${todo.length}</span>` : ''}</h2>
       ${todo.length ? html`<ul class="list">${todo.map((e) => html`<li><a href="/training/courses/${e.course_id}"><b>${e.title}</b> <span class="muted small">${e.program}${e.due_date ? ` · due ${fmtDate(e.due_date)}` : ''}</span></a> ${T.pill(e.st)}</li>`)}</ul>` : empty('Nothing assigned right now. Nice work.')}</section>
     ${done.length ? html`<section class="card"><h2>Completed</h2><ul class="list">${done.map((e) => html`<li><a href="/training/courses/${e.course_id}">${e.title}</a> ${T.pill(e.st)} <span class="muted small">${fmtDate(e.st.completion.completed_on)}${e.st.completion.expires_on ? ` · refresher by ${fmtDate(e.st.completion.expires_on)}` : ''}</span></li>`)}</ul></section>` : ''}
-    <section class="card"><h2>My certifications</h2>${certs.length ? html`<ul class="list">${certs.map((c) => html`<li><b>${c.name}</b>${c.issuer ? ` · ${c.issuer}` : ''} ${c.expires_date ? (c.expires_date < today ? pill(`Expired ${fmtDate(c.expires_date)}`, 'critical') : pill(`Expires ${fmtDate(c.expires_date)}`, c.expires_date <= ops.addDays(today, 60) ? 'important' : 'ok')) : pill('No expiration', 'muted')}</li>`)}</ul>` : empty('No certifications on file. Management records certifications such as first aid.')}</section>
-    ${others.length ? html`<section class="card"><h2>More courses you can take</h2><ul class="list">${others.map((c) => html`<li><a href="/training/courses/${c.id}">${c.title}</a> <span class="muted small">${c.program}</span></li>`)}</ul></section>` : ''}
-    ${history.length ? html`<section class="card"><h2>My training history</h2><ul class="plain small">${history.map((h) => html`<li>${fmtDate(h.completed_on)} · ${h.title} (version ${h.version}) · ${h.method}${h.quiz_score !== null ? ` · quiz ${h.quiz_score}%` : ''}</li>`)}</ul></section>` : ''}
+    <section class="card"><h2>My Certifications</h2>${certs.length ? html`<ul class="list">${certs.map((c) => html`<li><b>${c.name}</b>${c.issuer ? ` · ${c.issuer}` : ''} ${c.expires_date ? (c.expires_date < today ? pill(`Expired ${fmtDate(c.expires_date)}`, 'critical') : pill(`Expires ${fmtDate(c.expires_date)}`, c.expires_date <= ops.addDays(today, 60) ? 'important' : 'ok')) : pill('No expiration', 'muted')}</li>`)}</ul>` : empty('No certifications on file. Management records certifications such as first aid.')}</section>
+    ${others.length ? html`<section class="card"><h2>More Courses You Can Take</h2><ul class="list">${others.map((c) => html`<li><a href="/training/courses/${c.id}">${c.title}</a> <span class="muted small">${c.program}</span></li>`)}</ul></section>` : ''}
+    ${history.length ? html`<section class="card"><h2>My Training History</h2><ul class="plain small">${history.map((h) => html`<li>${fmtDate(h.completed_on)} · ${h.title} (version ${h.version}) · ${h.method}${h.quiz_score !== null ? ` · quiz ${h.quiz_score}%` : ''}</li>`)}</ul></section>` : ''}
     <p class="small muted">${T.QUALIFY_NOTE}</p>`,
   });
 });
@@ -79,7 +79,7 @@ function courseView(req, c, v, { preview = false } = {}) {
       ${!preview ? html`<p>${T.pill(st)}${st.completion ? html` <span class="small muted">Completed ${fmtDate(st.completion.completed_on)} (version ${st.completion.version})${st.verification ? ` · ${st.verification.result} by ${displayName(st.verification)}` : ''}</span>` : ''}</p>` : ''}
       ${T.renderContent(v.content, files)}</article>
     ${preview ? '' : html`<form method="post" action="/training/courses/${c.id}/complete" class="card stack">${csrfField(req)}<input type="hidden" name="version" value="${v.version}">
-      ${quiz.length ? html`<h2>Knowledge check</h2><p class="small muted">You need ${v.pass_pct}% to pass. You can try again if you don't pass.</p>
+      ${quiz.length ? html`<h2>Knowledge Check</h2><p class="small muted">You need ${v.pass_pct}% to pass. You can try again if you don't pass.</p>
         ${lastFail && !lastFail.passed ? html`<div class="notice warn">Last try: ${lastFail.score_pct}%. Review the material and try again.</div>` : ''}
         ${quiz.map((q, i) => html`<fieldset class="quiz-q"><legend>${i + 1}. ${q.q}</legend>${q.options.map((o, j) => html`<label class="check"><input type="radio" name="q${i}" value="${j}" required> ${o}</label>`)}</fieldset>`)}` : ''}
       ${v.requires_ack ? html`<label class="check ack"><input type="checkbox" name="ack" value="1" required> ${v.ack_text || 'I have read and understood this training.'}</label>` : ''}
@@ -144,7 +144,7 @@ r.get('/admin/training', perm('training.manage', 'training.verify'), (req, res) 
       ${courses.filter((c) => c.status !== 'archived').map((c) => html`<tr><td><a href="/admin/training/courses/${c.id}">${c.title}</a>${c.regulatory ? html` ${pill('Regulatory', 'info')}` : ''}${c.approval_requested_at && c.regulatory ? html` ${pill('Awaiting approval', 'important')}` : ''}<div class="small muted">${c.number}</div></td>
         <td>${c.program}</td><td>${pill(...STP[c.status])}</td><td>${c.current_version || '–'}</td><td>${c.assigned}</td><td>${c.assigned ? doneCount(c) : ''}</td></tr>`)}</tbody></table></div>
       ${archivedSection(req, courses.filter((c) => c.status === 'archived').length, html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Course</th><th>Program</th><th>Status</th><th>Version</th><th>Assigned</th><th>Done</th></tr></thead><tbody>${courses.filter((c) => c.status === 'archived').map((c) => html`<tr><td><a href="/admin/training/courses/${c.id}">${c.title}</a>${c.regulatory ? html` ${pill('Regulatory', 'info')}` : ''}${c.approval_requested_at && c.regulatory ? html` ${pill('Awaiting approval', 'important')}` : ''}<div class="small muted">${c.number}</div></td>
-        <td>${c.program}</td><td>${pill(...STP[c.status])}</td><td>${c.current_version || '–'}</td><td>${c.assigned}</td><td>${c.assigned ? doneCount(c) : ''}</td></tr>`)}</tbody></table></div>`, 'Archived courses')}
+        <td>${c.program}</td><td>${pill(...STP[c.status])}</td><td>${c.current_version || '–'}</td><td>${c.assigned}</td><td>${c.assigned ? doneCount(c) : ''}</td></tr>`)}</tbody></table></div>`, 'Archived Courses')}
       <p class="small muted">Starter courses are outlines only. Replace the placeholders with your own instructions, photos or videos before publishing. Regulatory courses need approval from someone with the regulatory training permission.</p></section>` : ''}
     <p class="small muted">${T.QUALIFY_NOTE}</p>`,
   });
@@ -152,8 +152,8 @@ r.get('/admin/training', perm('training.manage', 'training.verify'), (req, res) 
 
 r.get('/admin/training/courses/new', perm('training.manage'), (req, res) => {
   res.page({
-    title: 'New course',
-    body: html`<p><a href="/admin/training">← Training Academy</a></p><h1>New course</h1>
+    title: 'New Course',
+    body: html`<p><a href="/admin/training">← Training Academy</a></p><h1>New Course</h1>
     <form method="post" action="/admin/training/courses" class="card stack">${csrfField(req)}
       ${field('Course title', html`<input name="title" required maxlength="150">`)}
       ${field('Program', html`<select name="program">${options(T.PROGRAMS)}</select>`)}
@@ -209,7 +209,7 @@ r.get('/admin/training/courses/:id', perm('training.manage'), (req, res, next) =
           <label class="check"><input type="checkbox" name="regulatory" value="1" ${c.regulatory ? 'checked' : ''}> Regulatory training</label></div></div>
         ${field('Acknowledgment statement', html`<input name="draft_ack" maxlength="400" value="${c.draft_ack || ''}">`)}
         <div><button class="btn btn-primary">Save draft</button></div></form>
-      <h3>Photos, videos and documents</h3>
+      <h3>Photos, Videos and Documents</h3>
       ${files.length ? html`<ul class="plain">${files.map((f) => html`<li><a href="/files/${f.id}">${f.original_name}</a> <form method="post" action="/admin/training/courses/${c.id}/files/${f.id}/remove" class="inline">${csrfField(req)}<button class="btn btn-sm btn-quiet">Remove from draft</button></form></li>`)}</ul>` : empty('No materials yet.')}
       <form method="post" action="/admin/training/courses/${c.id}/files" enctype="multipart/form-data" class="row-form">${csrfField(req)}<input type="file" name="files" multiple accept="image/*,video/mp4,video/quicktime,application/pdf,.docx,.xlsx"><button class="btn btn-sm">Upload</button></form>
       <p class="small muted">Removing a file from the draft keeps it in earlier published versions.</p></section>
@@ -223,7 +223,7 @@ r.get('/admin/training/courses/:id', perm('training.manage'), (req, res, next) =
           <div><button class="btn btn-primary" ${placeholders || !String(c.draft_content || '').trim() ? 'disabled' : ''} ${confirmAttr('Publish this version? It becomes the record of what employees were given.')}>Publish version ${c.current_version + 1}</button></div></form>`}
       ${c.status !== 'draft' ? html`<form method="post" action="/admin/training/courses/${c.id}/status" class="row-form">${csrfField(req)}<input type="hidden" name="status" value="${c.status === 'archived' ? 'published' : 'archived'}"><button class="btn btn-sm btn-quiet">${c.status === 'archived' ? 'Restore course' : 'Archive course'}</button></form>` : ''}
       ${versions.length ? html`<h3>Versions</h3><ul class="plain small">${versions.map((v) => html`<li><a href="/admin/training/courses/${c.id}/v/${v.version}">Version ${v.version}</a> · ${fmtDateTime(v.published_at)} by ${displayName(v)}${v.retrain ? ' · retake required' : ''}${v.change_note ? ` · ${v.change_note}` : ''}</li>`)}</ul>` : ''}</section>
-    <section class="card"><h2>Assigned to</h2>
+    <section class="card"><h2>Assigned To</h2>
       ${rules.length ? html`<ul class="plain">${rules.map((rl) => html`<li>${T.ruleLabel(db, rl)}${rl.due_days ? ` · due ${rl.due_days} days after assignment` : ''} <form method="post" action="/admin/training/rules/${rl.id}/remove" class="inline">${csrfField(req)}<button class="btn btn-sm btn-quiet" ${confirmAttr('Stop assigning this course to this group? Completed records are kept.')}>Remove</button></form></li>`)}</ul>` : empty('Not assigned yet.')}
       <form method="post" action="/admin/training/courses/${c.id}/rules" class="stack">${csrfField(req)}
         <div class="radio-row">${[['all', 'Everyone'], ['location', 'Location'], ['department', 'Department'], ['role', 'Position (permission level)'], ['user', 'Employee']].map(([k, l], i) => html`<label class="check"><input type="radio" name="kind" value="${k}" ${i === 0 ? 'checked' : ''}> ${l}</label>`)}</div>
@@ -236,7 +236,7 @@ r.get('/admin/training/courses/:id', perm('training.manage'), (req, res, next) =
     <section class="card"><h2>Progress</h2>${enr.length ? html`<div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Employee</th><th>Status</th><th>Due</th><th>Completed</th><th>Quiz</th><th>Verified</th><th>Refresher by</th></tr></thead><tbody>
       ${enr.map((e) => html`<tr><td>${displayName(e)}</td><td>${T.pill(e.st)}</td><td>${fmtDate(e.due_date)}</td><td>${e.st.completion ? `${fmtDate(e.st.completion.completed_on)} (v${e.st.completion.version}, ${e.st.completion.method})` : ''}</td>
         <td>${e.st.completion && e.st.completion.quiz_score !== null ? `${e.st.completion.quiz_score}%` : ''}</td><td>${e.st.verification ? `${e.st.verification.result} · ${displayName(e.st.verification)}` : ''}</td><td>${e.st.completion ? fmtDate(e.st.completion.expires_on) : ''}</td></tr>`)}</tbody></table></div>` : empty('Nobody is assigned yet.')}</section>
-    ${c.current_version ? html`<section class="card"><h2>Record in-person training</h2><p class="small muted">For classroom or on-the-job training given in person. Recorded against the current version.</p>
+    ${c.current_version ? html`<section class="card"><h2>Record In-Person Training</h2><p class="small muted">For classroom or on-the-job training given in person. Recorded against the current version.</p>
       <form method="post" action="/admin/training/courses/${c.id}/record" class="grid-4">${csrfField(req)}
         ${field('Employees', html`<select name="user_ids" multiple size="5" required>${options(staff.map((u) => [u.id, `${displayName(u)}${empNo(u.employee_number, ' (', ')')}`]))}</select>`)}
         ${field('Date given', html`<input type="date" name="date" required value="${pacificToday()}" max="${pacificToday()}">`)}${field('Instructor', html`<input name="instructor" required maxlength="120" value="${displayName(req.user)}">`)}
@@ -248,7 +248,7 @@ r.get('/admin/training/courses/:id/preview', perm('training.manage'), (req, res,
   let c; try { c = loadCourse(req, req.params.id, { manage: true }); } catch (e) { return next(e); }
   const q = T.parseQuiz(c.draft_quiz).questions;
   const v = { version: c.current_version + 1, title: c.title, program: c.program, content: c.draft_content || '', files_json: c.draft_files, quiz_json: JSON.stringify(q), regulatory: c.regulatory };
-  res.page({ title: `Preview: ${c.title}`, body: html`<p><a href="/admin/training/courses/${c.id}">← Back to editing</a></p>${courseView(req, c, v, { preview: true })}${q.length ? html`<section class="card"><h2>Quiz (${q.length} questions)</h2><ol>${q.map((x) => html`<li>${x.q}<ul>${x.options.map((o, i) => html`<li>${o}${i === x.answer ? ' ✓' : ''}</li>`)}</ul></li>`)}</ol></section>` : ''}` });
+  res.page({ title: `Preview: ${c.title}`, body: html`<p><a href="/admin/training/courses/${c.id}">← Back to editing</a></p>${courseView(req, c, v, { preview: true })}${q.length ? html`<section class="card"><h2>Quiz (${q.length} Questions)</h2><ol>${q.map((x) => html`<li>${x.q}<ul>${x.options.map((o, i) => html`<li>${o}${i === x.answer ? ' ✓' : ''}</li>`)}</ul></li>`)}</ol></section>` : ''}` });
 });
 r.get('/admin/training/courses/:id/v/:version', perm('training.manage'), (req, res, next) => {
   const { db } = req.app.locals;
@@ -257,7 +257,7 @@ r.get('/admin/training/courses/:id/v/:version', perm('training.manage'), (req, r
   if (!v) return next(new HttpError(404, 'Version not found.'));
   const q = json(v.quiz_json);
   res.page({ title: `${c.title} v${v.version}`, body: html`<p><a href="/admin/training/courses/${c.id}">← ${c.title}</a></p><div class="notice info">Published version ${v.version}, ${fmtDateTime(v.published_at)}. This is exactly what employees were shown.</div>${courseView(req, c, v, { preview: true })}
-    ${q.length ? html`<section class="card"><h2>Quiz (pass mark ${v.pass_pct}%)</h2><ol>${q.map((x) => html`<li>${x.q}<ul>${x.options.map((o, i) => html`<li>${o}${i === x.answer ? ' ✓' : ''}</li>`)}</ul></li>`)}</ol></section>` : ''}` });
+    ${q.length ? html`<section class="card"><h2>Quiz (Pass Mark ${v.pass_pct}%)</h2><ol>${q.map((x) => html`<li>${x.q}<ul>${x.options.map((o, i) => html`<li>${o}${i === x.answer ? ' ✓' : ''}</li>`)}</ul></li>`)}</ol></section>` : ''}` });
 });
 
 r.post('/admin/training/courses/:id', perm('training.manage'), (req, res, next) => {
@@ -392,8 +392,8 @@ r.get('/admin/training/verify', perm('training.verify'), (req, res) => {
   const q = verifyQueue(req);
   const { db } = req.app.locals;
   res.page({
-    title: 'Skill verification',
-    body: html`<p><a href="/admin/training">← Training Academy</a></p><h1>Skill verification</h1>
+    title: 'Skill Verification',
+    body: html`<p><a href="/admin/training">← Training Academy</a></p><h1>Skill Verification</h1>
     <p class="muted">Watch the employee demonstrate the skills on the job, then record what you saw. Only verify what you personally observed.</p>
     ${q.length ? q.map((t) => { const last = T.latestVerification(db, t.id); return html`<section class="card"><h2>${displayName(t)}: ${t.title}</h2>
       <p class="small muted">Finished ${fmtDate(t.completed_on)} (version ${t.version})${last ? ` · last check: ${last.result} ${fmtDate(last.verified_at)}` : ''}</p>
@@ -427,13 +427,13 @@ r.get('/admin/training/onboarding', perm('training.manage'), (req, res) => {
   const courses = db.prepare("SELECT id, title FROM courses WHERE status <> 'archived' ORDER BY title").all();
   res.page({
     title: 'Onboarding', wide: true,
-    body: html`<p><a href="/admin/training">← Training Academy</a></p><h1>New employee onboarding</h1>
-    <section class="card"><h2>People onboarding</h2>${people.length ? html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Employee</th><th>Started</th><th>Progress</th><th>Finish by</th><th>Status</th></tr></thead><tbody>
+    body: html`<p><a href="/admin/training">← Training Academy</a></p><h1>New Employee Onboarding</h1>
+    <section class="card"><h2>People Onboarding</h2>${people.length ? html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Employee</th><th>Started</th><th>Progress</th><th>Finish by</th><th>Status</th></tr></thead><tbody>
       ${people.map((p) => html`<tr><td><a href="/admin/training/onboarding/${p.user_id}">${displayName(p)}</a></td><td>${fmtDate(p.started_at)}</td><td>${p.st.n} of ${p.st.total}</td><td>${fmtDate(p.due_date)}</td>
         <td>${p.st.completed_at ? pill('Complete', 'ok') : p.due_date && p.due_date < pacificToday() ? pill('Behind', 'critical') : pill('In progress', 'info')}</td></tr>`)}</tbody></table></div>` : empty('Nobody is onboarding.')}
       ${notStarted.length ? html`<form method="post" action="/admin/training/onboarding/start" class="row-form">${csrfField(req)}<select name="user_id" aria-label="Employee">${options(notStarted.map((u) => [u.id, displayName(u)]))}</select><button class="btn btn-sm">Start onboarding</button></form>` : ''}
       <p class="small muted">Employees added from now on start onboarding automatically.</p></section>
-    <section class="card"><h2>Checklist items</h2><p class="small muted">This is a starting list. Change it to match how you bring on new crew.</p>
+    <section class="card"><h2>Checklist Items</h2><p class="small muted">This is a starting list. Change it to match how you bring on new crew.</p>
       <ul class="plain">${items.map((it) => html`<li><form method="post" action="/admin/training/onboarding/items/${it.id}" class="row-form">${csrfField(req)}<input name="title" value="${it.title}" maxlength="150" aria-label="Item"><select name="owner" aria-label="Who checks it off">${options([['employee', 'Employee'], ['manager', 'Manager']], it.owner)}</select>
         <select name="course_id" aria-label="Linked course">${options(courses.map((x) => [x.id, x.title]), it.course_id, { blank: 'No course' })}</select><input type="number" name="sort" value="${it.sort}" style="width:5em" aria-label="Order"><button class="btn btn-sm">Save</button><button class="btn btn-sm btn-quiet" name="archive" value="1">Remove</button></form></li>`)}</ul>
       <form method="post" action="/admin/training/onboarding/items" class="row-form">${csrfField(req)}<input name="title" required maxlength="150" placeholder="New checklist item" aria-label="New item"><select name="owner" aria-label="Who checks it off">${options([['employee', 'Employee'], ['manager', 'Manager']])}</select><button class="btn btn-sm">Add</button></form></section>`,
@@ -501,13 +501,13 @@ r.get('/admin/certifications', perm('training.manage'), (req, res) => {
   res.page({
     title: 'Certifications', wide: true,
     body: html`<p><a href="/admin/training">← Training Academy</a></p><div class="page-head"><h1>Certifications</h1><a class="btn" href="/reports/expiring-certifications">Expiring certifications report</a></div>
-    <section class="card"><h2>Add a certification</h2><form method="post" action="/admin/certifications" enctype="multipart/form-data" class="grid-3">${csrfField(req)}
+    <section class="card"><h2>Add a Certification</h2><form method="post" action="/admin/certifications" enctype="multipart/form-data" class="grid-3">${csrfField(req)}
       ${field('Employee', html`<select name="user_id" required>${options(staff.map((u) => [u.id, `${displayName(u)}${empNo(u.employee_number, ' (', ')')}`]), null, { blank: 'Choose…' })}</select>`)}
       ${field('Certification', html`<input name="name" required maxlength="150" placeholder="e.g. First Aid and CPR">`)}${field('Issued by', html`<input name="issuer" maxlength="150">`)}
       ${field('Certificate number', html`<input name="cert_ref" maxlength="80">`)}${field('Issued', html`<input type="date" name="issued_date">`)}${field('Expires', html`<input type="date" name="expires_date">`)}
       ${field('Copy of certificate', html`<input type="file" name="files" accept="image/*,application/pdf">`)}${field('Notes', html`<input name="notes" maxlength="300">`)}
       <label class="check"><input type="checkbox" name="verified" value="1"> I have seen the original certificate</label><div><button class="btn btn-primary">Save</button></div></form></section>
-    <section class="card"><h2>On file</h2>${rows.length ? html`<div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Employee</th><th>Certification</th><th>Issued</th><th>Expires</th><th>Verified</th><th>Status</th><th></th></tr></thead><tbody>
+    <section class="card"><h2>On File</h2>${rows.length ? html`<div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Employee</th><th>Certification</th><th>Issued</th><th>Expires</th><th>Verified</th><th>Status</th><th></th></tr></thead><tbody>
       ${rows.map((c) => { const files = ops.filesFor(db, 'certification', c.id); return html`<tr><td>${displayName(c)}</td><td><b>${c.name}</b>${c.issuer ? ` · ${c.issuer}` : ''}${c.cert_ref ? ` · #${c.cert_ref}` : ''}${files.map((f) => html` <a href="/files/${f.id}">copy</a>`)}</td>
         <td>${fmtDate(c.issued_date)}</td><td>${c.expires_date ? (c.status === 'active' && c.expires_date < today ? pill(`Expired ${fmtDate(c.expires_date)}`, 'critical') : fmtDate(c.expires_date)) : 'None'}</td>
         <td>${c.verified_at ? `${c.v_legal_name} ${fmtDate(c.verified_at)}` : html`<form method="post" action="/admin/certifications/${c.id}/verify" class="inline">${csrfField(req)}<button class="btn btn-sm">Mark verified</button></form>`}</td>
@@ -557,7 +557,7 @@ r.get('/admin/employees/:id/training-file', perm('training.manage'), async (req,
   if (!u || !inScope(req, u.id)) return next(new HttpError(404, 'Employee not found.'));
   const purpose = str(req.query.purpose, 200);
   if (!purpose) {
-    return res.page({ title: 'Training file', body: html`<p><a href="/admin/employees/${u.id}">← ${displayName(u)}</a></p><h1>Download employee training file: ${displayName(u)}</h1>
+    return res.page({ title: 'Training File', body: html`<p><a href="/admin/employees/${u.id}">← ${displayName(u)}</a></p><h1>Download Employee Training File: ${displayName(u)}</h1>
       <p class="muted">A ZIP with the training history, quiz results, acknowledgments, supervisor verifications, certifications, onboarding record, the exact course material each version showed, and copies of certificates.</p>
       <form method="get" class="card stack">${field('Purpose (recorded in the audit log)', html`<input name="purpose" required maxlength="200" placeholder="e.g. UTC audit, insurance review">`)}<div><button class="btn btn-primary btn-lg">Download ZIP</button></div></form>` });
   }

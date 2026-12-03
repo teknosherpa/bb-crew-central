@@ -109,8 +109,8 @@ r.get('/reports', (req, res, next) => req.app.locals.auth.requirePerm(...REPORT_
     body: html`<h1>Reports & Downloads</h1>
     <p class="muted">Every report pulls directly from the live records, includes former employees and archived items, and can be viewed, printed, or downloaded as PDF, Excel or CSV. Every download is logged.</p>
     ${groups.map((g) => html`<section class="card" id="${g.toLowerCase().replace(/[^a-z]+/g, '-').replace(/-$/, '').replace('crew-rewards', 'rewards')}"><h2>${g}</h2><div class="report-list">${mine.filter((x) => x.group === g).map((x) => html`<a class="report-item" href="/reports/${x.key}"><b>${x.title}</b><span class="small muted">${x.description}</span></a>`)}</div></section>`)}
-    ${req.user.permissions.has('reports.confidential') ? html`<section class="card"><h2>Individual employee files</h2><p class="small">Open any employee's record and choose <b>Download employee file</b> to build a ZIP package with only the record categories you select.</p><a class="btn" href="/admin/employees?all=1">Choose an employee</a></section>` : ''}
-    ${req.user.permissions.has('audits.manage') ? html`<section class="card"><h2>Audit packages</h2><p class="small">Build a complete, indexed ZIP package for an audit or records request in the <a href="/compliance">UTC Audit &amp; Compliance Center</a>.</p><a class="btn" href="/compliance/packages/new">New audit package</a></section>` : ''}`,
+    ${req.user.permissions.has('reports.confidential') ? html`<section class="card"><h2>Individual Employee Files</h2><p class="small">Open any employee's record and choose <b>Download employee file</b> to build a ZIP package with only the record categories you select.</p><a class="btn" href="/admin/employees?all=1">Choose an employee</a></section>` : ''}
+    ${req.user.permissions.has('audits.manage') ? html`<section class="card"><h2>Audit Packages</h2><p class="small">Build a complete, indexed ZIP package for an audit or records request in the <a href="/compliance">UTC Audit &amp; Compliance Center</a>.</p><a class="btn" href="/compliance/packages/new">New audit package</a></section>` : ''}`,
   });
 });
 
@@ -218,8 +218,8 @@ r.get('/admin/employees/:id/package', confidential, (req, res, next) => {
   if (!t) return next(new HttpError(404, 'Employee not found.'));
   const canNotes = req.user.permissions.has('employees.confidential'); const canDisc = req.user.permissions.has('discipline.manage');
   res.page({
-    title: 'Employee file',
-    body: html`<p><a href="/admin/employees/${t.id}">← ${displayName(t)}</a></p><h1>Download employee file</h1>
+    title: 'Employee File',
+    body: html`<p><a href="/admin/employees/${t.id}">← ${displayName(t)}</a></p><h1>Download Employee File</h1>
     <form method="post" action="/admin/employees/${t.id}/package" class="card stack">${csrfField(req)}
       <p>Choose only what is needed for this request. Unrelated confidential personnel information is not included unless you select it.</p>
       ${PKG_PARTS.filter(([k]) => (k !== 'notes' || canNotes) && (k !== 'discipline' || canDisc)).map(([k, l, on]) => html`<label class="check"><input type="checkbox" name="parts" value="${k}" ${on ? 'checked' : ''}> ${l}${k === 'notes' || k === 'discipline' ? html` <span class="pill critical">Confidential</span>` : ''}</label>`)}

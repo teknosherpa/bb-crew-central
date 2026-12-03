@@ -45,7 +45,7 @@ r.get('/compliance/corrective', perm('compliance.view', 'compliance.manage'), (r
     ${st ? 'WHERE a.status = ?' : open ? "WHERE a.status NOT IN ('Verified','Closed')" : ''} ORDER BY COALESCE(a.target_date, '9999'), a.id`).all(...(st ? [st] : []));
   const today = pacificToday();
   res.page({
-    title: 'Corrective actions', wide: true,
+    title: 'Corrective Actions', wide: true,
     body: html`${head(req, 'ca', 'Corrective actions', html`${has(req, 'compliance.manage') ? html`<a class="btn btn-primary" href="/compliance/corrective/new">New corrective action</a>` : ''}<a class="btn" href="/reports/corrective-action-plan?run=1">Corrective action plan</a>`)}
     <p class="muted">Issues found by internal or regulatory audits, inspections, maintenance reviews, incident investigations, safety concerns, employee feedback, training reviews and gap analysis, and how each one was fixed and checked. A corrective action is about fixing a process or record. It does not assign fault or discipline.</p>
     <form class="filters" method="get"><select name="status" aria-label="Status" data-autosubmit>${options([['open', 'Open (not verified or closed)'], ['all', 'All'], ...CA_STATUS.map((s) => [s, s])], req.query.status || 'open')}</select><noscript><button class="btn">Apply</button></noscript></form>
@@ -68,7 +68,7 @@ function caForm(req, a = {}) {
       ${field('Supporting documents', html`<input type="file" name="files" multiple>`)}</div>
     <div class="btn-row"><button class="btn btn-primary">Save corrective action</button><a class="btn btn-quiet" href="/compliance/corrective">Cancel</a></div></form>`;
 }
-r.get('/compliance/corrective/new', perm('compliance.manage'), (req, res) => res.page({ title: 'New corrective action', body: html`${head(req, 'ca', 'New corrective action')}${caForm(req)}` }));
+r.get('/compliance/corrective/new', perm('compliance.manage'), (req, res) => res.page({ title: 'New Corrective Action', body: html`${head(req, 'ca', 'New corrective action')}${caForm(req)}` }));
 function createCa(req, f) {
   const { db, audit, svc } = req.app.locals;
   const now = nowIso(); const number = svc.nextNumber('corrective_actions', 'CA-');
@@ -125,12 +125,12 @@ r.get('/compliance/corrective/:id', perm('compliance.view', 'compliance.manage',
       <dl class="kv"><dt>Source</dt><dd>${a.source}${a.source_ref ? html` <span class="muted">(${a.source_ref})</span>` : ''}</dd><dt>Identified</dt><dd>${fmtDate(a.identified_date)}</dd>
         <dt>Applies to</dt><dd>${rel.length ? rel.map((x, i) => html`${i ? ', ' : ''}${x}`) : 'Company-wide'}</dd>${cs ? html`<dt>Audit case</dt><dd><a href="/compliance/audits/${cs.id}">${cs.number} ${cs.name}</a></dd>` : ''}
         <dt>Responsible</dt><dd>${who(a.responsible_id) || 'Not assigned'}</dd><dt>Target date</dt><dd>${fmtDate(a.target_date) || 'Not set'}</dd></dl>
-      <h3>Required corrective action</h3><p class="pre">${a.required_action}</p></section>
-    <section class="card"><h2>Completion and verification</h2>
+      <h3>Required Corrective Action</h3><p class="pre">${a.required_action}</p></section>
+    <section class="card"><h2>Completion and Verification</h2>
       <dl class="kv"><dt>Completed</dt><dd>${a.completed_at ? `${fmtDateTime(a.completed_at)} by ${who(a.completed_by)}` : 'Not yet'}</dd>${a.completion_note ? html`<dt>What was done</dt><dd class="pre">${a.completion_note}</dd>` : ''}
         <dt>Verified</dt><dd>${a.verified_at ? `${fmtDateTime(a.verified_at)} by ${who(a.verified_by)}` : 'Not yet'}</dd>${a.verification_note ? html`<dt>Verification</dt><dd class="pre">${a.verification_note}</dd>` : ''}
         ${a.closed_at ? html`<dt>Closed</dt><dd>${fmtDateTime(a.closed_at)} by ${who(a.closed_by)}</dd>` : ''}</dl>
-      ${work && ['Identified', 'Assigned', 'In Progress', 'Completed'].includes(a.status) ? html`<form method="post" action="/compliance/corrective/${a.id}/complete" enctype="multipart/form-data" class="stack box">${csrfField(req)}<h3>Record completion</h3>
+      ${work && ['Identified', 'Assigned', 'In Progress', 'Completed'].includes(a.status) ? html`<form method="post" action="/compliance/corrective/${a.id}/complete" enctype="multipart/form-data" class="stack box">${csrfField(req)}<h3>Record Completion</h3>
         ${field('What was done', html`<textarea name="note" required rows="3" maxlength="2000">${a.completion_note || ''}</textarea>`)}${field('Proof of completion (photos, documents)', html`<input type="file" name="files" multiple>`)}
         <label class="check"><input type="checkbox" name="ready" value="1" checked> Ready for verification now</label><div><button class="btn btn-primary">Save completion</button></div></form>` : ''}
       ${has(req, 'compliance.manage') && a.status === 'Awaiting Verification' ? (a.completed_by === req.user.id ? html`<p class="small muted">Someone other than the person who completed it must verify it.</p>`
@@ -145,7 +145,7 @@ r.get('/compliance/corrective/:id', perm('compliance.view', 'compliance.manage',
       <div class="grid-3">${field('Employee', html`<select name="user_id">${options(L.users, a.user_id, { blank: 'None' })}</select>`)}${field('Vehicle', html`<select name="vehicle_id">${options(L.vehicles, a.vehicle_id, { blank: 'None' })}</select>`)}${field('Job', html`<select name="job_id">${options(L.jobs, a.job_id, { blank: 'None' })}</select>`)}</div>
       ${field('Required corrective action', html`<textarea name="required_action" rows="2" maxlength="2000">${a.required_action}</textarea>`)}
       ${field('Comment or reason for the change (kept in the history)', html`<input name="comment" maxlength="500">`)}<div><button class="btn">Save changes</button></div></form></section>` : ''}
-    <section class="card"><h2>Supporting documentation</h2>${files.length ? html`<ul class="plain">${files.map((f) => html`<li><a href="/files/${f.id}">${f.original_name}</a> · ${f.label || ''} · ${fmtDateTime(f.uploaded_at)}</li>`)}</ul>` : empty('None uploaded.')}
+    <section class="card"><h2>Supporting Documentation</h2>${files.length ? html`<ul class="plain">${files.map((f) => html`<li><a href="/files/${f.id}">${f.original_name}</a> · ${f.label || ''} · ${fmtDateTime(f.uploaded_at)}</li>`)}</ul>` : empty('None uploaded.')}
       ${work && !done ? html`<form method="post" action="/compliance/corrective/${a.id}/files" enctype="multipart/form-data" class="row-form">${csrfField(req)}<input type="file" name="files" multiple required><button class="btn btn-sm">Upload</button></form>` : ''}</section>
     <section class="card"><h2>History</h2><ul class="plain">${ev.map((e) => html`<li><span class="muted small">${fmtDateTime(e.at)}</span> · ${e.legal_name ? displayName(e) : 'System'} · ${e.kind}${e.to_status && e.to_status !== e.from_status ? ` · ${e.from_status ? `${e.from_status} → ` : ''}${e.to_status}` : ''}${e.comment ? html` · ${e.comment}` : ''}</li>`)}</ul></section>`,
   });
@@ -237,7 +237,7 @@ r.get('/compliance/audits', AUD, (req, res) => {
   const rows = db.prepare('SELECT c.*, u.legal_name, u.preferred_name, (SELECT COUNT(*) FROM audit_packages p WHERE p.case_id = c.id AND p.status <> \'Draft\') pkgs FROM audit_cases c LEFT JOIN users u ON u.id = c.assigned_to ORDER BY c.status = \'Closed\', COALESCE(c.deadline, \'9999\'), c.id DESC').all();
   const today = pacificToday();
   res.page({
-    title: 'Audit cases', wide: true,
+    title: 'Audit Cases', wide: true,
     body: html`${head(req, 'audits', 'Regulatory audit cases', html`<a class="btn btn-primary" href="/compliance/audits/new">Open audit case</a><a class="btn" href="/compliance/audits/new?practice=1">Start a practice audit</a>`)}
     <p class="muted">Track each audit, investigation, compliance review or records request from the day it arrives until it is closed: deadlines, requested records, who is collecting what, correspondence, the package produced and when it was submitted. Crew Central never sends anything to a regulator; you record what you sent.</p>
     <section class="card">${rows.length ? html`<div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Case</th><th>Authority</th><th>Reference</th><th>Received</th><th>Response due</th><th>Assigned</th><th>Packages</th><th>Status</th></tr></thead><tbody>
@@ -270,7 +270,7 @@ const readCase = (b) => {
   if (f.period_from && f.period_to && f.period_from > f.period_to) [f.period_from, f.period_to] = [f.period_to, f.period_from];
   return f;
 };
-r.get('/compliance/audits/new', AUD, (req, res) => res.page({ title: 'Open audit case', body: html`${head(req, 'audits', req.query.practice === '1' ? 'Start a practice audit' : 'Open an audit case')}${caseForm(req)}` }));
+r.get('/compliance/audits/new', AUD, (req, res) => res.page({ title: 'Open Audit Case', body: html`${head(req, 'audits', req.query.practice === '1' ? 'Start a practice audit' : 'Open an audit case')}${caseForm(req)}` }));
 r.post('/compliance/audits', AUD, (req, res, next) => {
   const { db, audit, svc, saveUploads } = req.app.locals;
   let f; try { f = readCase(req.body); } catch (e) { return next(e); }
@@ -316,13 +316,13 @@ r.get('/compliance/audits/:id', AUD, (req, res, next) => {
         <p><a href="/compliance/audits/${c.id}/edit">Edit details</a>${has(req, 'holds.manage') ? html` · <a href="/compliance/holds">Place a preservation hold</a>` : ''}</p></section>
       <section class="card"><h2>Status</h2>${!closed || true ? html`<form method="post" action="/compliance/audits/${c.id}/status" class="stack">${csrfField(req)}
         ${field('Status', html`<select name="status">${options(CASE_STATUS.filter((s) => s !== 'Submitted' || c.submitted_at), c.status)}</select>`)}${field('Comment', html`<input name="comment" maxlength="500">`)}<div><button class="btn">Update status</button></div></form>` : ''}
-        ${!c.practice && !c.submitted_at ? html`<form method="post" action="/compliance/audits/${c.id}/submitted" class="stack box">${csrfField(req)}<h3>Record submission</h3>
+        ${!c.practice && !c.submitted_at ? html`<form method="post" action="/compliance/audits/${c.id}/submitted" class="stack box">${csrfField(req)}<h3>Record Submission</h3>
           <p class="small muted">Record what you sent, after you send it. Crew Central does not transmit anything to the regulator.</p>
           <div class="grid-2">${field('Date and time sent', html`<input type="datetime-local" name="submitted_at" required>`)}${field('How it was sent', html`<input name="method" required maxlength="120" placeholder="e.g. Secure upload portal, email to auditor">`)}</div>
           ${field('Package', html`<select name="package_id">${options(pkgs.filter((p) => ['Generated', 'Finalized'].includes(p.status)).map((p) => [p.id, `${p.number} v${p.version} (${p.status})`]), null, { blank: 'No package / sent separately' })}</select>`)}
           ${field('What was sent', html`<textarea name="note" rows="2" maxlength="1000" required></textarea>`)}
           <label class="check"><input type="checkbox" name="confirm" value="1" required> I personally sent (or confirmed the sending of) these records to the regulator.</label><div><button class="btn btn-primary">Record submission</button></div></form>` : ''}</section></div>
-    <section class="card"><h2>Requested records <span class="count">${tasks.length}</span></h2>
+    <section class="card"><h2>Requested Records <span class="count">${tasks.length}</span></h2>
       ${counts.length ? html`<p class="small">${counts.map(([s, n]) => `${s}: ${n}`).join(' · ')}</p>` : ''}
       ${tasks.length ? html`<div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Requested record</th><th>Assigned</th><th>Due</th><th>Status</th><th>Located / verified</th><th>Update</th></tr></thead><tbody>
         ${tasks.map((t) => html`<tr><td>${t.description}${t.note ? html`<div class="muted">${t.note}</div>` : ''}</td><td>${t.legal_name ? displayName(t) : ''}</td><td>${fmtDate(t.due_date)}</td><td>${pill(t.status, t.status === 'Included' || t.status === 'Verified' ? 'ok' : t.status === 'Not available' ? 'critical' : t.status === 'External records' ? 'important' : 'info')}</td>
@@ -331,22 +331,22 @@ r.get('/compliance/audits/:id', AUD, (req, res, next) => {
             <input name="note" maxlength="300" placeholder="Where it is / note" value="${t.note || ''}"><button class="btn btn-sm">Save</button></form></td></tr>`)}
       </tbody></table></div>` : empty('No requested records listed yet.')}
       <form method="post" action="/compliance/audits/${c.id}/tasks" class="row-form">${csrfField(req)}<input name="description" required maxlength="500" placeholder="Add a requested record, e.g. Pre-trip inspections for Unit 2, March–May"><select name="assigned_to" aria-label="Assigned">${options(people, c.assigned_to, { blank: 'Unassigned' })}</select><input type="date" name="due_date" value="${c.deadline || ''}" aria-label="Due"><button class="btn">Add</button></form></section>
-    <div class="cols"><section class="card"><h2>Audit packages</h2>${pkgs.length ? html`<ul class="plain">${pkgs.map((p) => html`<li><a href="/compliance/packages/${p.id}">${p.number} v${p.version}</a> · ${pill(p.status, p.status === 'Submitted' ? 'ok' : p.status === 'Draft' ? 'muted' : 'info')} ${p.generated_at ? `· ${fmtDateTime(p.generated_at)}` : ''}</li>`)}</ul>` : empty('No packages yet.')}
+    <div class="cols"><section class="card"><h2>Audit Packages</h2>${pkgs.length ? html`<ul class="plain">${pkgs.map((p) => html`<li><a href="/compliance/packages/${p.id}">${p.number} v${p.version}</a> · ${pill(p.status, p.status === 'Submitted' ? 'ok' : p.status === 'Draft' ? 'muted' : 'info')} ${p.generated_at ? `· ${fmtDateTime(p.generated_at)}` : ''}</li>`)}</ul>` : empty('No packages yet.')}
         <a class="btn" href="/compliance/packages/new?case=${c.id}">Generate audit package</a></section>
-      <section class="card"><h2>Corrective actions</h2>${cas.length ? html`<ul class="plain">${cas.map((a) => html`<li><a href="/compliance/corrective/${a.id}">${a.number}</a> · ${a.issue.slice(0, 80)} · ${caPill(a.status)}</li>`)}</ul>` : empty('None linked.')}
+      <section class="card"><h2>Corrective Actions</h2>${cas.length ? html`<ul class="plain">${cas.map((a) => html`<li><a href="/compliance/corrective/${a.id}">${a.number}</a> · ${a.issue.slice(0, 80)} · ${caPill(a.status)}</li>`)}</ul>` : empty('None linked.')}
         ${has(req, 'compliance.manage') ? html`<a class="btn" href="/compliance/corrective/new?case=${c.id}">New corrective action</a>` : ''}</section></div>
-    <section class="card"><h2>Correspondence and attachments</h2>
+    <section class="card"><h2>Correspondence and Attachments</h2>
       <form method="post" action="/compliance/audits/${c.id}/correspondence" enctype="multipart/form-data" class="stack">${csrfField(req)}
         <div class="grid-3">${field('Direction', html`<select name="direction">${options([['received', 'Received from the regulator'], ['sent', 'Sent to the regulator'], ['internal', 'Internal note or call']], 'received')}</select>`)}${field('Date', html`<input type="date" name="corr_date" value="${pacificToday()}">`)}${field('Files (letters, emails saved as PDF)', html`<input type="file" name="files" multiple>`)}</div>
         ${field('Summary', html`<textarea name="summary" required rows="2" maxlength="2000"></textarea>`)}<div><button class="btn">Add to the record</button></div></form>
       ${files.length ? html`<h3>Files</h3><ul class="plain">${files.map((f) => html`<li><a href="/files/${f.id}">${f.original_name}</a> · ${f.label || ''} · ${fmtDateTime(f.uploaded_at)}</li>`)}</ul>` : ''}</section>
-    <section class="card"><h2>Complete case history</h2><ul class="plain">${ev.map((e) => html`<li><span class="muted small">${fmtDateTime(e.at)}</span> · ${e.legal_name ? displayName(e) : 'System'} · <b>${e.kind}</b>${e.direction ? ` (${e.direction}${e.corr_date ? `, ${fmtDate(e.corr_date)}` : ''})` : ''}${e.to_status && e.to_status !== e.from_status ? ` · ${e.from_status ? `${e.from_status} → ` : ''}${e.to_status}` : ''}${e.comment ? html` · <span class="pre">${e.comment}</span>` : ''}</li>`)}</ul>
+    <section class="card"><h2>Complete Case History</h2><ul class="plain">${ev.map((e) => html`<li><span class="muted small">${fmtDateTime(e.at)}</span> · ${e.legal_name ? displayName(e) : 'System'} · <b>${e.kind}</b>${e.direction ? ` (${e.direction}${e.corr_date ? `, ${fmtDate(e.corr_date)}` : ''})` : ''}${e.to_status && e.to_status !== e.from_status ? ` · ${e.from_status ? `${e.from_status} → ` : ''}${e.to_status}` : ''}${e.comment ? html` · <span class="pre">${e.comment}</span>` : ''}</li>`)}</ul>
       <a href="/reports/audit-case-history?case=${c.id}&run=1">Download case history</a></section>`,
   });
 });
 r.get('/compliance/audits/:id/edit', AUD, (req, res, next) => {
   let c; try { c = loadCase(req, req.params.id); } catch (e) { return next(e); }
-  res.page({ title: 'Edit audit case', body: html`${head(req, 'audits', `Edit ${c.number}`)}${caseForm(req, c)}` });
+  res.page({ title: 'Edit Audit Case', body: html`${head(req, 'audits', `Edit ${c.number}`)}${caseForm(req, c)}` });
 });
 r.post('/compliance/audits/:id/edit', AUD, (req, res, next) => {
   const { db, audit } = req.app.locals;
@@ -433,7 +433,7 @@ r.get('/compliance/packages', AUD, (req, res) => {
   const { db } = req.app.locals;
   const rows = db.prepare('SELECT p.*, u.legal_name, u.preferred_name, c.number case_number FROM audit_packages p LEFT JOIN users u ON u.id = p.generated_by LEFT JOIN audit_cases c ON c.id = p.case_id ORDER BY p.id DESC').all();
   res.page({
-    title: 'Audit packages', wide: true,
+    title: 'Audit Packages', wide: true,
     body: html`${head(req, 'packages', 'Audit packages', html`<a class="btn btn-primary btn-lg" href="/compliance/packages/new">Generate UTC Audit Package</a>`)}
     <p class="muted">Every generated package is kept exactly as it was produced: the stored ZIP, its checksum, the master index, what was included, excluded and missing. Downloading an archived package always returns that original file; it is never rebuilt from today's records. To change a package, create a new version.</p>
     <section class="card">${rows.length ? html`<div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Package</th><th>Audit</th><th>Case</th><th>Period</th><th>Generated</th><th>Files</th><th>Status</th></tr></thead><tbody>
@@ -458,14 +458,14 @@ function pkgForm(req, pkg, cs) {
     ${cs ? html`<p>For audit case <a href="/compliance/audits/${cs.id}">${cs.number} ${cs.name}</a>.</p>` : ''}
     <div class="grid-3">${field('Audit name', html`<input name="name" required maxlength="200" value="${v('name')}">`)}${field('Requesting regulatory authority', html`<input name="authority" maxlength="200" value="${v('authority') || 'Washington Utilities and Transportation Commission'}">`)}${field('Regulatory request reference number', html`<input name="reference" maxlength="100" value="${v('reference')}">`)}</div>
     <div class="grid-2">${field('Audit start date', html`<input type="date" name="period_from" value="${v('period_from')}">`)}${field('Audit end date', html`<input type="date" name="period_to" value="${v('period_to')}">`)}</div>
-    <h3>Limit to (leave empty to include every authorized record)</h3>
+    <h3>Limit to (Leave Empty to Include Every Authorized Record)</h3>
     <div class="grid-3">${field('Company locations', html`<select name="locations" multiple size="3">${options(db.prepare('SELECT id, name FROM locations ORDER BY name').all().map((l) => [l.id, l.name]), pc.locations || [])}</select>`)}
       ${field('Employees', html`<select name="employees" multiple size="6">${options(L.users, pc.employees || [])}</select>`)}
       ${field('Drivers', html`<select name="drivers" multiple size="6">${options(drivers, pc.drivers || [])}</select>`)}</div>
     <div class="grid-2">${field('Vehicles', html`<select name="vehicles" multiple size="5">${options(L.vehicles, pc.vehicles || [])}</select>`)}
       ${field('Job reference numbers (one per line: Crew Central job numbers or SmartMoving references)', html`<textarea name="job_refs" rows="4" maxlength="4000">${pc.job_refs || ''}</textarea>`)}</div>
     <p class="small muted">Hold Ctrl (Windows) or ⌘ (Mac) to choose several.</p>
-    <h3>Package categories</h3>
+    <h3>Package Categories</h3>
     <div class="btn-row small"><label class="check"><input type="checkbox" name="categories" value="__all"> Select all authorized records</label></div>
     <ul class="pkg-tree">${folders.map((fd) => html`<li><b>${P.folderName(fd)}</b><ul>${P.CATEGORIES.filter((c) => c.folder === fd).map((c) => html`<li><label class="check"><input type="checkbox" name="categories" value="${c.key}" ${(pc.categories || []).includes(c.key) ? 'checked' : ''}> ${c.label}</label></li>`)}</ul></li>`)}
       <li><b>${P.folderName('17')}</b><div class="small muted">Always included: missing and outstanding documentation, exceptions, external records, exclusions and export failures.</div></li></ul>
@@ -516,7 +516,7 @@ r.get('/compliance/packages/:id/edit', AUD, (req, res, next) => {
   let p; try { p = loadPkg(req, req.params.id); } catch (e) { return next(e); }
   if (p.status !== 'Draft') return res.redirect(`/compliance/packages/${p.id}`);
   const cs = p.case_id ? req.app.locals.db.prepare('SELECT * FROM audit_cases WHERE id = ?').get(p.case_id) : null;
-  res.page({ title: 'Edit package', wide: true, body: html`${head(req, 'packages', `Edit ${p.number}`)}${pkgForm(req, p, cs)}` });
+  res.page({ title: 'Edit Package', wide: true, body: html`${head(req, 'packages', `Edit ${p.number}`)}${pkgForm(req, p, cs)}` });
 });
 r.post('/compliance/packages/:id/config', AUD, (req, res, next) => {
   const { db, audit } = req.app.locals;
@@ -560,13 +560,13 @@ r.get('/compliance/packages/:id', AUD, (req, res, next) => {
       </section>
       <form method="post" action="/compliance/packages/${p.id}/generate" class="stack">${csrfField(req)}
         ${byFolder.map((fd) => html`<section class="card"><h2>${P.folderName(fd)}</h2>
-          ${pl.reports.filter((x) => x.folder === fd).length ? html`<h3>Generated reports</h3><ul class="plain">${pl.reports.filter((x) => x.folder === fd).map((x) => html`<li><label class="check"><input type="checkbox" name="keep" value="${x.id}" checked> ${x.title} <span class="muted">· ${x.error ? html`<b class="txt-critical">error: ${x.error}</b>` : `${x.count} record${x.count === 1 ? '' : 's'}`}</span></label></li>`)}</ul>` : ''}
-          ${pl.files.filter((x) => x.folder === fd).length ? html`<h3>Original supporting documents</h3><ul class="plain small">${pl.files.filter((x) => x.folder === fd).map((x) => html`<li><label class="check"><input type="checkbox" name="keep" value="${x.id}" checked> ${x.title} <span class="muted">· ${x.related || ''} · ${x.date || ''} · ${x.row.original_name}${x.image ? ' · photo' : ''}</span></label></li>`)}</ul>` : ''}</section>`)}
+          ${pl.reports.filter((x) => x.folder === fd).length ? html`<h3>Generated Reports</h3><ul class="plain">${pl.reports.filter((x) => x.folder === fd).map((x) => html`<li><label class="check"><input type="checkbox" name="keep" value="${x.id}" checked> ${x.title} <span class="muted">· ${x.error ? html`<b class="txt-critical">error: ${x.error}</b>` : `${x.count} record${x.count === 1 ? '' : 's'}`}</span></label></li>`)}</ul>` : ''}
+          ${pl.files.filter((x) => x.folder === fd).length ? html`<h3>Original Supporting Documents</h3><ul class="plain small">${pl.files.filter((x) => x.folder === fd).map((x) => html`<li><label class="check"><input type="checkbox" name="keep" value="${x.id}" checked> ${x.title} <span class="muted">· ${x.related || ''} · ${x.date || ''} · ${x.row.original_name}${x.image ? ' · photo' : ''}</span></label></li>`)}</ul>` : ''}</section>`)}
         <section class="card"><h2>${P.folderName('17')}</h2>
           ${pl.gaps.length ? html`<ul class="plain small">${pl.gaps.slice(0, 60).map((g) => html`<li>${g.exception ? pill(g.shown, 'muted') : C.statusPill(g.status)} ${g.record} ${g.employee ? `· ${g.employee}` : ''} ${g.vehicle ? `· ${g.vehicle}` : ''} · ${g.reason}</li>`)}</ul>${pl.gaps.length > 60 ? html`<p class="small">…and ${pl.gaps.length - 60} more in the package.</p>` : ''}` : empty('No missing or outstanding documentation found by the active requirements for these records.')}
-          ${pl.external.length ? html`<h3>Records kept outside Crew Central</h3><ul class="plain small">${pl.external.map((x) => html`<li>${x}</li>`)}</ul>` : ''}
-          <h3>Restricted records not included automatically</h3><ul class="plain small">${pl.restricted.map((x) => html`<li>${x}</li>`)}</ul>
-          ${pl.skipped.length ? html`<h3>Not included (permission)</h3><ul class="plain small">${pl.skipped.map((x) => html`<li>${x}</li>`)}</ul>` : ''}</section>
+          ${pl.external.length ? html`<h3>Records Kept Outside Crew Central</h3><ul class="plain small">${pl.external.map((x) => html`<li>${x}</li>`)}</ul>` : ''}
+          <h3>Restricted Records Not Included Automatically</h3><ul class="plain small">${pl.restricted.map((x) => html`<li>${x}</li>`)}</ul>
+          ${pl.skipped.length ? html`<h3>Not Included (Permission)</h3><ul class="plain small">${pl.skipped.map((x) => html`<li>${x}</li>`)}</ul>` : ''}</section>
         <input type="hidden" name="all_ids" value="${[...pl.reports.map((x) => x.id), ...pl.files.map((x) => x.id)].join('|')}">
         <section class="card">${field('Reason for anything you unticked (recorded in the package)', html`<input name="exclusion_reason" maxlength="500" placeholder="e.g. Outside the scope of the regulator's request">`)}
           <p class="small">Step 3 of 3: generating creates the ZIP once and stores it permanently with its checksum. Large packages can take a minute.</p>
@@ -596,7 +596,7 @@ r.get('/compliance/packages/:id', AUD, (req, res, next) => {
       ${['Generated', 'Finalized', 'Submitted'].includes(p.status) ? html`<form method="post" action="/compliance/packages/${p.id}/new-version" class="inline">${csrfField(req)}<button class="btn" ${confirmAttr('Create a new version with the same selections? This version stays preserved exactly as it is.')}>Create new version</button></form>` : ''}
     </div>${cs && !p.practice && ['Generated', 'Finalized'].includes(p.status) ? html`<p class="small">Record the submission on the <a href="/compliance/audits/${cs.id}">audit case</a>.</p>` : ''}
       ${versions.length > 1 ? html`<p class="small">Versions: ${versions.map((x, i) => html`${i ? ' · ' : ''}<a href="/compliance/packages/${x.id}">v${x.version}</a> (${x.status})`)}</p>` : ''}</section>
-    <section class="card"><h2>Master document index <span class="count">${items.length}</span></h2><div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Document ID</th><th>Title</th><th>Category</th><th>Employee, vehicle or job</th><th>Record date</th><th>Folder / filename</th><th>Status</th></tr></thead><tbody>
+    <section class="card"><h2>Master Document Index <span class="count">${items.length}</span></h2><div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Document ID</th><th>Title</th><th>Category</th><th>Employee, vehicle or job</th><th>Record date</th><th>Folder / filename</th><th>Status</th></tr></thead><tbody>
       ${items.slice(0, 300).map((i) => html`<tr><td>${i.doc_number}</td><td>${i.title}</td><td>${i.category}</td><td>${i.related || ''}</td><td>${i.record_date || ''}</td><td class="muted">${i.folder}/<br>${i.filename}</td><td>${i.record_status || ''}</td></tr>`)}
     </tbody></table></div>${items.length > 300 ? html`<p class="small">Showing 300 of ${items.length}. The index downloads list every file.</p>` : ''}</section>`,
   });

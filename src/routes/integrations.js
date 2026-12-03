@@ -33,7 +33,7 @@ r.get('/admin/integrations', VIEW, (req, res) => {
       <h2>${def.name}</h2><p>${statusPill(x.status)} ${def.live ? pill('Live connection available', 'info') : pill('Manual for now', 'muted')}</p>
       <p class="small">${def.purpose}</p>
       <p class="small muted">${x.last_activity_at ? `Last activity ${fmtDateTime(x.last_activity_at)}${x.last_status && x.last_status !== 'ok' ? ` (${x.last_status})` : ''}` : 'No activity yet'}</p></a>`)}</div>
-    <section class="card"><h2>Documents expected on completed jobs</h2>
+    <section class="card"><h2>Documents Expected on Completed Jobs</h2>
       <p class="small">Choose which SmartMoving or transportation documents every completed job should have, either as a reference or as an uploaded copy. The Missing External Documentation report lists completed jobs without them. Leave all unticked if you keep these only in SmartMoving.</p>
       ${has(req, 'integrations.manage') ? html`<form method="post" action="/admin/integrations/required-docs" class="stack">${csrfField(req)}
         <div class="cols-list">${I.DOC_TYPES.map((d) => html`<label class="check"><input type="checkbox" name="docs" value="${d}" ${req8.includes(d) ? 'checked' : ''}> ${d}</label>`)}</div>
@@ -68,16 +68,16 @@ r.get('/admin/integrations/:key', VIEW, (req, res, next) => {
     body: html`<p><a href="/admin/integrations">← Integrations</a></p>
     <div class="page-head"><div><h1>${def.name}</h1><p>${statusPill(x.status)} ${def.live ? pill('Live connection available', 'info') : pill('Manual for now', 'muted')}</p></div></div>
     ${x.last_error ? html`<div class="flash flash-error">Last error ${fmtDateTime(x.last_activity_at)}: ${x.last_error}</div>` : ''}
-    <div class="cols"><section class="card"><h2>What it is for</h2><p>${def.purpose}</p><h3>What is shared</h3><p class="small">${def.shares}</p>
+    <div class="cols"><section class="card"><h2>What It Is For</h2><p>${def.purpose}</p><h3>What Is Shared</h3><p class="small">${def.shares}</p>
       <h3>Connection</h3><p class="small">${def.needs}</p>
-      ${env.length ? html`<h3>Container settings</h3><ul class="plain small">${env.map(([n, ok]) => html`<li><code>${n}</code> ${ok ? pill('Set', 'ok') : pill('Not set', 'muted')}</li>`)}</ul><p class="small muted">Values are never shown here or saved in the database.</p>` : ''}
+      ${env.length ? html`<h3>Container Settings</h3><ul class="plain small">${env.map(([n, ok]) => html`<li><code>${n}</code> ${ok ? pill('Set', 'ok') : pill('Not set', 'muted')}</li>`)}</ul><p class="small muted">Values are never shown here or saved in the database.</p>` : ''}
       ${k === 'google_calendar' ? html`<p class="small">${feeds} employee calendar link${feeds === 1 ? '' : 's'} created.</p>` : ''}</section>
-    <section class="card"><h2>Works today without a connection</h2><ul>${def.manual.map((m) => html`<li>${m}</li>`)}</ul>
+    <section class="card"><h2>Works Today Without a Connection</h2><ul>${def.manual.map((m) => html`<li>${m}</li>`)}</ul>
       ${k === 'smartmoving' ? html`<div class="btn-row"><a class="btn" href="/admin/jobs/import">Import jobs</a><a class="btn" href="/reports/imported-records?run=1">Imported records</a></div>` : ''}
       ${k === 'payroll' ? html`<a class="btn" href="/reports/payroll-timeoff-export">Payroll time-off export</a>` : ''}${k === 'accounting' ? html`<a class="btn" href="/reports/accounting-cost-export">Accounting cost export</a>` : ''}</section></div>
 
     ${k === 'smartmoving' ? smPanel(req, x, authorized, envOk) : ''}
-    <section class="card"><h2>1. Owner authorization</h2>
+    <section class="card"><h2>1. Owner Authorization</h2>
       ${authorized ? html`<p>${pill('Authorized', 'ok')} by ${who(x.authorized_by)} on ${fmtDateTime(x.authorized_at)}</p><dl class="kv"><dt>Reason</dt><dd class="pre">${x.authorization_note}</dd><dt>Information it may use</dt><dd class="pre">${x.data_scope}</dd></dl>`
         : can ? html`<form method="post" action="/admin/integrations/${k}/authorize" class="stack">${csrfField(req)}
           ${field('Why the company wants this connection', html`<textarea name="note" rows="2" required maxlength="1000"></textarea>`)}
@@ -85,13 +85,13 @@ r.get('/admin/integrations/:key', VIEW, (req, res, next) => {
           <label class="check"><input type="checkbox" name="confirm" value="1" required> As an Owner of BackBreakersNW, I authorize this connection for the purpose above.</label>
           <div><button class="btn btn-primary">Record authorization</button></div></form>` : html`<p class="muted">Not authorized. Only an Owner can authorize a connection.</p>`}</section>
 
-    <section class="card"><h2>2. Security review</h2>
+    <section class="card"><h2>2. Security Review</h2>
       ${can && authorized ? html`<form method="post" action="/admin/integrations/${k}/security" class="stack">${csrfField(req)}
         ${I.SECURITY_CHECKS.map(([ck, label]) => html`<label class="check"><input type="checkbox" name="checks" value="${ck}" ${sec[ck] ? 'checked' : ''}> ${label}</label>`)}
         <div><button class="btn">Save security review</button></div></form>${x.security_at ? html`<p class="small muted">Last recorded ${fmtDateTime(x.security_at)} by ${who(x.security_by)}.</p>` : ''}`
         : html`<ul class="plain">${I.SECURITY_CHECKS.map(([ck, label]) => html`<li>${sec[ck] ? pill('Done', 'ok') : pill('Open', 'muted')} ${label}</li>`)}</ul>${authorized ? '' : html`<p class="small muted">Recorded after authorization.</p>`}`}</section>
 
-    <section class="card"><h2>3. On or off</h2>
+    <section class="card"><h2>3. On or Off</h2>
       ${!def.live ? html`<p>There is no live connection to turn on yet. ${def.needs}</p>`
         : x.status === 'active' ? html`<p>${pill('On', 'ok')} since ${fmtDateTime(x.activated_at)} (${who(x.activated_by)}).</p>`
         : html`<p>${ready ? 'Ready to turn on.' : `Authorization${env.length ? ', the container setting' : ''} and every security review item are needed before this can be turned on.`}</p>`}
@@ -181,7 +181,7 @@ function smPanel(req, x, authorized, envOk) {
   const last = db.prepare("SELECT * FROM integration_events WHERE integration_key = 'smartmoving' AND kind IN ('sync','test') ORDER BY id DESC LIMIT 1").get();
   const locs = db.prepare("SELECT id, name FROM locations WHERE status = 'active' ORDER BY name").all().map((l) => [l.id, l.name]);
   const canTest = can && authorized && envOk;
-  return html`<section class="card"><h2>SmartMoving sync</h2>
+  return html`<section class="card"><h2>SmartMoving Sync</h2>
     <dl class="kv"><dt>Requests this month</dt><dd>${SM.usage(db)} of the ${SM.cap(db)} limit set here (SmartMoving's free tier allows 20,000)</dd>
       <dt>Crew members matched</dt><dd>${crew.m || 0} of ${crew.n || 0} active SmartMoving crew members · <a href="/admin/integrations/smartmoving/crew">Match crew members</a></dd>
       <dt>Last run</dt><dd>${last ? html`${fmtDateTime(last.at)} · ${last.status === 'ok' ? pill('OK', 'ok') : pill(last.status === 'partial' ? 'Partly' : 'Error', last.status === 'partial' ? 'important' : 'critical')} <span class="small">${last.message}</span>` : 'Never'}</dd></dl>
@@ -243,8 +243,8 @@ r.get('/admin/integrations/smartmoving/crew', VIEW, (req, res) => {
     ? html`<a class="btn btn-quiet" href="/admin/integrations/smartmoving/crew">Hide inactive (${inactiveCount})</a>`
     : html`<a class="btn btn-quiet" href="/admin/integrations/smartmoving/crew?inactive=1">Show inactive (${inactiveCount})</a>`}</p>` : '';
   res.page({
-    title: 'Match SmartMoving crew members', wide: true,
-    body: html`<p><a href="/admin/integrations/smartmoving">← SmartMoving</a></p><h1>Match SmartMoving crew members</h1>
+    title: 'Match SmartMoving Crew Members', wide: true,
+    body: html`<p><a href="/admin/integrations/smartmoving">← SmartMoving</a></p><h1>Match SmartMoving Crew Members</h1>
     <p class="muted">Jobs are only brought in for crew members matched to a Crew Central employee, and only matched people are added to job crews. Matches by identical email address are made automatically; check each one.</p>
     ${toggle}
     ${rows.length ? html`<form method="post" action="/admin/integrations/smartmoving/crew${showInactive ? '?inactive=1' : ''}" class="card">${csrfField(req)}<div class="tbl-wrap"><table class="tbl"><thead><tr><th>SmartMoving crew member</th><th>Email</th><th>Branch</th><th>Status</th><th>Crew Central employee</th><th>How matched</th></tr></thead><tbody>
@@ -267,7 +267,7 @@ function addNewSection(req, rows) {
   const roles = EMP.assignableRoles(req); const crewRole = roles.find((x) => x.key === 'crew');
   const roleOpts = roles.map((x) => [x.id, x.name]);
   return html`<form method="post" action="/admin/integrations/smartmoving/crew/add" class="card stack">${csrfField(req)}
-    <h2>Add as new Crew Central employees</h2>
+    <h2>Add as New Crew Central Employees</h2>
     <p class="muted">Tick the SmartMoving crew members who should get a Crew Central account. Their name, email, mobile number, branch and SmartMoving role (as job title) are copied in. Choose each person's Crew Central permission level. Each gets an invitation to set their own password. Check their full legal name, hire date and emergency contact on their record afterwards.</p>
     <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Add</th><th>SmartMoving crew member</th><th>Email</th><th>Status</th><th>Crew Central permission level</th></tr></thead><tbody>
     ${unmatched.map((c) => { const em = String(c.email || '').trim().toLowerCase(); const why = !em || !isEmail(em) ? 'No usable email in SmartMoving' : emails.has(em) ? 'Already in Crew Central with this email (match them above)' : '';
@@ -310,8 +310,8 @@ r.post('/admin/integrations/smartmoving/crew/add', perm('employees.manage'), VIE
   }
   if (added.length) I.logEvent(db, 'smartmoving', { kind: 'import', direction: 'in', records: added.length, problems: problems.length, status: problems.length ? 'partial' : 'ok', user: req.user, message: `${added.length} employee(s) added from SmartMoving crew members`, detail: problems.join('\n') || null });
   res.page({
-    title: 'Employees added from SmartMoving',
-    body: html`<p><a href="/admin/integrations/smartmoving/crew">← Match SmartMoving crew members</a></p><h1>Employees added from SmartMoving</h1>
+    title: 'Employees Added from SmartMoving',
+    body: html`<p><a href="/admin/integrations/smartmoving/crew">← Match SmartMoving crew members</a></p><h1>Employees Added from SmartMoving</h1>
     <section class="card stack">
       <p>${added.length ? `${added.length} ${added.length === 1 ? 'person was' : 'people were'} added and matched to SmartMoving.` : 'Nobody was added.'}${emailed ? ` ${emailed} invitation email${emailed === 1 ? ' was' : 's were'} sent.` : ''}</p>
       ${added.length ? html`<ul>${added.map((u) => html`<li><a href="/admin/employees/${u.id}">${displayName(u)}</a>${empNo(u.employee_number, ' (', ')')}${failed.includes(u) ? ' · the invitation email could not be sent; create a link from their record' : ''}</li>`)}</ul>` : ''}
@@ -350,8 +350,8 @@ function calendarPage(req, res, fresh = null) {
   const on = I.isActive(db, 'google_calendar');
   const f = db.prepare('SELECT * FROM calendar_feeds WHERE user_id = ?').get(req.user.id);
   res.page({
-    title: 'Add my schedule to my calendar',
-    body: html`<p><a href="/schedule">← My schedule</a></p><h1>Add my schedule to my calendar</h1>
+    title: 'Add My Schedule to My Calendar',
+    body: html`<p><a href="/schedule">← My schedule</a></p><h1>Add My Schedule to My Calendar</h1>
     ${!on ? html`<section class="card">${empty('Calendar links are not turned on for the company yet. Your schedule is always in Crew Central.')}</section>` : html`
     <section class="card stack"><p>Get a private link that shows your Crew Central assignments in Google Calendar, Apple Calendar or Outlook. It is read-only: changes always come from the office, and SmartMoving and Crew Central stay the official schedule.</p>
       <p class="small">Your calendar shows the date, report time, job type, where to report, your role and the job number${f && !f.include_timeoff ? '' : ', plus your approved time off'}. Customer names, addresses and phone numbers are never sent to your calendar.</p>
@@ -360,8 +360,8 @@ function calendarPage(req, res, fresh = null) {
       <form method="post" action="/calendar/link" class="stack">${csrfField(req)}<label class="check"><input type="checkbox" name="include_timeoff" value="1" ${!f || f.include_timeoff ? 'checked' : ''}> Include my approved time off</label>
         <div class="btn-row"><button class="btn btn-primary" ${f ? confirmAttr('Make a new link? The old link stops working and you will need to add the new one to your calendar.') : ''}>${f ? 'Make a new link' : 'Create my calendar link'}</button></div></form>
       ${f ? html`<form method="post" action="/calendar/link/delete">${csrfField(req)}<button class="btn btn-quiet">Turn off my calendar link</button></form>` : ''}</section>
-    ${has(req, 'calendar.company') ? html`<section class="card"><h2>Company job calendar</h2><p>See every scheduled job, not just yours, in your calendar app. <a class="btn btn-sm" href="/calendar/company">Set up the company job calendar</a></p></section>` : ''}
-    <section class="card"><h2>How to add it</h2>
+    ${has(req, 'calendar.company') ? html`<section class="card"><h2>Company Job Calendar</h2><p>See every scheduled job, not just yours, in your calendar app. <a class="btn btn-sm" href="/calendar/company">Set up the company job calendar</a></p></section>` : ''}
+    <section class="card"><h2>How to Add It</h2>
       <h3>Google Calendar</h3><ol><li>On a computer, open Google Calendar.</li><li>Next to "Other calendars", choose the plus sign, then "From URL".</li><li>Paste your link and choose "Add calendar". It appears on your phone too.</li></ol>
       <h3>iPhone</h3><ol><li>Open Settings, then Calendar, then Accounts, then Add Account, then Other.</li><li>Choose "Add Subscribed Calendar", paste your link and save.</li></ol>
       <p class="small muted">Calendar apps check for changes on their own schedule (Google can take several hours). For last-minute changes, always check Crew Central or messages from the office.</p></section>`}`,
@@ -425,8 +425,8 @@ function companyCalendarPage(req, res, fresh = null) {
   const on = I.isActive(db, 'google_calendar');
   const f = db.prepare('SELECT * FROM company_calendar_feeds WHERE user_id = ?').get(req.user.id);
   res.page({
-    title: 'Company job calendar',
-    body: html`<p><a href="/calendar">← My calendar</a></p><h1>Company job calendar</h1>
+    title: 'Company Job Calendar',
+    body: html`<p><a href="/calendar">← My calendar</a></p><h1>Company Job Calendar</h1>
     ${!on ? html`<section class="card">${empty('Calendar links are not turned on yet. An Owner turns them on under Integrations, then Google Calendar.')}</section>` : html`
     <section class="card stack"><p>A private, read-only link that shows <b>every</b> job in the Crew Central schedule (including jobs brought in from SmartMoving) in Google Calendar, Apple Calendar or Outlook. Only people with the company job calendar permission (Owners and Administrators by default) can create one, and it stops working if that permission is removed or the person is no longer active.</p>
       <p class="small">Each job shows its number, SmartMoving job number, job type, status, report time or customer arrival window, estimated hours, location, truck and assigned crew with their roles. Cancelled jobs stay on the calendar marked CANCELLED. Jobs from 30 days ago to 6 months ahead are included.</p>
@@ -437,7 +437,7 @@ function companyCalendarPage(req, res, fresh = null) {
         <p class="small muted">Leave this off unless you need it: customer details would then be stored by your calendar provider (for example Google). Customer details are only in Crew Central if they were entered by hand or the SmartMoving setting to bring them in is on.</p>
         <div class="btn-row"><button class="btn btn-primary" ${f ? confirmAttr('Make a new link? The old link stops working and you will need to add the new one to your calendar.') : ''}>${f ? 'Make a new link' : 'Create company calendar link'}</button></div></form>
       ${f ? html`<form method="post" action="/calendar/company/link/delete">${csrfField(req)}<button class="btn btn-quiet">Turn off my company calendar link</button></form>` : ''}</section>
-    <section class="card"><h2>How to add it</h2><p>The same way as a personal schedule link: in Google Calendar on a computer, next to "Other calendars" choose the plus sign, then "From URL", paste the link and choose "Add calendar". On an iPhone: Settings, Calendar, Accounts, Add Account, Other, Add Subscribed Calendar.</p>
+    <section class="card"><h2>How to Add It</h2><p>The same way as a personal schedule link: in Google Calendar on a computer, next to "Other calendars" choose the plus sign, then "From URL", paste the link and choose "Add calendar". On an iPhone: Settings, Calendar, Accounts, Add Account, Other, Add Subscribed Calendar.</p>
       <p class="small muted">Calendar apps check for changes on their own schedule (Google can take several hours). For the latest, use the Schedule page in Crew Central.</p></section>`}`,
   });
 }
@@ -543,7 +543,7 @@ function docRefs(db, entityType, id, all = false) {
 function docRefsSection(req, j, edit) {
   const { db } = req.app.locals;
   const refs = docRefs(db, 'job', j.id, true);
-  return html`<section class="card"><h2>SmartMoving and transportation documents</h2>
+  return html`<section class="card"><h2>SmartMoving and Transportation Documents</h2>
     <p class="small muted">SmartMoving stays the official record for estimates, bills of lading and customer authorizations. Reference each one here (and attach a copy if useful) so job files and audits can find it.</p>
     ${refs.length ? html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Document</th><th>From</th><th>Reference</th><th>Copy or location</th><th>Added</th><th></th></tr></thead><tbody>${refs.map((d) => html`<tr class="${d.removed_at ? 'muted' : ''}">
       <td>${d.doc_type}${d.removed_at ? html` ${pill('Removed', 'muted')}` : ''}${d.note ? html`<div class="small muted">${d.note}</div>` : ''}${d.removed_at ? html`<div class="small muted">Removed ${fmtDate(d.removed_at)}: ${d.removed_reason}</div>` : ''}</td><td>${d.system}</td><td>${d.reference || ''}</td>

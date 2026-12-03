@@ -70,7 +70,7 @@ r.get('/my-work', login, (req, res) => {
     body: html`<h1>My Work</h1>
     <section class="card"><h2>Today</h2>${todayJobs.length ? html`<div class="stack-sm">${todayJobs.map((j) => jobCard(j, w.today))}</div>` : empty('No jobs assigned to you today.')}
       <div class="btn-row"><a class="btn" href="/inspections/new">Start a truck inspection</a><a class="btn" href="/fleet">Equipment checklist</a><a class="btn" href="/schedule">Full schedule</a></div></section>
-    <section class="card"><h2>Waiting on you</h2>
+    <section class="card"><h2>Waiting on You</h2>
       ${[...w.discipline.map((d) => ({ href: `/my-records/discipline/${d.id}`, text: `Read and sign: record ${d.number} in your employee file`, lvl: 'urgent' })),
         ...w.procAcks.map((p) => ({ href: '/emergency', text: `Read and acknowledge emergency procedure: ${p.title}`, lvl: 'important' })),
         ...w.docAcks.map((d) => ({ href: `/documents/${d.id}`, text: `Acknowledge document: ${d.title}`, lvl: 'important' })),
@@ -78,8 +78,8 @@ r.get('/my-work', login, (req, res) => {
         ...w.forms.map((f) => ({ href: `/forms/${f.id}`, text: `Checklist: ${f.title}`, lvl: '' })),
         ...w.tasks.map((t) => ({ ...t, lvl: '' }))].map((x) => html`<a class="ann-card ${x.lvl ? `prio-${x.lvl}` : ''}" href="${x.href}"><div class="ann-title">${x.text}</div></a>`)}
       ${!(w.discipline.length + w.procAcks.length + w.docAcks.length + w.training.length + w.forms.length + w.tasks.length) ? empty('You are all caught up.') : ''}</section>
-    <section class="card"><h2>Coming up (next 7 days)</h2>${later.length ? html`<div class="stack-sm">${later.map((j) => jobCard(j, w.today))}</div>` : empty('Nothing else scheduled yet.')}</section>
-    <section class="card"><h2>My recent inspections</h2>${insp.length ? html`<ul class="plain">${insp.map((i) => html`<li><a href="/inspections/${i.id}">${i.number}</a> · ${i.kind === 'pre' ? 'Pre-trip' : 'Post-trip'} · Unit ${i.unit_number} · ${fmtDate(i.inspection_date)}${i.defect_count ? html` · ${pill(`${i.defect_count} defect${i.defect_count > 1 ? 's' : ''}`, 'urgent')}` : ''}</li>`)}</ul>` : empty('None yet.')}</section>`,
+    <section class="card"><h2>Coming Up (Next 7 Days)</h2>${later.length ? html`<div class="stack-sm">${later.map((j) => jobCard(j, w.today))}</div>` : empty('Nothing else scheduled yet.')}</section>
+    <section class="card"><h2>My Recent Inspections</h2>${insp.length ? html`<ul class="plain">${insp.map((i) => html`<li><a href="/inspections/${i.id}">${i.number}</a> · ${i.kind === 'pre' ? 'Pre-trip' : 'Post-trip'} · Unit ${i.unit_number} · ${fmtDate(i.inspection_date)}${i.defect_count ? html` · ${pill(`${i.defect_count} defect${i.defect_count > 1 ? 's' : ''}`, 'urgent')}` : ''}</li>`)}</ul>` : empty('None yet.')}</section>`,
   });
 });
 
@@ -90,8 +90,8 @@ r.get('/contact-management', login, (req, res) => {
   const people = db.prepare(`SELECT u.id, u.legal_name, u.preferred_name, u.job_title, u.photo_file_id, u.phone, u.directory_show_phone, r.name role_name, r.rank FROM users u JOIN roles r ON r.id = u.role_id
     WHERE u.status = 'active' AND r.rank >= 50 AND u.id <> ? ORDER BY r.rank DESC, u.legal_name`).all(req.user.id).filter((p) => p.rank >= 80 || ops.userLocs(db, p.id).some((l) => mine.includes(l)));
   res.page({
-    title: 'Contact management',
-    body: html`<h1>Contact management</h1>
+    title: 'Contact Management',
+    body: html`<h1>Contact Management</h1>
     <a class="emergency-strip" href="/emergency">${icon('alert')}<span><b>Emergency?</b> Call 911 first.</span></a>
     ${s.company_phone ? html`<p><a class="btn btn-lg" href="tel:${String(s.company_phone).replace(/[^\d+]/g, '')}">${icon('phone')} Call the office: ${s.company_phone}</a></p>` : ''}
     <section class="card"><div class="stack-sm">${people.map((p) => html`<div class="contact-row">${avatar(p, 40)}<span><b>${displayName(p)}</b> <span class="muted small">${p.job_title || p.role_name}</span>
@@ -104,12 +104,12 @@ r.get('/contact-management', login, (req, res) => {
 
 r.get('/install', login, (req, res) => res.page({
   title: 'Install Crew Central',
-  body: html`<h1>Put Crew Central on your phone</h1>
+  body: html`<h1>Put Crew Central on Your Phone</h1>
   <section class="card stack"><p hidden data-installed class="flash flash-ok">Crew Central is already installed on this device.</p>
     <button class="btn btn-primary btn-lg" hidden data-install>Install Crew Central</button>
     <h2>iPhone or iPad (Safari)</h2><ol><li>Open Crew Central in <b>Safari</b>.</li><li>Tap the <b>Share</b> button (the square with an arrow).</li><li>Scroll down and tap <b>Add to Home Screen</b>, then <b>Add</b>.</li></ol>
     <h2>Android (Chrome)</h2><ol><li>Open Crew Central in <b>Chrome</b>.</li><li>Tap the <b>⋮</b> menu.</li><li>Tap <b>Install app</b> or <b>Add to Home screen</b>.</li></ol>
-    <h2>After installing</h2><ul><li>Open it from the new icon. You stay signed in on your own phone.</li><li>Allow notifications if asked, so you see urgent safety alerts.</li><li>The Emergency page is saved on your phone so it works without signal.</li><li>Never install it or stay signed in on a shared or customer device.</li></ul>
+    <h2>After Installing</h2><ul><li>Open it from the new icon. You stay signed in on your own phone.</li><li>Allow notifications if asked, so you see urgent safety alerts.</li><li>The Emergency page is saved on your phone so it works without signal.</li><li>Never install it or stay signed in on a shared or customer device.</li></ul>
   </section>`,
 }));
 
@@ -132,7 +132,7 @@ function md(text) {
 const GUIDES = { employee: ['Employee guide', 'EMPLOYEE_GUIDE.md', null], admin: ['Administrator guide', 'ADMIN_GUIDE.md', 'dashboard.admin'], backup: ['Backup and restore', 'BACKUP.md', 'data.export'] };
 r.get('/help', login, (req, res) => {
   const mine = Object.entries(GUIDES).filter(([, [, , p]]) => !p || req.user.permissions.has(p));
-  res.page({ title: 'Help & guides', body: html`<h1>Help & guides</h1><section class="card"><ul class="plain">${mine.map(([k, [t]]) => html`<li><a href="/help/${k}">${t}</a></li>`)}<li><a href="/install">Install Crew Central on your phone</a></li></ul></section>` });
+  res.page({ title: 'Help & Guides', body: html`<h1>Help & Guides</h1><section class="card"><ul class="plain">${mine.map(([k, [t]]) => html`<li><a href="/help/${k}">${t}</a></li>`)}<li><a href="/install">Install Crew Central on your phone</a></li></ul></section>` });
 });
 r.get('/help/:guide', login, (req, res, next) => {
   const g = GUIDES[req.params.guide];
