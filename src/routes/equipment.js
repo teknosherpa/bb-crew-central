@@ -429,13 +429,17 @@ function profilesPage(req, res) {
     </section>` : empty('No standard lists yet.')}` : html`<p><a href="/admin/equipment">← Equipment</a></p><h1>Standard Equipment Lists</h1><p class="muted">Set the required quantities for each type of vehicle. Choose the list on each vehicle's record.</p>
     <form method="post" action="/admin/equipment/profiles" class="card row-form">${csrfField(req)}<input name="name" required maxlength="80" placeholder="e.g. 26-ft moving truck" aria-label="List name"><button class="btn btn-primary">Create list</button></form>
     ${profiles.length ? html`<nav class="tabs">${profiles.map((p) => html`<a class="${sel && sel.id === p.id ? 'active' : ''}" href="/admin/equipment/profiles?id=${p.id}">${p.name} (${p.vehicles})</a>`)}</nav>
-    <form method="post" action="/admin/equipment/profiles/${sel.id}" class="card stack">${csrfField(req)}<h2>${sel.name}</h2>
+    <form method="post" action="/admin/equipment/profiles/${sel.id}" class="card stack">${csrfField(req)}<button class="sr-only" tabindex="-1" aria-hidden="true">Save list</button><h2>${sel.name}</h2>
       <p class="small muted">Drag the ⠿ handle to change the order of items. The order is shared by every list, the catalogue and the truck checklists. <span class="drag-status" role="status" aria-live="polite"></span></p>
-      ${groupTools([...new Set(items.map((i) => i.category))])}
-      ${[...new Set(items.map((i) => i.category))].map((cat) => { const list = items.filter((i) => i.category === cat); const req = list.filter((i) => i.required_qty).length;
+      ${(() => { const hidden = new Set(db.prepare('SELECT category FROM equipment_profile_hidden WHERE profile_id = ?').all(sel.id).map((x) => x.category)); const allCats = [...new Set(items.map((i) => i.category))]; const used = allCats.filter((c) => !hidden.has(c)); const off = allCats.filter((c) => hidden.has(c));
+      return html`${groupTools(used)}
+      ${used.map((cat) => { const list = items.filter((i) => i.category === cat); const req = list.filter((i) => i.required_qty).length;
         return html`<details class="cat-group" open><summary>${cat} <span class="cat-count">${req} of ${list.length} required</span></summary>
+        <div class="cat-off-row small muted">Not needed on this list? <button class="btn btn-sm btn-quiet" name="toggle" value="off:${cat}">Turn off this section</button></div>
         <div class="tbl-wrap"><table class="tbl small tbl-fixed"><colgroup><col style="width:2.5rem"><col style="width:66%"><col style="width:30%"></colgroup><thead><tr><th><span class="sr-only">Order</span></th><th>Item</th><th>Required quantity</th></tr></thead><tbody data-sortable="/admin/equipment/catalog/order" data-category="${cat}">
         ${list.map((i) => html`<tr data-id="${i.id}">${dragCell(i)}<td>${i.name}</td><td><input type="number" min="0" max="10000" name="q_${i.id}" value="${i.required_qty ?? ''}" style="width:6em" aria-label="${i.name}"></td></tr>`)}</tbody></table></div></details>`; })}
+      ${off.length ? html`<details class="cat-group archived-group"><summary>Sections Turned Off for This List <span class="cat-count">${off.length}</span></summary><div class="cat-body"><p class="small muted">These sections don't show on this list or on the trucks that use it.</p>
+        ${off.map((cat) => html`<div class="row-between cat-off-item"><span>${cat}</span><button class="btn btn-sm" name="toggle" value="on:${cat}">Turn back on</button></div>`)}</div></details>` : ''}`; })()}
       <label class="check"><input type="checkbox" name="apply" value="1" checked> Update the required quantities on the ${sel.vehicles} vehicle${sel.vehicles === 1 ? '' : 's'} using this list (counts on hand are not changed)</label>
       <div><button class="btn btn-primary">Save list</button></div></form>
     <div class="card stack"><h2>Rename or Delete “${sel.name}”</h2>
@@ -472,6 +476,7 @@ r.post('/admin/equipment/profiles/:id/delete', perm('fleet.manage'), listEditor,
   db.transaction(() => {
     db.prepare('UPDATE vehicles SET equipment_profile_id = NULL WHERE equipment_profile_id = ?').run(p.id);
     db.prepare('DELETE FROM equipment_profile_items WHERE profile_id = ?').run(p.id);
+    db.prepare('DELETE FROM equipment_profile_hidden WHERE profile_id = ?').run(p.id);
     db.prepare('DELETE FROM equipment_profiles WHERE id = ?').run(p.id);
   })();
   audit.log(req, 'equipment.profile_deleted', { entityType: 'equipment_profile', entityId: p.id, before: { name: p.name, items, vehicles: vehicles.map((v) => v.unit_number) } });
@@ -482,10 +487,19 @@ r.post('/admin/equipment/profiles/:id', perm('fleet.manage'), listEditor, (req, 
   const p = db.prepare('SELECT * FROM equipment_profiles WHERE id = ?').get(Number(req.params.id));
   if (!p) return next(new HttpError(404, 'List not found.'));
   let n = 0;
+  const tg = /^(on|off):(.{1,80})$/.exec(String(req.body.toggle || ''));
   db.transaction(() => {
+    if (tg && tg[1] === 'off') db.prepare('INSERT OR IGNORE INTO equipment_profile_hidden (profile_id, category) VALUES (?, ?)').run(p.id, tg[2]);
+    if (tg && tg[1] === 'on') db.prepare('DELETE FROM equipment_profile_hidden WHERE profile_id = ? AND category = ?').run(p.id, tg[2]);
+    const hidden = new Set(db.prepare('SELECT category FROM equipment_profile_hidden WHERE profile_id = ?').all(p.id).map((x) => x.category));
+    const before = new Map(db.prepare('SELECT item_id, required_qty FROM equipment_profile_items WHERE profile_id = ?').all(p.id).map((x) => [x.item_id, x.required_qty]));
     db.prepare('DELETE FROM equipment_profile_items WHERE profile_id = ?').run(p.id);
     const ins = db.prepare('INSERT INTO equipment_profile_items (profile_id, item_id, required_qty) VALUES (?,?,?)');
-    for (const it of db.prepare("SELECT id FROM equipment_items WHERE status = 'active'").all()) { const q = qty(req.body[`q_${it.id}`]); if (q) { ins.run(p.id, it.id, q); n++; } }
+    for (const it of db.prepare("SELECT id, category FROM equipment_items WHERE status = 'active'").all()) {
+      if (hidden.has(it.category)) continue; // a section turned off for this list carries nothing
+      const sent = `q_${it.id}` in req.body; const q = sent ? qty(req.body[`q_${it.id}`]) : before.get(it.id);
+      if (q) { ins.run(p.id, it.id, q); n++; }
+    }
     if (req.body.apply) {
       for (const v of db.prepare("SELECT id FROM vehicles WHERE equipment_profile_id = ? AND status <> 'retired'").all(p.id)) {
         db.prepare("UPDATE equipment_stock SET required_qty = 0, updated_at = ? WHERE holder_type = 'vehicle' AND holder_id = ?").run(nowIso(), v.id);
@@ -495,8 +509,8 @@ r.post('/admin/equipment/profiles/:id', perm('fleet.manage'), listEditor, (req, 
       }
     }
   })();
-  audit.log(req, 'equipment.profile_saved', { entityType: 'equipment_profile', entityId: p.id, after: { items: n, applied: !!req.body.apply } });
-  res.flash('ok', 'List saved.');
+  audit.log(req, 'equipment.profile_saved', { entityType: 'equipment_profile', entityId: p.id, after: { items: n, applied: !!req.body.apply, section: tg ? `${tg[2]} turned ${tg[1]}` : undefined } });
+  res.flash('ok', tg ? `Saved. ${tg[2]} is turned ${tg[1]} for this list.` : 'List saved.');
   res.redirect(`/admin/equipment/profiles?id=${p.id}`);
 });
 

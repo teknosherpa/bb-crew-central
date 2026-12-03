@@ -177,3 +177,33 @@ test('inventory counts can be corrected without a reason and are still recorded'
     assert.ok(t.db.prepare("SELECT 1 FROM equipment_transfers WHERE kind = 'adjustment' AND item_id = ?").get(item));
   } finally { await t.stop(); }
 });
+
+test('sections can be turned off on a standard list, and trucks using it carry nothing from them', async () => {
+  const t = await startApp();
+  try {
+    const owner = await as(t.base, 'owner');
+    await owner.post('/admin/equipment/profiles', { name: 'Junk truck' });
+    const p = t.db.prepare("SELECT id FROM equipment_profiles WHERE name = 'Junk truck'").get().id;
+    const mv = t.db.prepare("SELECT id FROM equipment_items WHERE category = 'Moving Equipment' AND status = 'active' LIMIT 1").get().id;
+    const jk = t.db.prepare("SELECT id FROM equipment_items WHERE category = 'Junk Removal Equipment' AND status = 'active' LIMIT 1").get().id;
+    const loc = t.db.prepare('SELECT id FROM locations LIMIT 1').get().id;
+    const v = Number(t.db.prepare("INSERT INTO vehicles (unit_number, name, location_id, qr_token, equipment_profile_id, created_at, updated_at) VALUES ('J-1', 'Junk', ?, 'qr-j1', ?, datetime('now'), datetime('now'))").run(loc, p).lastInsertRowid);
+    await owner.post(`/admin/equipment/profiles/${p}`, { [`q_${mv}`]: '2', [`q_${jk}`]: '3', apply: '1' });
+    let page = (await owner.get(`/admin/equipment/profiles?id=${p}`)).text;
+    assert.match(page, /value="off:Moving Equipment"/);
+    // Turning a section off keeps other unsaved quantities typed on the form
+    await owner.post(`/admin/equipment/profiles/${p}`, { [`q_${mv}`]: '2', [`q_${jk}`]: '5', apply: '1', toggle: 'off:Moving Equipment' });
+    page = (await owner.get(`/admin/equipment/profiles?id=${p}`)).text;
+    assert.match(page, /Sections Turned Off for This List/);
+    assert.match(page, /value="on:Moving Equipment"/);
+    assert.doesNotMatch(page, new RegExp(`name="q_${mv}"`));
+    const items = new Map(t.db.prepare('SELECT item_id, required_qty FROM equipment_profile_items WHERE profile_id = ?').all(p).map((x) => [x.item_id, x.required_qty]));
+    assert.equal(items.get(jk), 5); assert.equal(items.has(mv), false);
+    assert.equal(t.db.prepare("SELECT required_qty FROM equipment_stock WHERE holder_type = 'vehicle' AND holder_id = ? AND item_id = ?").get(v, mv).required_qty, 0);
+    // Saving the form again (hidden section not on the form) keeps everything
+    await owner.post(`/admin/equipment/profiles/${p}`, { [`q_${jk}`]: '5' });
+    assert.equal(t.db.prepare('SELECT required_qty FROM equipment_profile_items WHERE profile_id = ? AND item_id = ?').get(p, jk).required_qty, 5);
+    await owner.post(`/admin/equipment/profiles/${p}`, { [`q_${jk}`]: '5', toggle: 'on:Moving Equipment' });
+    assert.match((await owner.get(`/admin/equipment/profiles?id=${p}`)).text, new RegExp(`name="q_${mv}"`));
+  } finally { await t.stop(); }
+});

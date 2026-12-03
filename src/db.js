@@ -1878,6 +1878,11 @@ BEGIN SELECT RAISE(ABORT, 'status history is immutable'); END;`);
       STARTER_PROCEDURES.forEach((t) => up.run(t, now, t.charAt(0) + t.slice(1).toLowerCase()));
       db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (16, ?)').run(now);
     }
+    if (!db.prepare('SELECT 1 FROM schema_migrations WHERE version = 17').get()) {
+      // Sections turned off on a standard equipment list (e.g. no moving equipment on a junk truck list).
+      db.exec('CREATE TABLE IF NOT EXISTS equipment_profile_hidden (profile_id INTEGER NOT NULL REFERENCES equipment_profiles(id), category TEXT NOT NULL, PRIMARY KEY (profile_id, category))');
+      db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (17, ?)').run(now);
+    }
     const insInt = db.prepare('INSERT OR IGNORE INTO integrations (key, updated_at) VALUES (?, ?)');
     INTEGRATION_KEYS.forEach((k) => insInt.run(k, now));
     db.exec('CREATE INDEX IF NOT EXISTS idx_docs_vehicle ON documents(vehicle_id)');
