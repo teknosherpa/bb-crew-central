@@ -161,3 +161,19 @@ test('catalogue items can be renamed, moved and retyped; past checklists keep th
     assert.equal((await crew.post(`/admin/equipment/catalog/${id}/edit`, { name: 'x', category: 'y' })).status, 403);
   } finally { await t.stop(); }
 });
+
+test('inventory counts can be corrected without a reason and are still recorded', async () => {
+  const t = await startApp();
+  try {
+    const owner = await as(t.base, 'owner');
+    const loc = t.db.prepare('SELECT id FROM locations LIMIT 1').get().id;
+    const v = Number(t.db.prepare("INSERT INTO vehicles (unit_number, name, location_id, qr_token, created_at, updated_at) VALUES ('T-904', 'Count truck', ?, 'qr-test-904', datetime('now'), datetime('now'))").run(loc).lastInsertRowid);
+    const item = t.db.prepare("SELECT id FROM equipment_items WHERE status = 'active' LIMIT 1").get().id;
+    const page = (await owner.get(`/admin/equipment/stock?holder=vehicle:${v}`)).text;
+    assert.doesNotMatch(page, /Reason for any count change/);
+    const r = await owner.post('/admin/equipment/stock', { holder: `vehicle:${v}`, [`r_${item}`]: '2', [`o_${item}`]: '3' });
+    assert.equal(r.status, 302);
+    assert.equal(t.db.prepare("SELECT on_hand FROM equipment_stock WHERE holder_type = 'vehicle' AND holder_id = ? AND item_id = ?").get(v, item).on_hand, 3);
+    assert.ok(t.db.prepare("SELECT 1 FROM equipment_transfers WHERE kind = 'adjustment' AND item_id = ?").get(item));
+  } finally { await t.stop(); }
+});
