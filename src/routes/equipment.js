@@ -292,7 +292,7 @@ r.post('/admin/equipment/transfer', perm('fleet.manage'), (req, res, next) => {
 // ---------- Catalogue and standard lists ----------
 const dragCell = (i) => html`<td class="drag-cell"><button type="button" class="drag-handle" data-drag-handle aria-label="Move ${i.name}. Drag, or use the up and down arrow keys." title="Drag to reorder">⠿</button></td>`;
 const itemRow = (req, i, withCat = false) => html`<tr data-id="${i.id}">${i.status === 'active' && !withCat ? dragCell(i) : ''}<td>${i.name}</td>${withCat ? html`<td>${i.category}</td>` : ''}<td>${[i.consumable && 'Consumable', i.safety && 'Safety'].filter(Boolean).join(', ')}</td>
-  <td class="num"><form method="post" action="/admin/equipment/catalog/${i.id}/${i.status === 'active' ? 'archive' : 'restore'}" class="inline">${csrfField(req)}<button class="btn btn-sm btn-quiet">${i.status === 'active' ? 'Archive' : 'Restore'}</button></form></td></tr>`;
+  <td class="num"><a class="btn btn-sm btn-quiet" href="/admin/equipment/catalog/${i.id}/edit" aria-label="Edit ${i.name}">Edit</a> <form method="post" action="/admin/equipment/catalog/${i.id}/${i.status === 'active' ? 'archive' : 'restore'}" class="inline">${csrfField(req)}<button class="btn btn-sm btn-quiet">${i.status === 'active' ? 'Archive' : 'Restore'}</button></form></td></tr>`;
 // Expand all / Collapse all buttons for the category groups (works without JavaScript too: each group opens on its own).
 const groupTools = (cats) => (cats.length > 1 ? html`<p class="cat-tools"><button type="button" class="btn btn-sm" data-expand-all>Expand all</button><button type="button" class="btn btn-sm" data-collapse-all>Collapse all</button></p>` : '');
 r.get('/admin/equipment/catalog', perm('fleet.manage'), (req, res) => {
@@ -312,10 +312,10 @@ r.get('/admin/equipment/catalog', perm('fleet.manage'), (req, res) => {
     ${cats.filter((cat) => sections.includes(cat) || items.some((i) => i.category === cat && i.status === 'active')).map((cat) => { const list = items.filter((i) => i.category === cat && i.status === 'active');
       return html`<details class="cat-group" open><summary>${cat} <span class="cat-count">${list.length} item${list.length === 1 ? '' : 's'}</span></summary>
       ${list.length ? '' : html`<div class="small muted cat-empty">Nothing in this section yet. Add the first item below.${!items.some((i) => i.category === cat) ? html` <form method="post" action="/admin/equipment/categories/delete" class="inline">${csrfField(req)}<input type="hidden" name="name" value="${cat}"><button class="btn btn-sm btn-quiet">Remove this empty section</button></form>` : ''}</div>`}
-      ${list.length ? html`<div class="tbl-wrap"><table class="tbl small tbl-fixed"><colgroup><col style="width:2.5rem"><col style="width:52%"><col style="width:25%"><col style="width:20%"></colgroup><thead><tr><th><span class="sr-only">Order</span></th><th>Item</th><th>Type</th><th class="num"><span class="sr-only">Action</span></th></tr></thead><tbody data-sortable="/admin/equipment/catalog/order" data-category="${cat}">
+      ${list.length ? html`<div class="tbl-wrap"><table class="tbl small tbl-fixed"><colgroup><col style="width:2.5rem"><col style="width:47%"><col style="width:22%"><col style="width:28%"></colgroup><thead><tr><th><span class="sr-only">Order</span></th><th>Item</th><th>Type</th><th class="num"><span class="sr-only">Action</span></th></tr></thead><tbody data-sortable="/admin/equipment/catalog/order" data-category="${cat}">
       ${list.map((i) => itemRow(req, i))}</tbody></table></div>` : ''}${addInSection(cat)}</details>`; })}
     <form method="post" action="/admin/equipment/categories" class="row-form cat-new">${csrfField(req)}<input name="name" required maxlength="80" placeholder="New section name, e.g. Ladders" aria-label="New section name"><button class="btn">Add section</button></form>
-    ${archivedSection(req, items.filter((i) => i.status !== 'active').length, html`<div class="tbl-wrap"><table class="tbl small tbl-fixed"><colgroup><col style="width:35%"><col style="width:25%"><col style="width:20%"><col style="width:20%"></colgroup><thead><tr><th>Item</th><th>Category</th><th>Type</th><th class="num"><span class="sr-only">Action</span></th></tr></thead><tbody>
+    ${archivedSection(req, items.filter((i) => i.status !== 'active').length, html`<div class="tbl-wrap"><table class="tbl small tbl-fixed"><colgroup><col style="width:32%"><col style="width:22%"><col style="width:18%"><col style="width:28%"></colgroup><thead><tr><th>Item</th><th>Category</th><th>Type</th><th class="num"><span class="sr-only">Action</span></th></tr></thead><tbody>
       ${items.filter((i) => i.status !== 'active').sort((a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name)).map((i) => itemRow(req, i, true))}</tbody></table></div>`, 'Archived Items')}
     ${items.length || cats.length ? '' : empty('No items yet. Add the first one above.')}`,
   });
@@ -363,6 +363,37 @@ r.post('/admin/equipment/catalog/order', perm('fleet.manage'), (req, res, next) 
   const names = new Map(inCat.map((i) => [i.id, i.name]));
   audit.log(req, 'equipment.items_reordered', { entityType: 'equipment_category', entityId: null, before: { category: cat, order: before.map((id) => names.get(id)) }, after: { category: cat, order: order.map((id) => names.get(id)) } });
   if (req.get('x-csrf-token')) return res.json({ ok: true });
+  res.redirect('/admin/equipment/catalog');
+});
+r.get('/admin/equipment/catalog/:id/edit', perm('fleet.manage'), (req, res, next) => {
+  const { db } = req.app.locals;
+  const i = db.prepare('SELECT * FROM equipment_items WHERE id = ?').get(Number(req.params.id));
+  if (!i) return next(new HttpError(404, 'Item not found.'));
+  const cats = [...new Set([...db.prepare('SELECT DISTINCT category c FROM equipment_items').all().map((x) => x.c), ...db.prepare('SELECT name c FROM equipment_categories').all().map((x) => x.c)])].sort((a, b) => a.localeCompare(b));
+  res.page({
+    title: 'Edit Equipment Item',
+    body: html`<p><a href="/admin/equipment/catalog">← Equipment Catalogue</a></p><h1>Edit Equipment Item</h1>
+    <form method="post" action="/admin/equipment/catalog/${i.id}/edit" class="card stack narrow">${csrfField(req)}
+      ${field('Item name', html`<input name="name" required maxlength="120" value="${i.name}">`)}
+      ${field('Section', html`<input name="category" list="eq-cats" required maxlength="80" value="${i.category}"><datalist id="eq-cats">${cats.map((c) => html`<option value="${c}">`)}</datalist>`, 'Pick a different section to move the item.')}
+      <label class="check"><input type="checkbox" name="consumable" value="1" ${i.consumable ? 'checked' : ''}> Consumable</label>
+      <label class="check"><input type="checkbox" name="safety" value="1" ${i.safety ? 'checked' : ''}> Safety equipment</label>
+      <p class="small muted">The new name shows everywhere the item is used: standard lists, inventories and truck checklists. Checklists already submitted keep the name they were submitted with.</p>
+      <div class="btn-row"><button class="btn btn-primary">Save</button><a class="btn" href="/admin/equipment/catalog">Cancel</a></div></form>`,
+  });
+});
+r.post('/admin/equipment/catalog/:id/edit', perm('fleet.manage'), (req, res, next) => {
+  const { db, audit } = req.app.locals;
+  const i = db.prepare('SELECT * FROM equipment_items WHERE id = ?').get(Number(req.params.id));
+  if (!i) return next(new HttpError(404, 'Item not found.'));
+  const name = str(req.body.name, 120); const cat = str(req.body.category, 80);
+  if (!name || !cat) return next(new HttpError(400, 'Enter a name and a section.'));
+  if (db.prepare('SELECT 1 FROM equipment_items WHERE category = ? AND name = ? AND id <> ?').get(cat, name, i.id)) return next(new HttpError(400, 'Another item in that section already has that name.'));
+  const after = { name, category: cat, consumable: req.body.consumable ? 1 : 0, safety: req.body.safety ? 1 : 0 };
+  const sort = cat === i.category ? i.sort : db.prepare('SELECT COALESCE(MAX(sort), -1) + 1 n FROM equipment_items WHERE category = ?').get(cat).n;
+  db.prepare('UPDATE equipment_items SET name = ?, category = ?, consumable = ?, safety = ?, sort = ?, updated_at = ? WHERE id = ?').run(after.name, after.category, after.consumable, after.safety, sort, nowIso(), i.id);
+  audit.log(req, 'equipment.item_edited', { entityType: 'equipment_item', entityId: i.id, before: { name: i.name, category: i.category, consumable: i.consumable, safety: i.safety }, after });
+  res.flash('ok', `Saved “${name}”.`);
   res.redirect('/admin/equipment/catalog');
 });
 for (const [a, st] of [['archive', 'archived'], ['restore', 'active']]) {

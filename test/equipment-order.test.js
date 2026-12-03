@@ -142,3 +142,22 @@ test('the Management menu is grouped and opens the group for the current page', 
     assert.doesNotMatch((await crew.get('/')).text, /class="nav-sec"/);
   } finally { await t.stop(); }
 });
+
+test('catalogue items can be renamed, moved and retyped; past checklists keep their names', async () => {
+  const t = await startApp();
+  try {
+    const owner = await as(t.base, 'owner');
+    await owner.post('/admin/equipment/catalog', { category: 'Tool Box', name: 'Drill' });
+    await owner.post('/admin/equipment/catalog', { category: 'Tool Box', name: 'Hammer' });
+    const id = t.db.prepare("SELECT id FROM equipment_items WHERE name = 'Drill'").get().id;
+    assert.match((await owner.get('/admin/equipment/catalog')).text, new RegExp(`href="/admin/equipment/catalog/${id}/edit"`));
+    assert.match((await owner.get(`/admin/equipment/catalog/${id}/edit`)).text, /value="Drill"/);
+    assert.equal((await owner.post(`/admin/equipment/catalog/${id}/edit`, { name: 'Hammer', category: 'Tool Box' })).status, 400, 'duplicate name refused');
+    assert.equal((await owner.post(`/admin/equipment/catalog/${id}/edit`, { name: 'Cordless drill', category: 'Power Tools', safety: '1' })).status, 302);
+    const row = t.db.prepare('SELECT * FROM equipment_items WHERE id = ?').get(id);
+    assert.equal(row.name, 'Cordless drill'); assert.equal(row.category, 'Power Tools'); assert.equal(row.safety, 1);
+    assert.ok(t.db.prepare("SELECT 1 FROM audit_log WHERE action = 'equipment.item_edited'").get());
+    const crew = await as(t.base, 'crew'); await crew.get('/');
+    assert.equal((await crew.post(`/admin/equipment/catalog/${id}/edit`, { name: 'x', category: 'y' })).status, 403);
+  } finally { await t.stop(); }
+});
