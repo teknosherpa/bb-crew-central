@@ -218,7 +218,7 @@ r.get('/admin/equipment/stock', perm('fleet.view'), (req, res) => {
       ${groupTools([...new Set(rows.map((x) => x.category))])}
       ${[...new Set(rows.map((x) => x.category))].map((cat) => { const cr = rows.filter((x) => x.category === cat); const short = cr.filter((x) => x.on_hand < x.required_qty).length; const req = cr.filter((x) => x.required_qty > 0).length;
       return html`<details class="cat-group" ${req || cr.some((x) => x.on_hand > 0) ? 'open' : ''}><summary>${cat} <span class="cat-count">${req} required${short ? ` · ${short} short` : ''}</span></summary>
-      <div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Item</th><th>Required</th><th>On hand</th><th>Damaged</th><th>Short</th></tr></thead><tbody>
+      <div class="tbl-wrap"><table class="tbl small tbl-fixed"><colgroup><col style="width:40%"><col style="width:16%"><col style="width:16%"><col style="width:14%"><col style="width:14%"></colgroup><thead><tr><th>Item</th><th>Required</th><th>On hand</th><th>Damaged</th><th>Short</th></tr></thead><tbody>
       ${cr.map((x) => html`<tr class="${x.on_hand < x.required_qty ? 'row-warn' : ''}"><td>${x.name}${x.safety ? ' (safety)' : ''}${x.consumable ? html` <span class="muted">consumable</span>` : ''}</td>
         <td>${manage ? html`<input type="number" min="0" name="r_${x.item_id}" value="${x.required_qty}" style="width:6em" aria-label="Required ${x.name}">` : x.required_qty}</td>
         <td>${manage ? html`<input type="number" min="0" name="o_${x.item_id}" value="${x.on_hand}" style="width:6em" aria-label="On hand ${x.name}">` : x.on_hand}</td><td>${x.damaged || ''}</td><td>${Math.max(0, x.required_qty - x.on_hand) || ''}</td></tr>`)}</tbody></table></div></details>`; })}

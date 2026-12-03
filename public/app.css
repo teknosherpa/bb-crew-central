@@ -447,3 +447,9 @@ tr.dragging .drag-handle{cursor:grabbing}
 .sidebar nav .nav-sec a{padding-left:30px}
 /* Sidebar icons in brand green (Kris, 2026-12-02) */
 .sidebar .ico{color:var(--lime)}
+/* Equipment checklist: one aligned row per item on wider screens */
+@media (min-width: 900px) {
+  .eq-line { grid-template-columns: minmax(0,1.5fr) minmax(0,2.6fr) minmax(0,1fr) minmax(0,1.6fr); align-items: end; column-gap: 14px; }
+  .eq-line > div:first-child { align-self: center; }
+  .eq-line > .check { padding-bottom: 10px; }
+}
