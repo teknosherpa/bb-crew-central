@@ -207,3 +207,19 @@ test('sections can be turned off on a standard list, and trucks using it carry n
     assert.match((await owner.get(`/admin/equipment/profiles?id=${p}`)).text, new RegExp(`name="q_${mv}"`));
   } finally { await t.stop(); }
 });
+
+test('the phone Menu page lists everyday pages and the Management groups', async () => {
+  const t = await startApp();
+  try {
+    const owner = await as(t.base, 'owner');
+    const page = (await owner.get('/menu')).text;
+    assert.match(page, /href="\/menu"/);
+    assert.match(page, /<summary>Everyday /);
+    assert.match(page, /<summary>Fleet &amp; Equipment /);
+    assert.match(page, /href="\/admin\/equipment"/);
+    const crew = await as(t.base, 'crew');
+    const c = (await crew.get('/menu')).text;
+    assert.match(c, /<summary>Everyday /);
+    assert.doesNotMatch(c, /Fleet &amp; Equipment|href="\/admin\/equipment"/);
+  } finally { await t.stop(); }
+});

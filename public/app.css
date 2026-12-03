@@ -459,3 +459,9 @@ tr.dragging .drag-handle{cursor:grabbing}
 .proc-link .proc-ico { width: 20px; height: 20px; }
 .cat-off-row { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 6px 8px 2px; }
 .cat-off-item { padding: 8px 4px; border-top: 1px solid var(--border); }
+/* Phone menu page */
+.menu-group { margin-bottom: 10px; }
+.menu-list a { display: flex; align-items: center; gap: 12px; padding: 13px 14px; border-top: 1px solid var(--border); color: inherit; text-decoration: none; font-size: 1rem; min-height: 48px; }
+.menu-list a .ico { color: var(--blue); } @media (prefers-color-scheme: dark) { .menu-list a .ico { color: var(--lime); } }
+.menu-h { margin: 18px 0 8px; font-size: .8rem; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); }
+.menu-out { margin: 18px 0 8px; }

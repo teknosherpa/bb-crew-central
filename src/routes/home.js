@@ -461,6 +461,8 @@ r.post('/profile/mfa/disable', login, (req, res) => {
   res.redirect('/profile');
 });
 
+r.get('/menu', login, (req, res) => res.page({ title: 'Menu', body: require('../layout').menuBody(req) }));
+
 module.exports = r;
 module.exports.visibleAnnouncements = visibleAnnouncements;
 module.exports.CORRECTABLE = CORRECTABLE;

@@ -122,6 +122,16 @@ function groupAdmin(admin) {
   return out.filter(([, its]) => its.length);
 }
 
+// Full menu for phones (the sidebar is hidden on small screens).
+function menuBody(req) {
+  const { main, admin } = navItems(req.user);
+  const link = (i) => html`<a href="${i.href}">${icon(i.icon)}<span>${i.label}</span></a>`;
+  return html`<h1>Menu</h1>
+  <details class="cat-group menu-group" ${admin.length ? "" : "open"}><summary>Everyday <span class="cat-count">${main.length}</span></summary><nav class="menu-list">${main.map(link)}</nav></details>
+  ${admin.length ? html`<h2 class="menu-h">Management</h2>${groupAdmin(admin).map(([g, its]) => html`<details class="cat-group menu-group"><summary>${g} <span class="cat-count">${its.length}</span></summary><nav class="menu-list">${its.map(link)}</nav></details>`)}` : ''}
+  <form method="post" action="/logout" class="menu-out"><input type="hidden" name="_csrf" value="${req.session.csrf}"><button class="btn" type="submit">${icon('logout')} Sign out</button></form>`;
+}
+
 function page(req, { title, body, wide = false }) {
   const user = req.user;
   const settings = req.app.locals.settings();
@@ -165,8 +175,7 @@ function page(req, { title, body, wide = false }) {
   <a class="${active('/messages')}" href="/messages">${icon('chat')}<span>Messages</span>${chatUnread ? html`<span class="badge">${chatUnread > 99 ? '99+' : chatUnread}</span>` : ''}</a>
   <a class="${active('/rewards')}" href="/rewards">${icon('award')}<span>Rewards</span></a>
   <a class="${active('/profile')}" href="/profile">${icon('user')}<span>Profile</span></a>
-  ${user.permissions.has('dashboard.admin') || user.permissions.has('team.view')
-    ? html`<a class="${path.startsWith('/admin') || path.startsWith('/reports') || path.startsWith('/requests') || path.startsWith('/compliance') ? 'active' : ''}" href="${user.permissions.has('dashboard.admin') ? '/admin' : '/admin/employees'}">${icon('grid')}<span>Manage</span></a>` : ''}
+  <a class="${path === '/menu' ? 'active' : ''}" href="/menu">${icon('grid')}<span>Menu</span></a>
 </nav>`;
   })() : '';
 
@@ -180,7 +189,7 @@ function page(req, { title, body, wide = false }) {
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-192.png">
-<link rel="stylesheet" href="/app.css?v=20">
+<link rel="stylesheet" href="/app.css?v=21">
 <script src="/app.js?v=5" defer></script>
 </head>
 <body class="${user ? 'authed' : 'anon'}">
@@ -194,4 +203,4 @@ ${shell}
 </html>`;
 }
 
-module.exports = { ADMIN_GROUPS, groupAdmin, page, icon };
+module.exports = { ADMIN_GROUPS, groupAdmin, menuBody, page, icon };
