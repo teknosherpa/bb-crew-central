@@ -430,6 +430,10 @@ r.get('/admin/settings', perm('settings.manage'), (req, res) => {
         <p class="small muted">Non-urgent email waits until quiet hours end. Urgent safety alerts are sent right away.</p>
         ${field('Default document reminder schedule (days before expiration)', html`<input name="default_reminder_days" maxlength="60" value="${s.default_reminder_days}">`, '0 means on the day it expires; negative numbers mean after it expires.')}
         <div><button class="btn">Save email and reminder settings</button></div></form></section>`; })()}
+    <section class="card stack"><h2>Invitation Message</h2>
+      <form method="post" action="/admin/settings/invite-message" class="stack">${csrfField(req)}
+        ${field('Message included in every employee invitation email', html`<textarea name="invite_message" rows="5" maxlength="2000" placeholder="e.g. Welcome to the BackBreakersNW team! Crew Central is where you'll find your schedule, truck checklists and company news. Questions? Call the office.">${s.invite_message || ''}</textarea>`, 'It appears at the top of the email, above the sign-up link. You can still change it for one person when you send their invitation. Leave blank for no message.')}
+        <div><button class="btn">Save invitation message</button></div></form></section>
     ${req.user.isOwner ? html`<section class="card stack"><h2>Employee Numbers</h2>
       <form method="post" action="/admin/settings/employee-numbers" class="stack">${csrfField(req)}
         <label class="check"><input type="checkbox" name="show_employee_numbers" value="1" ${s.show_employee_numbers !== '0' ? 'checked' : ''}> Show employee numbers on screens</label>
@@ -506,6 +510,16 @@ r.post('/admin/settings/notifications', perm('settings.manage'), (req, res, next
 });
 
 
+r.post('/admin/settings/invite-message', perm('settings.manage'), (req, res) => {
+  const { db, audit, settings } = req.app.locals;
+  const before = settings().invite_message || ''; const v = String(req.body.invite_message || '').replace(/\r\n/g, '\n').trim().slice(0, 2000);
+  if (v !== before) {
+    db.prepare('INSERT INTO settings (key, value, updated_at, updated_by) VALUES (?,?,?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by').run('invite_message', v, nowIso(), req.user.id);
+    audit.log(req, 'settings.changed', { entityType: 'settings', before: { invite_message: before }, after: { invite_message: v } });
+  }
+  res.flash('ok', v ? 'Invitation message saved.' : 'Invitation message removed.');
+  res.redirect('/admin/settings');
+});
 r.post('/admin/settings/employee-numbers', perm('settings.manage'), (req, res, next) => {
   const { db, audit, settings } = req.app.locals;
   if (!req.user.isOwner) return next(new HttpError(403, 'Owner only.'));

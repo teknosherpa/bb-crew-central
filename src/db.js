@@ -1612,6 +1612,7 @@ const DEFAULT_SETTINGS = {
   sm_auto_sync: '1',
   allow_employee_delete: '1',
   show_employee_numbers: '1',
+  invite_message: '',
   company_address: '',
   operating_authority: '',
   report_confidentiality: 'CONFIDENTIAL — Internal business record of BackBreakersNW. Do not distribute without authorization.',
