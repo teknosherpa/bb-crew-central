@@ -28,3 +28,17 @@ test('the invitation message is saved in settings and placed at the top of invit
     assert.equal((await crew.post('/admin/settings/invite-message', { invite_message: 'x' })).status, 403);
   } finally { await t.stop(); }
 });
+
+test('the invitation screen has a Text it button that fills in the message and link', async () => {
+  const t = await startApp();
+  try {
+    const owner = await as(t.base, 'owner');
+    await owner.post('/admin/settings/invite-message', { invite_message: 'Welcome aboard!' });
+    const r = await owner.post('/admin/employees', { legal_name: 'Pat New', email: 'pat@example.test', phone: '(360) 555-0100', role_id: String(t.db.prepare("SELECT id FROM roles WHERE key = 'crew'").get().id), hire_date: '2026-12-01' });
+    const href = r.text.match(/href="(sms:[^"]+)"/)[1].replace(/&amp;/g, '&').replace(/&#39;/g, "'");
+    assert.match(href, /^sms:3605550100\?&body=/);
+    const body = decodeURIComponent(href.split('body=')[1]);
+    assert.match(body, /^Hi Pat, Welcome aboard!\n\nTap this link/);
+    assert.match(body, /\/invite\/[A-Za-z0-9_-]+$/);
+  } finally { await t.stop(); }
+});

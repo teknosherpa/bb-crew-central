@@ -220,6 +220,10 @@ function showLink(req, res, id, kind, token) {
     body: html`<section class="card narrow"><h1>${kind === 'invite' ? 'Invitation ready' : 'Reset link ready'}</h1>
       <p>Send this one-time link to <b>${displayName(u)}</b> by text message or email. It works once and expires in ${kind === 'invite' ? '14 days' : '24 hours'}.</p>
       <div class="copy-box"><input readonly value="${url}" id="link" aria-label="Link"><button class="btn" type="button" data-copy="#link">Copy</button></div>
+      ${(() => { const note = kind === 'invite' ? String(req.app.locals.settings().invite_message || '').trim() : '';
+        const text = kind === 'invite' ? `Hi ${u.preferred_name || u.legal_name.split(' ')[0]}, ${note ? `${note}\n\n` : 'you\'re invited to Crew Central, our team app. '}Tap this link to set your password (works once, expires in 14 days):\n${url}` : `Use this link to set a new Crew Central password (works once, expires in 24 hours):\n${url}`;
+        const to = String(u.phone || '').replace(/[^\d+]/g, '');
+        return html`<p><a class="btn btn-primary" href="${`sms:${to}?&body=${encodeURIComponent(text)}`}">Text it${u.phone ? ` to ${u.phone}` : ''}</a></p><p class="muted small">On your phone this opens Messages with the ${kind === 'invite' ? 'invitation' : 'link'} filled in${u.phone ? '' : '; choose who to send it to'}. It's sent from your own number.</p>`; })()}
       <p class="muted small">For security this link is shown only now. If it is lost, create a new one from the employee's page; the old link stops working.</p>
       ${req.app.locals.email.configured() && u.email ? html`<form method="post" action="/admin/employees/${u.id}/send-link" class="stack">${csrfField(req)}<input type="hidden" name="token" value="${token}"><input type="hidden" name="kind" value="${kind}">
         ${kind === 'invite' ? field('Your message (optional)', html`<textarea name="note" rows="4" maxlength="2000">${req.app.locals.settings().invite_message || ''}</textarea>`, 'Shown at the top of the invitation email. The starting text comes from Company Settings → Invitation Message; changes here are for this email only.') : ''}
