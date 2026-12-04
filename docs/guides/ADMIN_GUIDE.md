@@ -88,3 +88,9 @@ Backups run every night. Test a restore from the Launch readiness page at least 
 - No continuous location tracking.
 - Crew Central is not an electronic logging device (ELD) and does not certify regulatory compliance. Confirm legal requirements with your advisors.
 - Reviews and compliments are never invented; demo data is always labeled DEMO.
+
+## Two-step sign-in (required for Owners and Admins)
+
+- Every Owner and Admin must turn on two-step sign-in under **My Profile** before they can use the rest of Crew Central. They need a free authenticator app such as Google Authenticator or Microsoft Authenticator. The Emergency page always stays reachable.
+- Lost or replaced phone: another Owner opens the person's employee record and clicks **Reset two-step sign-in**. They set it up again at their next sign-in.
+- If the only Owner is locked out, run this in the Unraid container console: `node scripts/reset-mfa.js owner@example.com` (use the Owner's email). It is recorded in the audit log.

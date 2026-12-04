@@ -1613,6 +1613,7 @@ const DEFAULT_SETTINGS = {
   allow_employee_delete: '1',
   show_employee_numbers: '1',
   invite_message: '',
+  require_mfa_admins: '1',
   company_address: '',
   operating_authority: '',
   report_confidentiality: 'CONFIDENTIAL — Internal business record of BackBreakersNW. Do not distribute without authorization.',

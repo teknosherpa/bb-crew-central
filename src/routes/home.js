@@ -323,9 +323,10 @@ ${(() => { const D = require('./discipline'); const recs = D.myRecords(req.app.l
     ${field('New password', html`<input type="password" name="password" required minlength="10" autocomplete="new-password">`)}
     <button class="btn">Change password</button>
   </form>
-  <h3>Two-Step Sign-In</h3>
+  <h3 id="two-step">Two-Step Sign-In</h3>
+  ${!u.mfa_enabled && ['owner', 'admin'].includes(u.role.key) ? html`<p class="flash flash-info">Required for Owners and Admins. You'll need an authenticator app on your phone, such as Google Authenticator or Microsoft Authenticator (free in the App Store or Google Play). Then tap “Set up two-step sign-in”, scan the code and type the 6 digits it shows.</p>` : ''}
   ${u.mfa_enabled ? html`<p>${statusPill('active')} Two-step sign-in is on.</p>
-    <form method="post" action="/profile/mfa/disable" class="stack">${csrfField(req)}${field('Enter a current code to turn it off', html`<input name="code" inputmode="numeric" required>`)}<button class="btn">Turn off</button></form>`
+    ${['owner', 'admin'].includes(u.role.key) && !u.is_demo ? html`<p class="small muted">Required for Owners and Admins. If you get a new phone, ask another Owner to reset your two-step sign-in from your employee record.</p>` : html`<form method="post" action="/profile/mfa/disable" class="stack">${csrfField(req)}${field('Enter a current code to turn it off', html`<input name="code" inputmode="numeric" required>`)}<button class="btn">Turn off</button></form>`}`
     : u.mfa_secret ? html`<p class="small">Scan this with an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password…), then enter the 6-digit code.</p>
       <img src="/profile/mfa/qr.svg" alt="QR code for authenticator app" class="qr">
       <p class="small muted">Can't scan? Enter this key: <code>${u.mfa_secret}</code></p>
@@ -454,6 +455,7 @@ r.post('/profile/mfa/enable', login, (req, res) => {
 });
 r.post('/profile/mfa/disable', login, (req, res) => {
   const { db, audit } = req.app.locals;
+  if (['owner', 'admin'].includes(req.user.role.key) && !req.user.is_demo && req.app.locals.settings().require_mfa_admins !== '0') { res.flash('error', 'Two-step sign-in is required for Owners and Admins, so it cannot be turned off.'); return res.redirect('/profile'); }
   if (!verifyTotp(req.user.mfa_secret, req.body.code)) { res.flash('error', 'That code did not match.'); return res.redirect('/profile'); }
   db.prepare('UPDATE users SET mfa_enabled = 0, mfa_secret = NULL WHERE id = ?').run(req.user.id);
   audit.log(req, 'auth.mfa_disabled', { entityType: 'user', entityId: req.user.id });

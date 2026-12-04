@@ -327,6 +327,7 @@ r.get('/admin/employees/:id', perm('employees.view', 'team.view'), (req, res, ne
           ${field('Reason (required)', html`<input name="reason" required maxlength="300">`)}
           <button class="btn" ${confirmAttr('Change this employee\'s permission level?')}>Change level</button></form>` : ''}`
         : html`<p class="muted small">${self ? 'You cannot change your own status or permission level. Another authorized person must do it.' : 'You do not have authority to change this account.'}</p>`}
+        ${req.user.isOwner && t.mfa_enabled && t.id !== req.user.id ? html`<form method="post" action="/admin/employees/${t.id}/reset-mfa" class="stack box">${csrfField(req)}<h3>Two-Step Sign-In</h3><p class="small">On. If they lost or replaced their phone, reset it and they will set it up again at their next sign-in.</p><div><button class="btn" ${confirmAttr('Reset two-step sign-in for this person? They will be signed out.')}>Reset two-step sign-in</button></div></form>` : ''}
         ${req.user.isOwner && t.email !== 'deleted-employee@invalid' ? html`<form method="post" action="/admin/employees/${t.id}/number" class="stack box">${csrfField(req)}<h3>Employee Number</h3>
           ${field('Employee number', html`<input name="employee_number" required maxlength="20" pattern="[A-Za-z0-9_-]{1,20}" value="${t.employee_number}">`, 'Letters, numbers and dashes, up to 20 characters. Each employee needs a different number.')}
           ${field('Reason (optional)', html`<input name="reason" maxlength="300">`)}
@@ -496,6 +497,19 @@ r.post('/admin/employees/:id/purge', perm('employees.manage'), (req, res, next) 
   res.redirect('/admin/employees');
 });
 
+// Owner resets another person's two-step sign-in (lost or replaced phone). They set it up again at next sign-in.
+r.post('/admin/employees/:id/reset-mfa', perm('employees.manage'), (req, res, next) => {
+  const { db, audit } = req.app.locals;
+  if (!req.user.isOwner) return next(new HttpError(403, 'Only an Owner can reset two-step sign-in.'));
+  const u = db.prepare('SELECT id, mfa_enabled FROM users WHERE id = ?').get(Number(req.params.id));
+  if (!u) return next(new HttpError(404, 'Employee not found.'));
+  if (u.id === req.user.id) return next(new HttpError(400, 'Another Owner must reset your own two-step sign-in.'));
+  db.prepare('UPDATE users SET mfa_enabled = 0, mfa_secret = NULL WHERE id = ?').run(u.id);
+  db.prepare('DELETE FROM sessions WHERE user_id = ?').run(u.id);
+  audit.log(req, 'auth.mfa_reset', { entityType: 'user', entityId: u.id, reason: str(req.body.reason, 300) || 'Lost or replaced phone' });
+  res.flash('ok', 'Two-step sign-in was reset. They will be asked to set it up again when they sign in.');
+  res.redirect(`/admin/employees/${u.id}`);
+});
 r.post('/admin/employees/:id/number', perm('employees.manage'), (req, res, next) => {
   const { db, audit } = req.app.locals;
   if (!req.user.isOwner) return next(new HttpError(403, 'Only an Owner can change employee numbers.'));

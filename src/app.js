@@ -15,6 +15,7 @@ const { makeFleet } = require('./fleet');
 const { page } = require('./layout');
 const { html, HttpError, nowIso, TZ, pacificToday } = require('./util');
 const { runBackup } = require('./backup');
+const mfaRequiredFor = (u) => !!u && !!u.role && (u.role.key === 'owner' || u.role.key === 'admin');
 
 const ALLOWED_UPLOADS = {
   'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/gif': '.gif', 'image/heic': '.heic',
@@ -99,6 +100,16 @@ function createApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..'
     });
   };
 
+  // Owners and Admins must turn on two-step sign-in before using the app (Kris, 2026-12-04). Demo accounts are exempt.
+  app.use((req, res, next) => {
+    const u = req.user;
+    if (!u || u.mfa_enabled || u.is_demo || !mfaRequiredFor(u) || svc.settings().require_mfa_admins === '0') return next();
+    const p = req.path;
+    if (p === '/profile' || p.startsWith('/profile/mfa') || p === '/logout' || p.startsWith('/emergency') || p === '/sw.js' || p === '/manifest.webmanifest') return next();
+    if (req.method !== 'GET') return next(new HttpError(403, 'Turn on two-step sign-in under My Profile first.'));
+    res.flash('error', 'Owners and Admins must turn on two-step sign-in before using Crew Central. It takes about two minutes: follow the steps under Two-Step Sign-In below.');
+    res.redirect('/profile#two-step');
+  });
   app.use(require('./routes/auth'));
   app.use(require('./routes/files'));
   app.use(require('./routes/home'));
@@ -196,4 +207,4 @@ function createApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..'
   return app;
 }
 
-module.exports = { createApp, ALLOWED_UPLOADS };
+module.exports = { mfaRequiredFor, createApp, ALLOWED_UPLOADS };
