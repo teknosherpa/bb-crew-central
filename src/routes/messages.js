@@ -23,7 +23,7 @@ function ruleMembers(db, ch) {
     case 'location': return db.prepare(`SELECT id FROM users u WHERE ${ACTIVE} AND (primary_location_id = ? OR id IN (SELECT user_id FROM user_locations WHERE location_id = ?))`).all(ch.location_id, ch.location_id).map((x) => x.id);
     case 'department': return db.prepare(`SELECT id FROM users u WHERE ${ACTIVE} AND (primary_department_id = ? OR id IN (SELECT user_id FROM user_departments WHERE department_id = ?))`).all(ch.department_id, ch.department_id).map((x) => x.id);
     case 'leads': return db.prepare(`SELECT u.id FROM users u JOIN roles r ON r.id = u.role_id WHERE ${ACTIVE} AND (r.key IN ('owner','admin','manager')
-      OR u.primary_department_id IN (SELECT id FROM departments WHERE name = 'Team Lead') OR u.id IN (SELECT ud.user_id FROM user_departments ud JOIN departments d ON d.id = ud.department_id WHERE d.name = 'Team Lead'))`).all().map((x) => x.id);
+      OR u.primary_department_id IN (SELECT id FROM departments WHERE name IN ('Team Lead', 'Team Lead / Driver')) OR u.id IN (SELECT ud.user_id FROM user_departments ud JOIN departments d ON d.id = ud.department_id WHERE d.name IN ('Team Lead', 'Team Lead / Driver')))`).all().map((x) => x.id);
     default: return null;
   }
 }

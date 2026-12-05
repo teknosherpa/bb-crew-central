@@ -22,7 +22,7 @@ const dept = (n) => db.prepare('SELECT id FROM departments WHERE name = ?').get(
 const people = [
   ['DEMO Owner', 'owner@demo.crewcentral.test', 'owner', 'Owner', 'Freeland', 'Admin', '2011-05-01'],
   ['DEMO Administrator', 'admin@demo.crewcentral.test', 'admin', 'Office Administrator', 'Freeland', 'Admin', '2019-03-15'],
-  ['DEMO Crew Lead', 'lead@demo.crewcentral.test', 'manager', 'Crew Lead', 'Oak Harbor', 'Team Lead', '2020-12-07'],
+  ['DEMO Crew Lead', 'lead@demo.crewcentral.test', 'manager', 'Crew Lead', 'Oak Harbor', 'Team Lead / Driver', '2020-12-07'],
   ['DEMO Crew Member', 'crew@demo.crewcentral.test', 'crew', 'Mover', 'Oak Harbor', 'Crew Member', '2023-06-12'],
   ['DEMO Junk Crew Member', 'junk@demo.crewcentral.test', 'crew', 'Junk Removal Technician', 'Freeland', 'Crew Member', '2024-02-20'],
 ];

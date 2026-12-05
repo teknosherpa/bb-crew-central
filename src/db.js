@@ -1909,6 +1909,11 @@ BEGIN SELECT RAISE(ABORT, 'status history is immutable'); END;`);
       CREATE TRIGGER IF NOT EXISTS driving_log_changes_no_delete BEFORE DELETE ON driving_log_changes BEGIN SELECT RAISE(ABORT, 'Correction history is permanent.'); END;`);
       db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (18, ?)').run(now);
     }
+    if (!db.prepare('SELECT 1 FROM schema_migrations WHERE version = 19').get()) {
+      // Kris, 2026-12-04: the Team Lead department is now "Team Lead / Driver". Same record, so assignments carry over.
+      if (!db.prepare("SELECT 1 FROM departments WHERE name = 'Team Lead / Driver'").get()) db.prepare("UPDATE departments SET name = 'Team Lead / Driver', updated_at = ? WHERE name = 'Team Lead'").run(now);
+      db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (19, ?)').run(now);
+    }
     const insInt = db.prepare('INSERT OR IGNORE INTO integrations (key, updated_at) VALUES (?, ?)');
     INTEGRATION_KEYS.forEach((k) => insInt.run(k, now));
     db.exec('CREATE INDEX IF NOT EXISTS idx_docs_vehicle ON documents(vehicle_id)');

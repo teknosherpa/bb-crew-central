@@ -128,5 +128,5 @@ test('Owners can create a custom permission level and its rules are enforced', a
 
 test('new installs start with the four departments ownership chose', () => {
   const active = t.db.prepare("SELECT name FROM departments WHERE status = 'active' ORDER BY id").all().map((d) => d.name);
-  assert.deepEqual(active, ['Admin', 'Manager', 'Team Lead', 'Crew Member', 'Office Personnel']);
+  assert.deepEqual(active, ['Admin', 'Manager', 'Team Lead / Driver', 'Crew Member', 'Office Personnel']);
 });
