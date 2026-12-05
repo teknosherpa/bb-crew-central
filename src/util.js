@@ -131,7 +131,37 @@ let SHOW_EMP_NO = true;
 const setShowEmpNo = (v) => { SHOW_EMP_NO = !!v; };
 const empNo = (num, before = '', after = '') => (SHOW_EMP_NO && num ? `${before}${num}${after}` : '');
 
+// Basic text formatting typed with the formatting buttons (Kris, 2026-12-04):
+// **bold**, *italic*, __underline__, lines starting "- " (bullets) or "1. " (numbered). Everything is escaped first,
+// so only these few tags can ever appear. Blank lines separate paragraphs; single line breaks are kept.
+function richInline(s) {
+  return esc(s)
+    .replace(/\*\*(?=\S)(.+?)\*\*/g, '<b>$1</b>')
+    .replace(/__(?=\S)(.+?)__/g, '<u>$1</u>')
+    .replace(/(^|[^*\w])\*(?=[^\s*])(.+?)\*(?![*\w])/g, '$1<i>$2</i>');
+}
+const BULLET = /^\s*[-*•]\s+(.*)$/; const NUMBER = /^\s*\d{1,3}[.)]\s+(.*)$/;
+function rich(text) {
+  if (text === null || text === undefined || text === '') return raw('');
+  const out = []; let list = null; let para = [];
+  const flush = () => { if (para.length) { out.push(`<p>${para.map(richInline).join('<br>')}</p>`); para = []; } };
+  const close = () => { if (list) { out.push(`</${list}>`); list = null; } };
+  for (const line of String(text).replace(/\r/g, '').split('\n')) {
+    let m;
+    if ((m = line.match(BULLET)) || (m = line.match(NUMBER))) {
+      flush(); const kind = BULLET.test(line) ? 'ul' : 'ol';
+      if (list !== kind) { close(); out.push(`<${kind}>`); list = kind; }
+      out.push(`<li>${richInline(m[1])}</li>`);
+    } else if (!line.trim()) { flush(); close(); } else { close(); para.push(line); }
+  }
+  flush(); close();
+  return raw(`<div class="rich">${out.join('')}</div>`);
+}
+// The same text without the formatting marks, for emails, notifications, snippets and search.
+const plain = (text) => String(text ?? '').replace(/\*\*(.+?)\*\*/g, '$1').replace(/__(.+?)__/g, '$1').replace(/(^|[^*\w])\*(?=[^\s*])(.+?)\*(?![*\w])/g, '$1$2');
+
 module.exports = {
+  rich, plain,
   setShowEmpNo, empNo,
   html, raw, esc, Safe, TZ, nowIso, fmtDateTime, fmtDate, pacificToday, longPacificDate,
   pacificLocalToUtc, utcToPacificLocal, pacificDayStartUtc, pacificDayEndUtc,

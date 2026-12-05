@@ -1,6 +1,6 @@
 'use strict';
 const express = require('express');
-const { html, str, nowIso, fmtDate, fmtDateTime, toArray, isEmail, isYmd, displayName, pacificToday, HttpError } = require('../util');
+const { rich, html, str, nowIso, fmtDate, fmtDateTime, toArray, isEmail, isYmd, displayName, pacificToday, HttpError } = require('../util');
 const { empNo } = require('../util');
 const { csrfField, options, field, statusPill, empty, avatar, confirmAttr } = require('../ui');
 const { diff } = require('../audit');
@@ -356,8 +356,8 @@ r.get('/admin/employees/:id', perm('employees.view', 'team.view'), (req, res, ne
         ${has('corrections.review') && corr.some((c) => c.status === 'pending') ? html`<a class="btn btn-sm" href="/admin/corrections">Review pending requests</a>` : ''}</section>
       ${notes ? html`<section class="card confidential"><h2>Confidential Management Notes</h2>
         <p class="muted small">Visible only to people with confidential-records permission. Notes cannot be edited or deleted once saved.</p>
-        <form method="post" action="/admin/employees/${t.id}/notes" class="stack">${csrfField(req)}<textarea name="body" rows="3" required maxlength="4000" aria-label="New note"></textarea><button class="btn">Add note</button></form>
-        ${notes.length ? html`<ul class="plain">${notes.map((n) => html`<li><div class="muted small">${fmtDateTime(n.created_at)} · ${n.author}</div>${n.body}</li>`)}</ul>` : ''}
+        <form method="post" action="/admin/employees/${t.id}/notes" class="stack">${csrfField(req)}<textarea data-rich name="body" rows="3" required maxlength="4000" aria-label="New note"></textarea><button class="btn">Add note</button></form>
+        ${notes.length ? html`<ul class="plain">${notes.map((n) => html`<li><div class="muted small">${fmtDateTime(n.created_at)} · ${n.author}</div>${rich(n.body)}</li>`)}</ul>` : ''}
       </section>` : ''}
     </div>`,
   });

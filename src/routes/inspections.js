@@ -1,7 +1,7 @@
 'use strict';
 // Pre-trip and post-trip vehicle inspections, defects, corrections and management review.
 const express = require('express');
-const { html, str, nowIso, fmtDate, fmtDateTime, isYmd, pacificToday, displayName, randomToken, HttpError } = require('../util');
+const { rich, html, str, nowIso, fmtDate, fmtDateTime, isYmd, pacificToday, displayName, randomToken, HttpError } = require('../util');
 const { empNo } = require('../util');
 const { csrfField, options, field, empty, pill } = require('../ui');
 const { STATUS, intOr } = require('../fleet');
@@ -182,7 +182,7 @@ r.get('/inspections/:id', login, (req, res, next) => {
       <div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Item</th><th>Result</th><th>Details</th></tr></thead><tbody>
         ${results.map((x) => html`<tr><td>${x.item}${x.critical ? ' *' : ''}</td><td>${x.result === 'Defect Identified' ? pill('Defect', x.critical ? 'critical' : 'important') : x.result}</td><td>${x.note || ''}</td></tr>`)}</tbody></table></div>
       <p class="small muted">* Critical item</p>
-      ${Object.entries(extra).filter(([k]) => labels[k]).map(([k, t]) => html`<h3>${labels[k]}</h3><div class="pre">${t}</div>`)}
+      ${Object.entries(extra).filter(([k]) => labels[k]).map(([k, t]) => html`<h3>${labels[k]}</h3><div class="pre">${rich(t)}</div>`)}
       ${photos.length ? html`<h3>Photos</h3><div class="attach-row">${photos.map((p) => html`<a href="/files/${p.id}" target="_blank" rel="noopener"><img src="/files/${p.id}" alt="${p.original_name}" class="attach-img"></a>`)}</div>` : ''}
     </article>
     ${defects.length ? html`<section class="card" id="defects"><h2>Defects and Corrections</h2>${defects.map((d) => html`<div class="box stack-sm">

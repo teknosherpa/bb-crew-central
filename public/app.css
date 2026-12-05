@@ -474,3 +474,13 @@ tr.dragging .drag-handle{cursor:grabbing}
 @media (prefers-reduced-motion: reduce) { .pulse-dot { animation: none; } }
 .row-warn td, li.row-warn { background: var(--crit-bg); }
 .alert-banner.important { background: var(--info); }
+/* Formatting buttons and formatted text */
+.fmt-bar { display: flex; gap: 4px; margin: 2px 0 4px; flex-wrap: wrap; }
+.fmt-btn { min-width: 40px; min-height: 36px; padding: 4px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: inherit; font: inherit; font-size: .95rem; cursor: pointer; }
+.fmt-btn:hover, .fmt-btn:focus-visible { background: var(--surface-2); }
+.fmt-bold { font-weight: 800; } .fmt-italic { font-style: italic; font-family: Georgia, serif; } .fmt-underline { text-decoration: underline; }
+.rich { white-space: normal; overflow-wrap: anywhere; }
+.rich > p { margin: 0 0 .6em; } .rich > p:last-child { margin-bottom: 0; }
+.rich ul, .rich ol { margin: .2em 0 .6em; padding-left: 1.4em; } .rich li { margin: .15em 0; }
+.timeline .rich, .plain .rich { margin-top: 2px; }
+.rich ul { list-style: disc; } .rich ol { list-style: decimal; }

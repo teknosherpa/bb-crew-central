@@ -3,7 +3,7 @@
 // managers for the location see them; injury and medical details need incidents.medical. Submitted reports are
 // preserved; corrections are separate records. Nothing assigns fault, liability or discipline.
 const express = require('express');
-const { html, str, nowIso, fmtDate, fmtDateTime, displayName, isYmd, randomToken, pacificToday, pacificLocalToUtc, utcToPacificLocal, HttpError } = require('../util');
+const { rich, html, str, nowIso, fmtDate, fmtDateTime, displayName, isYmd, randomToken, pacificToday, pacificLocalToUtc, utcToPacificLocal, HttpError } = require('../util');
 const { empNo } = require('../util');
 const { csrfField, options, field, empty, pill, confirmAttr } = require('../ui');
 const ops = require('../ops');
@@ -84,12 +84,12 @@ function form(req, i) {
       ${field('Where exactly', html`<input name="place" maxlength="300" value="${val('place')}" placeholder="Address, room, road…">`)}</div>
     ${field('Vehicle involved', html`<select name="vehicle_id">${options(vs.map((v) => [v.id, `Unit ${v.unit_number} · ${v.name}`]), i ? i.vehicle_id : pj ? pj.vehicle_id : null, { blank: 'None' })}</select>`)}
     ${field('Employees involved', html`<select name="people" multiple size="6">${staff.map((u) => html`<option value="${u.id}" ${involved.has(u.id) ? 'selected' : ''}>${displayName(u)}</option>`)}</select>`, 'Hold Ctrl (or ⌘) to choose several. On a phone, tap each name.')}
-    ${field('What happened', html`<textarea name="description" rows="5" maxlength="8000">${val('description')}</textarea>`, FACTS)}
-    ${field('What was done right away', html`<textarea name="immediate_actions" rows="3" maxlength="4000">${val('immediate_actions')}</textarea>`)}
-    ${field('Witnesses (names and how to reach them)', html`<textarea name="witnesses" rows="2" maxlength="2000">${val('witnesses')}</textarea>`)}
+    ${field('What happened', html`<textarea data-rich name="description" rows="5" maxlength="8000">${val('description')}</textarea>`, FACTS)}
+    ${field('What was done right away', html`<textarea data-rich name="immediate_actions" rows="3" maxlength="4000">${val('immediate_actions')}</textarea>`)}
+    ${field('Witnesses (names and how to reach them)', html`<textarea data-rich name="witnesses" rows="2" maxlength="2000">${val('witnesses')}</textarea>`)}
     ${field('Who in management have you told, and when?', html`<input name="mgmt_notified" maxlength="300" value="${val('mgmt_notified')}">`)}
-    ${field('Follow-up needed', html`<textarea name="followup_needed" rows="2" maxlength="2000">${val('followup_needed')}</textarea>`)}
-    ${field('Injury details (only if someone was hurt)', html`<textarea name="injury_details" rows="3" maxlength="4000">${val('injury_details')}</textarea>`, 'Only management with permission can read this. Describe the injury, not medical history.')}
+    ${field('Follow-up needed', html`<textarea data-rich name="followup_needed" rows="2" maxlength="2000">${val('followup_needed')}</textarea>`)}
+    ${field('Injury details (only if someone was hurt)', html`<textarea data-rich name="injury_details" rows="3" maxlength="4000">${val('injury_details')}</textarea>`, 'Only management with permission can read this. Describe the injury, not medical history.')}
     ${field('Photos and videos', html`<input type="file" name="files" accept="image/*,video/mp4,video/quicktime" multiple>`, 'Only if it is safe to take them.')}
     <div class="btn-row"><button class="btn btn-primary btn-lg" name="action" value="submit" data-once ${confirmAttr('Submit this report? Once submitted it is preserved as written; later changes are recorded as corrections.')}>Submit report</button>
       <button class="btn btn-lg" name="action" value="draft" formnovalidate>Save draft</button></div></form>`;
@@ -203,7 +203,7 @@ r.get('/incidents/:id', login, (req, res, next) => {
   const files = ops.filesFor(db, 'incident', i.id).filter((f) => mgr || f.uploaded_by === req.user.id);
   const ppl = people(db, i.id);
   const staff = mgr ? db.prepare("SELECT id, legal_name, preferred_name FROM users WHERE status = 'active' ORDER BY legal_name").all().map((u) => [u.id, displayName(u)]) : [];
-  const row = (label, v, pre = false) => (v ? html`<dt>${label}</dt><dd class="${pre ? 'pre' : ''}">${v}</dd>` : '');
+  const row = (label, v, pre = false) => (v ? html`<dt>${label}</dt><dd>${pre ? rich(v) : v}</dd>` : '');
   res.page({
     title: i.number, wide: mgr,
     body: html`<p><a href="${mgr ? '/admin/incidents' : '/incidents'}">← Incidents</a></p>${req.query.done ? html`<div data-clear-draft="incident-new"></div>` : ''}

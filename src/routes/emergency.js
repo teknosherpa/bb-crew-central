@@ -3,7 +3,7 @@
 // procedure guides with versions and acknowledgments, an offline copy, and safety status check-ins.
 // No location tracking of any kind.
 const express = require('express');
-const { html, str, nowIso, fmtDate, fmtDateTime, displayName, HttpError } = require('../util');
+const { rich, html, str, nowIso, fmtDate, fmtDateTime, displayName, HttpError } = require('../util');
 const { csrfField, options, field, empty, pill, confirmAttr, archivedSection } = require('../ui');
 const { icon } = require('../layout');
 const ops = require('../ops');
@@ -53,7 +53,7 @@ r.get('/emergency', login, (req, res) => {
       <a class="btn btn-danger btn-xl" href="tel:911">${icon('phone')} Call 911</a>
     </section>
     ${events.map((e) => { const st = latestStatus(db, e.id, u.id); return html`<section class="card emergency-checkin">
-      <h2>${e.is_drill ? 'DRILL: ' : ''}${e.title}</h2>${e.message ? html`<p class="pre">${e.message}</p>` : ''}
+      <h2>${e.is_drill ? 'DRILL: ' : ''}${e.title}</h2>${e.message ? html`<div class="pre">${rich(e.message)}</div>` : ''}
       <p>${st ? html`Your status: ${pill(SAFETY[st.status][0], SAFETY[st.status][1])} <span class="muted small">${fmtDateTime(st.reported_at)}</span>` : html`<b>Please tell us you are safe.</b>`}</p>
       <form method="post" action="/emergency/events/${e.id}/status" class="stack">${csrfField(req)}
         <div class="btn-row">${Object.entries(SAFETY).map(([k, [l]]) => html`<button class="btn ${k === 'need_help' ? 'btn-danger' : k === 'safe' ? 'btn-primary' : ''} btn-lg" name="status" value="${k}">${l}</button>`)}</div>
@@ -116,7 +116,7 @@ r.get('/admin/emergency', MANAGE, (req, res) => {
       ${events.filter((e) => !e.ended_at).map((e) => html`<p>${pill(e.is_drill ? 'Drill in progress' : 'Active', 'critical')} <a href="/admin/emergency/events/${e.id}">${e.number} ${e.title}</a> · started ${fmtDateTime(e.started_at)}</p>`)}
       ${canEdit ? html`<details><summary>Start a company-wide safety check-in</summary><form method="post" action="/admin/emergency/events" class="stack">${csrfField(req)}
         ${field('What is happening', html`<input name="title" required maxlength="150" placeholder="e.g. Windstorm and power outage">`)}
-        ${field('Message to employees', html`<textarea name="message" rows="3" maxlength="2000"></textarea>`)}
+        ${field('Message to employees', html`<textarea data-rich name="message" rows="3" maxlength="2000"></textarea>`)}
         ${field('Who is asked to check in', html`<select name="location_id">${options(locList(db), '', { blank: 'All active employees' })}</select>`)}
         <label class="check"><input type="checkbox" name="is_drill" value="1"> This is a drill</label>
         <p class="small muted">Everyone asked gets an urgent notification and can answer "I am safe", "I need help" or "Not affected". Nobody's location is tracked.</p>
@@ -199,7 +199,7 @@ r.get('/admin/emergency/procedures/:id', MANAGE, (req, res, next) => {
       <section class="card stack"><h2>Draft</h2>
         ${has(req, 'emergency.manage') ? html`<form method="post" action="/admin/emergency/procedures/${p.id}" class="stack">${csrfField(req)}
           ${field('Title', html`<input name="title" required maxlength="150" value="${p.title}">`)}
-          ${field('Instructions', html`<textarea name="draft_body" rows="16" maxlength="20000">${draft}</textarea>`, 'Start a new section with a line beginning "## ". Write short, numbered steps. Every published version is kept.')}
+          ${field('Instructions', html`<textarea data-rich name="draft_body" rows="16" maxlength="20000">${draft}</textarea>`, 'Start a new section with a line beginning "## ". Write short, numbered steps. Every published version is kept.')}
           <label class="check"><input type="checkbox" name="requires_ack" value="1" ${p.requires_ack ? 'checked' : ''}> Employees must acknowledge they have read it</label>
           ${field('Order', html`<input name="sort" type="number" value="${p.sort}">`)}
           <div><button class="btn">Save draft</button></div></form>` : html`<div>${T.renderContent(draft)}</div>`}

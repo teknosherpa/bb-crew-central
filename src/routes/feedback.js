@@ -4,7 +4,7 @@
 // Anonymous submissions keep no link to the employee: no submitter id, no IP and no actor in the audit log.
 const express = require('express');
 const crypto = require('crypto');
-const { html, str, nowIso, fmtDate, fmtDateTime, displayName, HttpError } = require('../util');
+const { rich, html, str, nowIso, fmtDate, fmtDateTime, displayName, HttpError } = require('../util');
 const { empNo } = require('../util');
 const { csrfField, options, field, empty, pill } = require('../ui');
 
@@ -55,7 +55,7 @@ function saveFiles(req, itemId, privacy) {
 }
 const filesOf = (db, id) => db.prepare("SELECT * FROM files WHERE purpose = 'feedback_attachment' AND entity_id = ? ORDER BY id").all(id);
 const fileList = (files) => (files.length ? html`<ul class="plain">${files.map((f) => html`<li><a href="/files/${f.id}">${f.original_name}</a></li>`)}</ul>` : '');
-const sharedTimeline = (events) => html`<ul class="timeline">${events.map((e) => html`<li><span class="muted small">${fmtDateTime(e.at)}</span> · <b>${e.kind === 'submitter_reply' ? 'You' : e.kind === 'submitted' ? 'Submitted' : 'Management'}</b>${e.to_status && e.to_status !== e.from_status ? html` · ${sPill(e.to_status)}` : ''}${e.body ? html`<div class="pre">${e.body}</div>` : ''}</li>`)}</ul>`;
+const sharedTimeline = (events) => html`<ul class="timeline">${events.map((e) => html`<li><span class="muted small">${fmtDateTime(e.at)}</span> · <b>${e.kind === 'submitter_reply' ? 'You' : e.kind === 'submitted' ? 'Submitted' : 'Management'}</b>${e.to_status && e.to_status !== e.from_status ? html` · ${sPill(e.to_status)}` : ''}${e.body ? html`<div class="pre">${rich(e.body)}</div>` : ''}</li>`)}</ul>`;
 
 // ================= Employee side =================
 r.get('/feedback', login, (req, res) => {
@@ -92,8 +92,8 @@ r.get('/feedback/new', login, (req, res) => {
       <input type="hidden" name="pathway" value="${serious ? 'serious' : 'standard'}">
       ${field('What is it about?', html`<select name="category" required>${options((serious ? SERIOUS : CATEGORIES).map((c) => [c, c]), (serious ? SERIOUS : CATEGORIES).includes(req.query.category) ? req.query.category : '', { blank: 'Choose…' })}</select>`)}
       ${field('Short title', html`<input name="title" required maxlength="150" value="${str(req.query.title, 150) || ''}">`)}
-      ${field('Describe it', html`<textarea name="description" rows="6" required maxlength="8000"></textarea>`)}
-      ${serious ? '' : field('Your suggested solution (optional)', html`<textarea name="proposed_solution" rows="3" maxlength="4000"></textarea>`)}
+      ${field('Describe it', html`<textarea data-rich name="description" rows="6" required maxlength="8000"></textarea>`)}
+      ${serious ? '' : field('Your suggested solution (optional)', html`<textarea data-rich name="proposed_solution" rows="3" maxlength="4000"></textarea>`)}
       ${field('Location', html`<select name="location_id">${options(locs, req.user.primary_location_id, { blank: 'Not location specific' })}</select>`)}
       ${field('Photos or documents (optional)', html`<input type="file" name="files" multiple accept="image/*,application/pdf">`)}
       <fieldset class="box"><legend>Who Can See That It Came from You?</legend>
@@ -147,9 +147,9 @@ function anonView(req, res, it, code) {
   const { db } = req.app.locals;
   const events = db.prepare('SELECT * FROM feedback_events WHERE item_id = ? AND shared = 1 ORDER BY id').all(it.id);
   res.page({ title: it.number, body: html`<p><a href="/feedback">← Help Us Get Better</a></p><h1>${it.title}</h1><p>${sPill(it.status)} <span class="muted">${it.number} · ${it.category} · sent ${fmtDate(it.created_at)}</span></p>
-    <section class="card"><h2>What You Sent</h2><div class="pre">${it.description}</div>${it.proposed_solution ? html`<h3>Suggested Solution</h3><div class="pre">${it.proposed_solution}</div>` : ''}</section>
+    <section class="card"><h2>What You Sent</h2><div class="pre">${rich(it.description)}</div>${it.proposed_solution ? html`<h3>Suggested Solution</h3><div class="pre">${rich(it.proposed_solution)}</div>` : ''}</section>
     <section class="card"><h2>Replies</h2>${sharedTimeline(events)}
-      <form method="post" action="/feedback/check/reply" class="stack">${csrfField(req)}<input type="hidden" name="code" value="${code}">${field('Add more information (still anonymous)', html`<textarea name="body" rows="3" required maxlength="4000"></textarea>`)}<div><button class="btn">Send</button></div></form></section>` });
+      <form method="post" action="/feedback/check/reply" class="stack">${csrfField(req)}<input type="hidden" name="code" value="${code}">${field('Add more information (still anonymous)', html`<textarea data-rich name="body" rows="3" required maxlength="4000"></textarea>`)}<div><button class="btn">Send</button></div></form></section>` });
 }
 r.post('/feedback/check', login, (req, res, next) => {
   const code = str(req.body.code, 30);
@@ -184,9 +184,9 @@ r.get('/feedback/:id', login, (req, res, next) => {
   const events = db.prepare('SELECT * FROM feedback_events WHERE item_id = ? AND shared = 1 ORDER BY id').all(it.id);
   res.page({ title: it.number, body: html`<p><a href="/feedback">← Help Us Get Better</a></p><h1>${it.title}</h1>
     <p>${sPill(it.status)} <span class="muted">${it.number} · ${it.category} · ${PRIVACY[it.privacy][0]} · sent ${fmtDate(it.created_at)}</span></p>
-    <section class="card"><h2>What You Sent</h2><div class="pre">${it.description}</div>${it.proposed_solution ? html`<h3>Suggested Solution</h3><div class="pre">${it.proposed_solution}</div>` : ''}${fileList(filesOf(db, it.id))}</section>
+    <section class="card"><h2>What You Sent</h2><div class="pre">${rich(it.description)}</div>${it.proposed_solution ? html`<h3>Suggested Solution</h3><div class="pre">${rich(it.proposed_solution)}</div>` : ''}${fileList(filesOf(db, it.id))}</section>
     <section class="card"><h2>Replies and Progress</h2>${sharedTimeline(events)}
-      ${it.status !== 'Closed' ? html`<form method="post" action="/feedback/${it.id}/reply" class="stack">${csrfField(req)}${field(it.status === 'Additional Information Needed' ? 'Management asked for more information' : 'Add more information', html`<textarea name="body" rows="3" required maxlength="4000"></textarea>`)}<div><button class="btn">Send</button></div></form>` : ''}</section>` });
+      ${it.status !== 'Closed' ? html`<form method="post" action="/feedback/${it.id}/reply" class="stack">${csrfField(req)}${field(it.status === 'Additional Information Needed' ? 'Management asked for more information' : 'Add more information', html`<textarea data-rich name="body" rows="3" required maxlength="4000"></textarea>`)}<div><button class="btn">Send</button></div></form>` : ''}</section>` });
 });
 r.post('/feedback/:id/reply', login, (req, res, next) => {
   let it; try { it = loadMine(req, req.params.id); } catch (e) { return next(e); }
@@ -241,14 +241,14 @@ r.get('/admin/suggestions/:id', manage, (req, res, next) => {
           <dt>Received</dt><dd>${fmtDateTime(it.created_at)}</dd><dt>Assigned to</dt><dd>${asg ? displayName(asg) : 'Nobody yet'}</dd>
           ${it.recognized_at ? html`<dt>Recognized</dt><dd>${fmtDate(it.recognized_at)}: ${it.recognition_note}</dd>` : ''}
           ${it.implemented_at ? html`<dt>Implemented</dt><dd>${fmtDate(it.implemented_at)}: ${it.implementation_note}</dd>` : ''}</dl>
-        <div class="pre">${it.description}</div>${it.proposed_solution ? html`<h3>Suggested Solution</h3><div class="pre">${it.proposed_solution}</div>` : ''}${fileList(filesOf(db, it.id))}
+        <div class="pre">${rich(it.description)}</div>${it.proposed_solution ? html`<h3>Suggested Solution</h3><div class="pre">${rich(it.proposed_solution)}</div>` : ''}${fileList(filesOf(db, it.id))}
         ${ca.length ? html`<p>Corrective actions: ${ca.map((a) => html`<a href="/compliance/corrective/${a.id}">${a.number}</a> (${a.status}) `)}</p>` : ''}
         <p class="small muted">${NOT_DISCIPLINE}</p></section>
       <section class="card stack"><h2>Respond</h2>
         <form method="post" action="/admin/suggestions/${it.id}/update" class="stack">${csrfField(req)}
           ${field('Status', html`<select name="status">${options(STATUSES.map((s) => [s, s]), it.status)}</select>`)}
           ${field('Assign follow-up to', html`<select name="assigned_to">${options(reviewers(db, it.pathway), it.assigned_to, { blank: 'Nobody' })}</select>`)}
-          ${field('Message', html`<textarea name="body" rows="4" maxlength="4000"></textarea>`)}
+          ${field('Message', html`<textarea data-rich name="body" rows="4" maxlength="4000"></textarea>`)}
           <label class="check"><input type="checkbox" name="shared" value="1" ${canReply ? 'checked' : 'disabled'}> Send this message to the employee (otherwise it is an internal note)</label>
           <div><button class="btn btn-primary">Save</button></div></form>
         <details><summary>Record implementation</summary><form method="post" action="/admin/suggestions/${it.id}/implemented" class="stack">${csrfField(req)}${field('What was done', html`<textarea name="note" rows="3" required maxlength="2000"></textarea>`)}<div><button class="btn">Mark implemented</button></div></form></details>
@@ -256,7 +256,7 @@ r.get('/admin/suggestions/:id', manage, (req, res, next) => {
         ${has(req, 'compliance.manage') ? html`<form method="post" action="/admin/suggestions/${it.id}/corrective">${csrfField(req)}<button class="btn">Open a corrective action</button></form>` : ''}
       </section>
     </div>
-    <section class="card"><h2>History</h2><ul class="timeline">${events.map((e) => html`<li><span class="muted small">${fmtDateTime(e.at)}</span> · <b>${e.kind === 'submitted' ? 'Submitted' : e.kind === 'submitter_reply' ? (it.privacy === 'identified' ? 'Employee' : `${PRIVACY[it.privacy][0]} submitter`) : e.actor_label || 'System'}</b> · ${e.kind.replace(/_/g, ' ')}${e.to_status && e.to_status !== e.from_status ? html` · ${sPill(e.to_status)}` : ''} ${e.shared ? html`<span class="pill info">Shared with employee</span>` : html`<span class="pill muted">Internal</span>`}${e.body ? html`<div class="pre">${e.body}</div>` : ''}</li>`)}</ul></section>`,
+    <section class="card"><h2>History</h2><ul class="timeline">${events.map((e) => html`<li><span class="muted small">${fmtDateTime(e.at)}</span> · <b>${e.kind === 'submitted' ? 'Submitted' : e.kind === 'submitter_reply' ? (it.privacy === 'identified' ? 'Employee' : `${PRIVACY[it.privacy][0]} submitter`) : e.actor_label || 'System'}</b> · ${e.kind.replace(/_/g, ' ')}${e.to_status && e.to_status !== e.from_status ? html` · ${sPill(e.to_status)}` : ''} ${e.shared ? html`<span class="pill info">Shared with employee</span>` : html`<span class="pill muted">Internal</span>`}${e.body ? html`<div class="pre">${rich(e.body)}</div>` : ''}</li>`)}</ul></section>`,
   });
 });
 

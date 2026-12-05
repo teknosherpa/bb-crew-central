@@ -1,7 +1,7 @@
 'use strict';
 // Notification and approval center: employee requests and approvals (e.g. forms that need sign-off).
 const express = require('express');
-const { html, str, nowIso, fmtDateTime, displayName, HttpError } = require('../util');
+const { rich, html, str, nowIso, fmtDateTime, displayName, HttpError } = require('../util');
 const { csrfField, options, field, statusPill, empty, pill } = require('../ui');
 
 const r = express.Router();
@@ -100,7 +100,7 @@ r.get('/requests/new', login, (req, res) => res.page({
   body: html`<h1>New Request</h1><form method="post" action="/requests" class="card stack">${csrfField(req)}
     ${field('What do you need?', html`<input name="title" required maxlength="200">`)}
     <div class="grid-2">${field('Type', html`<select name="category">${options(CATEGORIES, 'General Request')}</select>`)}${field('Priority', html`<select name="priority">${options(PRIORITIES, 'Routine')}</select>`)}</div>
-    ${field('Details', html`<textarea name="comment" rows="5" maxlength="5000"></textarea>`)}
+    ${field('Details', html`<textarea data-rich name="comment" rows="5" maxlength="5000"></textarea>`)}
     <p class="small muted">For emergencies, call 911 first. For an injury or safety hazard on a job, tell your crew lead right away.</p>
     <button class="btn btn-primary btn-lg" data-once>Send request</button></form>`,
 }));
@@ -144,10 +144,10 @@ r.get('/requests/:id', login, (req, res, next) => {
       <dt>Opened</dt><dd>${fmtDateTime(rq.created_at)}</dd>${rq.resolved_at ? html`<dt>Closed out</dt><dd>${fmtDateTime(rq.resolved_at)}</dd>` : ''}</dl></section>
     ${source}
     <section class="card"><h2>History</h2><ol class="timeline">${events.map((e) => html`<li><div class="small muted">${fmtDateTime(e.at)} · ${e.legal_name ? displayName(e) : 'System'}</div>
-      <b>${label[e.kind] || e.kind}</b>${e.to_status && e.kind !== 'created' ? html`: ${e.from_status || ''} → ${e.to_status}` : ''}${e.comment ? html`<div class="pre">${e.comment}</div>` : ''}</li>`)}</ol>
+      <b>${label[e.kind] || e.kind}</b>${e.to_status && e.kind !== 'created' ? html`: ${e.from_status || ''} → ${e.to_status}` : ''}${e.comment ? html`<div class="pre">${rich(e.comment)}</div>` : ''}</li>`)}</ol>
       <p class="small muted">This history cannot be edited or deleted.</p></section>
     ${!act && rq.submitted_by === req.user.id && rq.status !== 'Closed' ? html`<form method="post" action="/requests/${rq.id}/comment" class="card stack">${csrfField(req)}
-      ${field(rq.status === 'Awaiting Information' ? 'Your reply (management asked for more information)' : 'Add a comment', html`<textarea name="comment" rows="3" maxlength="5000" required></textarea>`)}<div><button class="btn btn-primary" data-once>Send</button></div></form>` : ''}
+      ${field(rq.status === 'Awaiting Information' ? 'Your reply (management asked for more information)' : 'Add a comment', html`<textarea data-rich name="comment" rows="3" maxlength="5000" required></textarea>`)}<div><button class="btn btn-primary" data-once>Send</button></div></form>` : ''}
     ${act ? html`<section class="card stack"><h2>Review</h2>
       <form method="post" action="/requests/${rq.id}/status" class="stack">${csrfField(req)}
         <div class="grid-2">${field('Change status to', html`<select name="status">${options(STATUSES.filter((s) => s !== rq.status && s !== 'Submitted'), closed ? 'Closed' : 'Pending Review')}</select>`)}

@@ -2,7 +2,7 @@
 // Truck equipment accountability: catalogue, standard lists, stock by vehicle and location,
 // checklists, discrepancies, transfers and restocking. Never assigns financial responsibility to employees.
 const express = require('express');
-const { html, str, nowIso, fmtDateTime, displayName, randomToken, HttpError } = require('../util');
+const { rich, html, str, nowIso, fmtDateTime, displayName, randomToken, HttpError } = require('../util');
 const { csrfField, options, field, empty, pill, confirmAttr, archivedSection, seesArchived } = require('../ui');
 
 const r = express.Router();
@@ -60,7 +60,7 @@ r.get('/equipment/check/:vehicleId', login, (req, res, next) => {
         <label class="check"><input type="checkbox" name="x_${l.item_id}" value="1"> Replacement needed</label>
         <input name="n_${l.item_id}" maxlength="300" placeholder="Comment (optional)" aria-label="Comment for ${l.name}"></div>`)}</div></details>`; })}
       ${field('Photos of missing or damaged equipment', html`<input type="file" name="files" accept="image/*" multiple>`)}
-      ${field('Other comments', html`<textarea name="comments" rows="2" maxlength="2000"></textarea>`)}
+      ${field('Other comments', html`<textarea data-rich name="comments" rows="2" maxlength="2000"></textarea>`)}
       <button class="btn btn-primary btn-lg" data-once>Submit checklist</button></form>` : empty('No standard equipment list has been set up for this vehicle yet. Ask your manager.')}`,
   });
 });
@@ -124,7 +124,7 @@ r.get('/equipment/checks/:id', login, (req, res, next) => {
     <article class="card"><div class="muted small">${c.number}</div><h1>Equipment Checklist: Unit ${c.unit_number}</h1><p>${displayName(c)} · ${fmtDateTime(c.submitted_at)}</p>
       <div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Item</th><th>Required</th><th>Actual</th><th>Missing</th><th>Damaged</th><th>Condition</th><th>Replace</th><th>Comment</th></tr></thead><tbody>
       ${lines.map((l) => html`<tr class="${l.missing || l.damaged ? 'row-warn' : ''}"><td>${l.item}${l.safety ? ' (safety)' : ''}</td><td>${l.required}</td><td>${l.actual}</td><td>${l.missing || ''}</td><td>${l.damaged || ''}</td><td>${l.condition}</td><td>${l.replacement ? 'Yes' : ''}</td><td>${l.comment || ''}</td></tr>`)}</tbody></table></div>
-      ${c.comments ? html`<h3>Comments</h3><div class="pre">${c.comments}</div>` : ''}
+      ${c.comments ? html`<h3>Comments</h3><div class="pre">${rich(c.comments)}</div>` : ''}
       ${photos.length ? html`<div class="attach-row">${photos.map((p) => html`<a href="/files/${p.id}" target="_blank" rel="noopener"><img src="/files/${p.id}" alt="${p.original_name}" class="attach-img"></a>`)}</div>` : ''}</article>`,
   });
 });

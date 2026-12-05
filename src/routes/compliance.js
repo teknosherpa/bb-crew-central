@@ -2,7 +2,7 @@
 // UTC Audit and Compliance Center: dashboard, gap analysis, requirements, exceptions, regulatory library overview,
 // renewal calendar, preservation holds and disposal authorizations (spec Part Seven).
 const express = require('express');
-const { html, str, nowIso, fmtDate, fmtDateTime, displayName, isYmd, pacificToday, HttpError } = require('../util');
+const { rich, html, str, nowIso, fmtDate, fmtDateTime, displayName, isYmd, pacificToday, HttpError } = require('../util');
 const { empNo } = require('../util');
 const { csrfField, options, field, empty, pill, confirmAttr } = require('../ui');
 const C = require('../compliance');
@@ -350,7 +350,7 @@ function itemForm(req, it) {
   return html`<form method="post" action="${it.id ? `/compliance/renewals/items/${it.id}` : '/compliance/renewals/items'}" class="card stack">${csrfField(req)}
     ${field('Name', html`<input name="name" required maxlength="200" value="${it.name || ''}" placeholder="e.g. UTC annual report and regulatory fee">`)}
     <div class="grid-2">${field('Category', html`<select name="category">${options(ITEM_CATS, it.category)}</select>`)}${field('Next due date', html`<input type="date" name="due_date" required value="${it.due_date || ''}">`)}</div>
-    ${field('Details', html`<textarea name="description" rows="3" maxlength="1000">${it.description || ''}</textarea>`)}
+    ${field('Details', html`<textarea data-rich name="description" rows="3" maxlength="1000">${it.description || ''}</textarea>`)}
     <div class="grid-2">${field('Responsible administrator', html`<select name="responsible_id">${options(admins(db), it.responsible_id, { blank: 'Not assigned' })}</select>`)}
       ${field('Reminder days (blank = company default)', html`<input name="reminder_days" maxlength="60" value="${it.reminder_days || ''}" placeholder="90,60,30,14,7,0,-7">`)}</div>
     <div class="btn-row"><button class="btn btn-primary">Save</button><a class="btn btn-quiet" href="/compliance/renewals">Cancel</a></div></form>`;
@@ -365,7 +365,7 @@ r.get('/compliance/renewals/items/:id', perm('compliance.view'), (req, res, next
   res.page({
     title: it.name,
     body: html`${head(req, 'renewals', `${it.number} · ${it.name}`)}
-    <section class="card"><dl class="kv"><dt>Category</dt><dd>${it.category}</dd><dt>Next due</dt><dd>${fmtDate(it.due_date)}</dd><dt>Responsible</dt><dd>${C.nameOf(db, it.responsible_id) || 'Not assigned'}</dd><dt>Status</dt><dd>${it.status}</dd>${it.description ? html`<dt>Details</dt><dd class="pre">${it.description}</dd>` : ''}</dl></section>
+    <section class="card"><dl class="kv"><dt>Category</dt><dd>${it.category}</dd><dt>Next due</dt><dd>${fmtDate(it.due_date)}</dd><dt>Responsible</dt><dd>${C.nameOf(db, it.responsible_id) || 'Not assigned'}</dd><dt>Status</dt><dd>${it.status}</dd>${it.description ? html`<dt>Details</dt><dd class="pre">${rich(it.description)}</dd>` : ''}</dl></section>
     ${manage && it.status === 'active' ? html`<section class="card"><h2>Record the Renewal</h2><form method="post" action="/compliance/renewals/items/${it.id}/renew" class="stack">${csrfField(req)}
       <div class="grid-2">${field('New due date', html`<input type="date" name="new_due" required>`)}${field('Note (what was filed or renewed, reference number)', html`<input name="note" maxlength="300" required>`)}</div>
       <p class="small muted">Upload the renewed document to the regulatory library so it is preserved with the record.</p><div><button class="btn btn-primary">Record renewal</button></div></form></section>

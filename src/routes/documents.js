@@ -4,7 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 const { ZipArchive } = require('archiver');
-const { html, str, nowIso, fmtDate, fmtDateTime, isYmd, pacificToday, displayName, HttpError } = require('../util');
+const { rich, html, str, nowIso, fmtDate, fmtDateTime, isYmd, pacificToday, displayName, HttpError } = require('../util');
 const { empNo } = require('../util');
 const { csrfField, options, field, statusPill, empty, confirmAttr, pill, audienceFields, readAudience } = require('../ui');
 
@@ -139,7 +139,7 @@ r.get('/documents/:id', login, (req, res, next) => {
       ${d.description ? html`<p>${d.description}</p>` : ''}
       ${d.file_id ? html`<p><a class="btn btn-primary btn-lg" href="/files/${d.file_id}" target="_blank" rel="noopener">Open ${d.file_name}</a> <a class="btn" href="/files/${d.file_id}?download=1">Download</a></p>
         ${d.file_mime && d.file_mime.startsWith('image/') ? html`<img class="attach-img" style="max-width:100%;max-height:none" src="/files/${d.file_id}" alt="${d.title}">` : ''}` : ''}
-      ${d.body_text ? html`<div class="ann-body">${String(d.body_text).split(/\n{2,}/).map((para) => html`<p>${para}</p>`)}</div>` : ''}
+      ${d.body_text ? html`<div class="ann-body">${rich(d.body_text)}</div>` : ''}
       ${d.requires_ack && recipient ? (ack ? html`<div class="ack-done">✓ You acknowledged version ${ack.version} on ${fmtDateTime(ack.acknowledged_at)}.</div>`
         : html`<form method="post" action="/documents/${d.id}/ack" class="ack-box">${csrfField(req)}<input type="hidden" name="version" value="${d.ack_version}">
           ${prior ? html`<p class="small"><b>This document was revised</b> after you acknowledged version ${prior}. Please review the new version.</p>` : ''}
@@ -216,7 +216,7 @@ function docForm(req, d, aud) {
     ${field('Short description (optional)', html`<input name="description" maxlength="400" value="${v('description')}">`)}
     ${d ? '' : html`<fieldset class="box"><legend>Content</legend>
       ${field('Upload the file (PDF, photo, video, Word or Excel)', html`<input type="file" name="files" accept="application/pdf,image/*,video/mp4,video/quicktime,.doc,.docx,.xls,.xlsx,.txt">`)}
-      ${field('…or written instructions', html`<textarea name="body_text" rows="6" maxlength="50000"></textarea>`)}</fieldset>`}
+      ${field('…or written instructions', html`<textarea data-rich name="body_text" rows="6" maxlength="50000"></textarea>`)}</fieldset>`}
     <fieldset class="box"><legend>Regulatory Details (If Applicable)</legend><div class="grid-2">
       ${field('Issuing organization', html`<input name="issuing_org" maxlength="200" value="${v('issuing_org')}" placeholder="e.g. Washington UTC">`)}
       ${field('Document reference number', html`<input name="reference_number" maxlength="100" value="${v('reference_number')}">`)}
@@ -340,7 +340,7 @@ r.get('/admin/documents/:id', manage, (req, res, next) => {
       ${active ? html`<form id="new-version" method="post" enctype="multipart/form-data" action="/admin/documents/${d.id}/version" class="card stack">${csrfField(req)}
         <h2>Publish a New Version</h2><p class="small muted">The current version is kept exactly as it is. Old acknowledgments stay tied to the version people actually read.</p>
         ${field('New file', html`<input type="file" name="files" accept="application/pdf,image/*,video/mp4,video/quicktime,.doc,.docx,.xls,.xlsx,.txt">`)}
-        ${field('…or updated written instructions', html`<textarea name="body_text" rows="4" maxlength="50000">${d.file_id ? '' : d.body_text || ''}</textarea>`)}
+        ${field('…or updated written instructions', html`<textarea data-rich name="body_text" rows="4" maxlength="50000">${d.file_id ? '' : d.body_text || ''}</textarea>`)}
         <div class="grid-2">${field('Effective date', html`<input type="date" name="effective_date">`)}${field('New expiration date (if renewed)', html`<input type="date" name="expiration_date">`)}</div>
         ${field('What changed? (required)', html`<input name="change_note" required maxlength="300">`)}
         ${d.requires_ack ? html`<label class="check"><input type="checkbox" name="reack" value="1" checked> Everyone must acknowledge the new version</label>` : ''}

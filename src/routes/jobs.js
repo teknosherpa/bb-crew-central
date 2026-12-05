@@ -2,7 +2,7 @@
 // Crew schedules and job assignments (spec Part Four §21). SmartMoving stays the primary scheduling system:
 // jobs here are entered or imported by management until an authorized integration exists. No billing, estimating or dispatch.
 const express = require('express');
-const { html, str, nowIso, fmtDate, fmtDateTime, displayName, isYmd, pacificToday, HttpError } = require('../util');
+const { rich, html, str, nowIso, fmtDate, fmtDateTime, displayName, isYmd, pacificToday, HttpError } = require('../util');
 const { empNo } = require('../util');
 const { csrfField, options, field, empty, pill, confirmAttr } = require('../ui');
 const ops = require('../ops');
@@ -113,9 +113,9 @@ r.get('/jobs/:id', login, (req, res, next) => {
       <section class="card"><h2>Crew</h2><ul class="plain">${crew.map((c) => html`<li><b>${displayName(c)}</b> · ${ROLE[c.role]}${mgr ? html` · ${c.ack_at ? pill('Acknowledged', 'ok') : pill('Not acknowledged', 'important')}` : ''}</li>`)}</ul>${crew.length ? '' : empty('Nobody assigned yet.')}</section></div>
     <section class="card"><h2>Customer and Addresses</h2>${showCust ? html`<dl class="kv"><dt>Customer</dt><dd>${j.customer_name || ''}</dd>
       <dt>Addresses</dt><dd>${addrs.length ? html`<ul class="plain">${addrs.map((a) => html`<li>${a} · <a href="${mapsLink(a)}" target="_blank" rel="noopener">Directions</a></li>`)}</ul>` : ''}</dd>
-      ${j.access_instructions ? html`<dt>Customer access</dt><dd class="pre">${j.access_instructions}</dd>` : ''}</dl>` : empty('Customer details are only shown to the assigned crew while the job is current.')}</section>
-    <section class="card"><h2>Instructions</h2><dl class="kv">${j.instructions ? html`<dt>Operational instructions</dt><dd class="pre">${j.instructions}</dd>` : ''}
-      ${j.special_equipment ? html`<dt>Special equipment</dt><dd class="pre">${j.special_equipment}</dd>` : ''}${j.packing ? html`<dt>Packing</dt><dd class="pre">${j.packing}</dd>` : ''}</dl>
+      ${j.access_instructions ? html`<dt>Customer access</dt><dd class="pre">${rich(j.access_instructions)}</dd>` : ''}</dl>` : empty('Customer details are only shown to the assigned crew while the job is current.')}</section>
+    <section class="card"><h2>Instructions</h2><dl class="kv">${j.instructions ? html`<dt>Operational instructions</dt><dd class="pre">${rich(j.instructions)}</dd>` : ''}
+      ${j.special_equipment ? html`<dt>Special equipment</dt><dd class="pre">${rich(j.special_equipment)}</dd>` : ''}${j.packing ? html`<dt>Packing</dt><dd class="pre">${rich(j.packing)}</dd>` : ''}</dl>
       ${j.instructions || j.special_equipment || j.packing ? '' : empty('No special instructions.')}</section>
     ${scopes.length ? html`<section class="card"><h2>Scope Changes</h2><ul class="plain">${scopes.map((s) => html`<li><a href="/scope-changes/${s.id}">${s.number}</a> · ${s.status}</li>`)}</ul></section>` : ''}
     ${me && j.status === 'scheduled' ? html`<section class="card"><h2>Scheduling Concern</h2><form method="post" action="/jobs/${j.id}/concern" class="stack">${csrfField(req)}<textarea name="concern" rows="2" required maxlength="1000" placeholder="e.g. I have a conflict, the time looks wrong…" aria-label="Concern"></textarea><div><button class="btn">Tell management</button></div></form></section>` : ''}
@@ -209,9 +209,9 @@ function jobForm(req, j) {
     <fieldset class="plain"><legend class="lbl">Customer (shown only to the assigned crew while the job is current)</legend>
       ${field('Customer name', html`<input name="customer_name" maxlength="120" value="${val('customer_name')}">`)}
       ${field('Job addresses (one per line)', html`<textarea name="addresses" rows="3" maxlength="2000">${val('addresses')}</textarea>`)}
-      ${field('Customer access instructions', html`<textarea name="access_instructions" rows="2" maxlength="2000">${val('access_instructions')}</textarea>`, 'Gate codes, parking, elevator booking…')}</fieldset>
-    ${field('Operational instructions', html`<textarea name="instructions" rows="3" maxlength="4000">${val('instructions')}</textarea>`)}
-    <div class="grid-2">${field('Special equipment', html`<textarea name="special_equipment" rows="2" maxlength="1000">${val('special_equipment')}</textarea>`)}${field('Packing requirements', html`<textarea name="packing" rows="2" maxlength="1000">${val('packing')}</textarea>`)}</div>
+      ${field('Customer access instructions', html`<textarea data-rich name="access_instructions" rows="2" maxlength="2000">${val('access_instructions')}</textarea>`, 'Gate codes, parking, elevator booking…')}</fieldset>
+    ${field('Operational instructions', html`<textarea data-rich name="instructions" rows="3" maxlength="4000">${val('instructions')}</textarea>`)}
+    <div class="grid-2">${field('Special equipment', html`<textarea data-rich name="special_equipment" rows="2" maxlength="1000">${val('special_equipment')}</textarea>`)}${field('Packing requirements', html`<textarea data-rich name="packing" rows="2" maxlength="1000">${val('packing')}</textarea>`)}</div>
     <fieldset class="plain"><legend class="lbl">Original estimate (reference only, from SmartMoving; used for scope-change thresholds)</legend>
       <div class="grid-4">${field('Estimate reference', html`<input name="original_estimate_ref" maxlength="60" value="${val('original_estimate_ref')}">`)}${field('Estimate type', html`<input name="estimate_type" maxlength="60" value="${val('estimate_type')}" placeholder="e.g. Binding, Non-binding">`)}
         ${field('Estimated hours', html`<input name="original_est_hours" inputmode="decimal" value="${val('original_est_hours')}">`)}${field('Estimated charges ($)', html`<input name="original_est" inputmode="decimal" value="${j && j.original_est_cents !== null ? (j.original_est_cents / 100).toFixed(2) : ''}">`)}</div></fieldset>

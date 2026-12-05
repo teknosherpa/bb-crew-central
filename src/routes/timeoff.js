@@ -2,7 +2,7 @@
 // Employee time off (spec Part Four §20). Employees see only their own requests; others see availability, never reasons.
 // Nothing is denied automatically. Possibly protected leave carries a warning for reviewers.
 const express = require('express');
-const { html, str, nowIso, fmtDate, fmtDateTime, displayName, isYmd, randomToken, pacificToday, HttpError } = require('../util');
+const { rich, html, str, nowIso, fmtDate, fmtDateTime, displayName, isYmd, randomToken, pacificToday, HttpError } = require('../util');
 const { empNo } = require('../util');
 const { csrfField, options, field, empty, pill, confirmAttr } = require('../ui');
 const ops = require('../ops');
@@ -98,7 +98,7 @@ r.get('/time-off/new', login, (req, res) => {
       <div class="grid-2">${field('First day', html`<input type="date" name="start_date" required>`)}${field('Last day', html`<input type="date" name="end_date" required>`, 'Same as the first day for a single day.')}</div>
       <label class="check"><input type="checkbox" name="partial" value="1"> Part of a day</label>
       <div class="grid-3" data-show-field="partial" data-show-value="1">${field('From', html`<input type="time" name="start_time">`)}${field('To', html`<input type="time" name="end_time">`)}${field('Hours', html`<input name="hours" inputmode="decimal" maxlength="6">`)}</div>
-      ${field('Comments (optional)', html`<textarea name="comment" rows="3" maxlength="1000"></textarea>`, 'You do not need to give medical or personal details.')}
+      ${field('Comments (optional)', html`<textarea data-rich name="comment" rows="3" maxlength="1000"></textarea>`, 'You do not need to give medical or personal details.')}
       ${prot.size ? html`<p class="small muted">${[...prot].join(', ')} may be protected leave under Washington law. These requests are never turned down because of staffing or short notice.</p>` : ''}
       <button class="btn btn-primary btn-lg" data-once>Submit request</button></form>`,
   });
@@ -147,8 +147,8 @@ r.get('/time-off/:id', login, (req, res, next) => {
     <article class="card"><div class="muted small">${q.number}</div><h1>${q.category}: ${span(q)}</h1>
       <dl class="kv"><dt>Employee</dt><dd>${displayName(q)}${empNo(q.employee_number, ' [', ']')}</dd><dt>Status</dt><dd>${tpill(q.status)}</dd>
         ${q.hours !== null ? html`<dt>Hours requested</dt><dd>${q.hours}</dd>` : ''}<dt>Submitted</dt><dd>${fmtDateTime(q.created_at)}</dd>
-        ${q.comment ? html`<dt>Comments</dt><dd class="pre">${q.comment}</dd>` : ''}
-        ${q.decided_at ? html`<dt>Decision</dt><dd>${q.status} · ${fmtDateTime(q.decided_at)}${q.decision_note ? html`<div class="pre">${q.decision_note}</div>` : ''}</dd>` : ''}</dl>
+        ${q.comment ? html`<dt>Comments</dt><dd class="pre">${rich(q.comment)}</dd>` : ''}
+        ${q.decided_at ? html`<dt>Decision</dt><dd>${q.status} · ${fmtDateTime(q.decided_at)}${q.decision_note ? html`<div class="pre">${rich(q.decision_note)}</div>` : ''}</dd>` : ''}</dl>
       ${q.protected && reviewer ? html`<div class="notice warn"><b>This may be protected leave</b> (for example Washington paid sick leave). Do not deny it because of staffing shortages, scheduling conflicts or advance-notice rules. Do not ask for medical details beyond what the law allows.</div>` : ''}
     </article>
     ${reviewer ? html`<div class="cols"><section class="card"><h2>Scheduling Conflicts</h2>${jobs.length ? html`<ul class="plain">${jobs.map((j) => html`<li><a href="/jobs/${j.id}">${j.number}</a> · ${fmtDate(j.job_date)} · ${j.job_type}</li>`)}</ul>` : empty('Not assigned to any jobs on these dates.')}</section>
@@ -162,7 +162,7 @@ r.get('/time-off/:id', login, (req, res, next) => {
           <button class="btn btn-danger" name="action" value="deny" ${confirmAttr('Deny this request? The employee will be notified.')}>Deny</button></div></form>
       <form method="post" action="/time-off/${q.id}/note" class="row-form">${csrfField(req)}<input name="note" required maxlength="1000" placeholder="Private management note (not shown to the employee)" aria-label="Private note"><button class="btn btn-sm">Add note</button></form></section>`
     : reviewer ? html`<section class="card"><form method="post" action="/time-off/${q.id}/note" class="row-form">${csrfField(req)}<input name="note" required maxlength="1000" placeholder="Private management note" aria-label="Private note"><button class="btn btn-sm">Add note</button></form></section>` : ''}
-    ${own && q.status === 'Awaiting Information' ? html`<section class="card"><h2>Reply</h2><form method="post" action="/time-off/${q.id}/reply" class="stack">${csrfField(req)}<textarea name="comment" rows="3" required maxlength="1000"></textarea><div><button class="btn btn-primary">Send reply</button></div></form></section>` : ''}
+    ${own && q.status === 'Awaiting Information' ? html`<section class="card"><h2>Reply</h2><form method="post" action="/time-off/${q.id}/reply" class="stack">${csrfField(req)}<textarea data-rich name="comment" rows="3" required maxlength="1000"></textarea><div><button class="btn btn-primary">Send reply</button></div></form></section>` : ''}
     ${canCancel ? html`<form method="post" action="/time-off/${q.id}/cancel" class="row-form">${csrfField(req)}<input name="comment" maxlength="300" placeholder="Reason (optional)" aria-label="Reason"><button class="btn btn-quiet" ${confirmAttr('Cancel this request?')}>Cancel request</button></form>` : ''}
     <section class="card"><h2>History</h2><ul class="timeline">${events.map((e) => html`<li><span class="muted small">${fmtDateTime(e.at)} · ${e.legal_name ? displayName(e) : 'System'}</span><div>${e.private ? html`${pill('Private', 'muted')} ` : ''}${e.to_status && e.to_status !== e.from_status ? html`<b>${e.to_status}</b> ` : html`<b>${e.kind}</b> `}${e.comment || ''}</div></li>`)}</ul></section>`,
   });

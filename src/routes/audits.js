@@ -4,7 +4,7 @@
 const express = require('express');
 const path = require('path');
 const fs = require('fs');
-const { html, str, nowIso, fmtDate, fmtDateTime, displayName, isYmd, pacificToday, toArray, HttpError } = require('../util');
+const { rich, html, str, nowIso, fmtDate, fmtDateTime, displayName, isYmd, pacificToday, toArray, HttpError } = require('../util');
 const { empNo } = require('../util');
 const { csrfField, options, field, empty, pill, confirmAttr } = require('../ui');
 const C = require('../compliance');
@@ -59,11 +59,11 @@ r.get('/compliance/corrective', perm('compliance.view', 'compliance.manage'), (r
 function caForm(req, a = {}) {
   const { db } = req.app.locals; const L = pickLists(db);
   return html`<form method="post" action="/compliance/corrective" enctype="multipart/form-data" class="card stack">${csrfField(req)}
-    ${field('Issue identified', html`<textarea name="issue" required rows="3" maxlength="2000">${a.issue || ''}</textarea>`)}
+    ${field('Issue identified', html`<textarea data-rich name="issue" required rows="3" maxlength="2000">${a.issue || ''}</textarea>`)}
     <div class="grid-3">${field('Source of the issue', html`<select name="source">${options(CA_SOURCES, a.source || 'Internal audit')}</select>`)}${field('Date identified', html`<input type="date" name="identified_date" required value="${a.identified_date || pacificToday()}">`)}
       ${field('Related audit case', html`<select name="audit_case_id">${options(L.cases, a.audit_case_id || req.query.case, { blank: 'None' })}</select>`)}</div>
     <div class="grid-3">${field('Employee (if any)', html`<select name="user_id">${options(L.users, a.user_id, { blank: 'None' })}</select>`)}${field('Vehicle (if any)', html`<select name="vehicle_id">${options(L.vehicles, a.vehicle_id, { blank: 'None' })}</select>`)}${field('Job (if any)', html`<select name="job_id">${options(L.jobs, a.job_id, { blank: 'None' })}</select>`)}</div>
-    ${field('Required corrective action', html`<textarea name="required_action" required rows="3" maxlength="2000">${a.required_action || ''}</textarea>`)}
+    ${field('Required corrective action', html`<textarea data-rich name="required_action" required rows="3" maxlength="2000">${a.required_action || ''}</textarea>`)}
     <div class="grid-3">${field('Responsible administrator', html`<select name="responsible_id">${options(admins(db), a.responsible_id, { blank: 'Not assigned yet' })}</select>`)}${field('Target completion date', html`<input type="date" name="target_date" value="${a.target_date || ''}">`)}
       ${field('Supporting documents', html`<input type="file" name="files" multiple>`)}</div>
     <div class="btn-row"><button class="btn btn-primary">Save corrective action</button><a class="btn btn-quiet" href="/compliance/corrective">Cancel</a></div></form>`;
@@ -121,14 +121,14 @@ r.get('/compliance/corrective/:id', perm('compliance.view', 'compliance.manage',
   res.page({
     title: `${a.number} corrective action`, wide: true,
     body: html`${head(req, 'ca', html`${a.number} · Corrective action`, caPill(a.status))}
-    <div class="cols"><section class="card"><h2>Issue</h2><p class="pre">${a.issue}</p>
+    <div class="cols"><section class="card"><h2>Issue</h2><div class="pre">${rich(a.issue)}</div>
       <dl class="kv"><dt>Source</dt><dd>${a.source}${a.source_ref ? html` <span class="muted">(${a.source_ref})</span>` : ''}</dd><dt>Identified</dt><dd>${fmtDate(a.identified_date)}</dd>
         <dt>Applies to</dt><dd>${rel.length ? rel.map((x, i) => html`${i ? ', ' : ''}${x}`) : 'Company-wide'}</dd>${cs ? html`<dt>Audit case</dt><dd><a href="/compliance/audits/${cs.id}">${cs.number} ${cs.name}</a></dd>` : ''}
         <dt>Responsible</dt><dd>${who(a.responsible_id) || 'Not assigned'}</dd><dt>Target date</dt><dd>${fmtDate(a.target_date) || 'Not set'}</dd></dl>
-      <h3>Required Corrective Action</h3><p class="pre">${a.required_action}</p></section>
+      <h3>Required Corrective Action</h3><div class="pre">${rich(a.required_action)}</div></section>
     <section class="card"><h2>Completion and Verification</h2>
-      <dl class="kv"><dt>Completed</dt><dd>${a.completed_at ? `${fmtDateTime(a.completed_at)} by ${who(a.completed_by)}` : 'Not yet'}</dd>${a.completion_note ? html`<dt>What was done</dt><dd class="pre">${a.completion_note}</dd>` : ''}
-        <dt>Verified</dt><dd>${a.verified_at ? `${fmtDateTime(a.verified_at)} by ${who(a.verified_by)}` : 'Not yet'}</dd>${a.verification_note ? html`<dt>Verification</dt><dd class="pre">${a.verification_note}</dd>` : ''}
+      <dl class="kv"><dt>Completed</dt><dd>${a.completed_at ? `${fmtDateTime(a.completed_at)} by ${who(a.completed_by)}` : 'Not yet'}</dd>${a.completion_note ? html`<dt>What was done</dt><dd class="pre">${rich(a.completion_note)}</dd>` : ''}
+        <dt>Verified</dt><dd>${a.verified_at ? `${fmtDateTime(a.verified_at)} by ${who(a.verified_by)}` : 'Not yet'}</dd>${a.verification_note ? html`<dt>Verification</dt><dd class="pre">${rich(a.verification_note)}</dd>` : ''}
         ${a.closed_at ? html`<dt>Closed</dt><dd>${fmtDateTime(a.closed_at)} by ${who(a.closed_by)}</dd>` : ''}</dl>
       ${work && ['Identified', 'Assigned', 'In Progress', 'Completed'].includes(a.status) ? html`<form method="post" action="/compliance/corrective/${a.id}/complete" enctype="multipart/form-data" class="stack box">${csrfField(req)}<h3>Record Completion</h3>
         ${field('What was done', html`<textarea name="note" required rows="3" maxlength="2000">${a.completion_note || ''}</textarea>`)}${field('Proof of completion (photos, documents)', html`<input type="file" name="files" multiple>`)}
@@ -143,7 +143,7 @@ r.get('/compliance/corrective/:id', perm('compliance.view', 'compliance.manage',
       <div class="grid-3">${field('Responsible administrator', html`<select name="responsible_id">${options(admins(db), a.responsible_id, { blank: 'Not assigned' })}</select>`)}${field('Target date', html`<input type="date" name="target_date" value="${a.target_date || ''}">`)}
         ${field('Status', html`<select name="status">${options(['Identified', 'Assigned', 'In Progress'].concat(['Identified', 'Assigned', 'In Progress'].includes(a.status) ? [] : [a.status]), a.status)}</select>`)}</div>
       <div class="grid-3">${field('Employee', html`<select name="user_id">${options(L.users, a.user_id, { blank: 'None' })}</select>`)}${field('Vehicle', html`<select name="vehicle_id">${options(L.vehicles, a.vehicle_id, { blank: 'None' })}</select>`)}${field('Job', html`<select name="job_id">${options(L.jobs, a.job_id, { blank: 'None' })}</select>`)}</div>
-      ${field('Required corrective action', html`<textarea name="required_action" rows="2" maxlength="2000">${a.required_action}</textarea>`)}
+      ${field('Required corrective action', html`<textarea data-rich name="required_action" rows="2" maxlength="2000">${a.required_action}</textarea>`)}
       ${field('Comment or reason for the change (kept in the history)', html`<input name="comment" maxlength="500">`)}<div><button class="btn">Save changes</button></div></form></section>` : ''}
     <section class="card"><h2>Supporting Documentation</h2>${files.length ? html`<ul class="plain">${files.map((f) => html`<li><a href="/files/${f.id}">${f.original_name}</a> · ${f.label || ''} · ${fmtDateTime(f.uploaded_at)}</li>`)}</ul>` : empty('None uploaded.')}
       ${work && !done ? html`<form method="post" action="/compliance/corrective/${a.id}/files" enctype="multipart/form-data" class="row-form">${csrfField(req)}<input type="file" name="files" multiple required><button class="btn btn-sm">Upload</button></form>` : ''}</section>
@@ -311,8 +311,8 @@ r.get('/compliance/audits/:id', AUD, (req, res, next) => {
     <div class="cols"><section class="card"><h2>Request</h2><dl class="kv"><dt>Authority</dt><dd>${c.authority}</dd><dt>Contact</dt><dd>${c.contact || ''}</dd><dt>Reference</dt><dd>${c.reference || ''}</dd>
         <dt>Received</dt><dd>${fmtDate(c.received_date)}</dd><dt>Response due</dt><dd class="${c.deadline && c.deadline < pacificToday() && !closed ? 'txt-critical' : ''}">${fmtDate(c.deadline) || 'Not set'}</dd>
         <dt>Requested period</dt><dd>${c.period_from || c.period_to ? `${fmtDate(c.period_from) || 'start'} – ${fmtDate(c.period_to) || 'today'}` : 'Not set'}</dd><dt>Assigned</dt><dd>${who(c.assigned_to) || 'Not assigned'}</dd>
-        ${c.notes ? html`<dt>Internal notes</dt><dd class="pre">${c.notes}</dd>` : ''}
-        ${c.submitted_at ? html`<dt>Submitted</dt><dd>${fmtDateTime(c.submitted_at)} by ${who(c.submitted_by)} · ${c.submission_method || ''}${c.submission_note ? html`<div class="pre">${c.submission_note}</div>` : ''}</dd>` : ''}</dl>
+        ${c.notes ? html`<dt>Internal notes</dt><dd class="pre">${rich(c.notes)}</dd>` : ''}
+        ${c.submitted_at ? html`<dt>Submitted</dt><dd>${fmtDateTime(c.submitted_at)} by ${who(c.submitted_by)} · ${c.submission_method || ''}${c.submission_note ? html`<div class="pre">${rich(c.submission_note)}</div>` : ''}</dd>` : ''}</dl>
         <p><a href="/compliance/audits/${c.id}/edit">Edit details</a>${has(req, 'holds.manage') ? html` · <a href="/compliance/holds">Place a preservation hold</a>` : ''}</p></section>
       <section class="card"><h2>Status</h2>${!closed || true ? html`<form method="post" action="/compliance/audits/${c.id}/status" class="stack">${csrfField(req)}
         ${field('Status', html`<select name="status">${options(CASE_STATUS.filter((s) => s !== 'Submitted' || c.submitted_at), c.status)}</select>`)}${field('Comment', html`<input name="comment" maxlength="500">`)}<div><button class="btn">Update status</button></div></form>` : ''}
@@ -340,7 +340,7 @@ r.get('/compliance/audits/:id', AUD, (req, res, next) => {
         <div class="grid-3">${field('Direction', html`<select name="direction">${options([['received', 'Received from the regulator'], ['sent', 'Sent to the regulator'], ['internal', 'Internal note or call']], 'received')}</select>`)}${field('Date', html`<input type="date" name="corr_date" value="${pacificToday()}">`)}${field('Files (letters, emails saved as PDF)', html`<input type="file" name="files" multiple>`)}</div>
         ${field('Summary', html`<textarea name="summary" required rows="2" maxlength="2000"></textarea>`)}<div><button class="btn">Add to the record</button></div></form>
       ${files.length ? html`<h3>Files</h3><ul class="plain">${files.map((f) => html`<li><a href="/files/${f.id}">${f.original_name}</a> · ${f.label || ''} · ${fmtDateTime(f.uploaded_at)}</li>`)}</ul>` : ''}</section>
-    <section class="card"><h2>Complete Case History</h2><ul class="plain">${ev.map((e) => html`<li><span class="muted small">${fmtDateTime(e.at)}</span> · ${e.legal_name ? displayName(e) : 'System'} · <b>${e.kind}</b>${e.direction ? ` (${e.direction}${e.corr_date ? `, ${fmtDate(e.corr_date)}` : ''})` : ''}${e.to_status && e.to_status !== e.from_status ? ` · ${e.from_status ? `${e.from_status} → ` : ''}${e.to_status}` : ''}${e.comment ? html` · <span class="pre">${e.comment}</span>` : ''}</li>`)}</ul>
+    <section class="card"><h2>Complete Case History</h2><ul class="plain">${ev.map((e) => html`<li><span class="muted small">${fmtDateTime(e.at)}</span> · ${e.legal_name ? displayName(e) : 'System'} · <b>${e.kind}</b>${e.direction ? ` (${e.direction}${e.corr_date ? `, ${fmtDate(e.corr_date)}` : ''})` : ''}${e.to_status && e.to_status !== e.from_status ? ` · ${e.from_status ? `${e.from_status} → ` : ''}${e.to_status}` : ''}${e.comment ? html` · <div class="pre">${rich(e.comment)}</div>` : ''}</li>`)}</ul>
       <a href="/reports/audit-case-history?case=${c.id}&run=1">Download case history</a></section>`,
   });
 });
@@ -538,7 +538,7 @@ r.get('/compliance/packages/:id', AUD, (req, res, next) => {
   const scope = html`<dl class="kv small"><dt>Audit</dt><dd>${p.name}</dd><dt>Authority</dt><dd>${p.authority || ''}</dd><dt>Reference</dt><dd>${p.reference || ''}</dd><dt>Period</dt><dd>${fmtDate(p.period_from) || 'Beginning of records'} – ${fmtDate(p.period_to) || 'date generated'}</dd>
     ${cs ? html`<dt>Audit case</dt><dd><a href="/compliance/audits/${cs.id}">${cs.number} ${cs.name}</a></dd>` : ''}<dt>Categories</dt><dd>${(pc.categories || []).map((k) => (P.CATEGORIES.find((c) => c.key === k) || {}).label).filter(Boolean).join(', ')}${(pc.extra_reports || []).length ? ` + ${pc.extra_reports.length} additional reports` : ''}</dd>
     <dt>Limited to</dt><dd>${[pc.locations && pc.locations.length && `${pc.locations.length} location(s)`, pc.employees && pc.employees.length && `${pc.employees.length} employee(s)`, pc.drivers && pc.drivers.length && `${pc.drivers.length} driver(s)`, pc.vehicles && pc.vehicles.length && `${pc.vehicles.length} vehicle(s)`, pc.jobs && pc.jobs.length && `${pc.jobs.length} job(s)`].filter(Boolean).join(', ') || 'All authorized records'}</dd>
-    <dt>Formats</dt><dd>${(pc.formats || []).map((f) => f.toUpperCase()).join(', ')}</dd>${pc.requested ? html`<dt>Requested</dt><dd class="pre">${pc.requested}</dd>` : ''}
+    <dt>Formats</dt><dd>${(pc.formats || []).map((f) => f.toUpperCase()).join(', ')}</dd>${pc.requested ? html`<dt>Requested</dt><dd class="pre">${rich(pc.requested)}</dd>` : ''}
     ${(pc.unknown_jobs || []).length ? html`<dt>Job references not found</dt><dd class="txt-critical">${pc.unknown_jobs.join(', ')} (listed in folder 17 as external records to retrieve)</dd>` : ''}</dl>`;
   if (p.status === 'Draft') {
     let pl; try { pl = P.plan(req, p); } catch (e) { return next(e); }

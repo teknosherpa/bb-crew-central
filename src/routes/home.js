@@ -1,6 +1,6 @@
 'use strict';
 const express = require('express');
-const { html, str, nowIso, fmtDate, fmtDateTime, longPacificDate, pacificToday, firstName, displayName, HttpError } = require('../util');
+const { plain, html, str, nowIso, fmtDate, fmtDateTime, longPacificDate, pacificToday, firstName, displayName, HttpError } = require('../util');
 const { empNo } = require('../util');
 const { csrfField, options, field, priorityPill, statusPill, empty, avatar, pill } = require('../ui');
 const { icon } = require('../layout');
@@ -27,7 +27,7 @@ function annCard(a, { compact = false } = {}) {
   return html`<a class="ann-card prio-${(a.priority || '').split(' ')[0].toLowerCase()} ${a.viewed_at ? '' : 'unread'}" href="/announcements/${a.id}">
     <div class="ann-top">${priorityPill(a.priority)} <span class="muted small">${a.category}</span>${a.pinned ? html` <span class="pill">Pinned</span>` : ''}</div>
     <div class="ann-title">${a.is_demo ? '[DEMO] ' : ''}${a.title}</div>
-    ${compact ? '' : html`<div class="ann-snippet">${String(a.body).slice(0, 160)}${a.body.length > 160 ? '…' : ''}</div>`}
+    ${compact ? '' : html`<div class="ann-snippet">${plain(a.body).slice(0, 160)}${plain(a.body).length > 160 ? '…' : ''}</div>`}
     <div class="ann-foot muted small">${fmtDateTime(a.published_at)} ${needsAck ? html`<span class="pill important">Acknowledgment required</span>` : a.requires_ack ? html`<span class="pill ok">Acknowledged</span>` : ''}</div>
   </a>`;
 }

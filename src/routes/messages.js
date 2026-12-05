@@ -3,7 +3,7 @@
 // Private (direct) conversations are not readable by moderators in the app; they can only be exported by people
 // holding messages.export, for a stated purpose, and every export is logged.
 const express = require('express');
-const { html, str, nowIso, fmtDateTime, displayName, firstName, randomToken, toArray, HttpError } = require('../util');
+const { plain, rich, html, str, nowIso, fmtDateTime, displayName, firstName, randomToken, toArray, HttpError } = require('../util');
 const { csrfField, options, field, empty, pill, confirmAttr, avatar, archivedSection } = require('../ui');
 const ops = require('../ops');
 
@@ -120,7 +120,7 @@ r.get('/messages/search', login, (req, res) => {
     title: 'Search Messages',
     body: html`<p><a href="/messages">← Messages</a></p><h1>Search Messages</h1>
     <form method="get" class="row-form"><input name="q" type="search" value="${q}" maxlength="80" aria-label="Search"><button class="btn btn-sm">Search</button></form>
-    ${q.length < 2 ? html`<p class="muted">Type at least two letters.</p>` : rows.length ? html`<ul class="msg-list">${rows.map((m) => html`<li class="msg"><div class="msg-meta"><b>${displayName(m)}</b> · <a href="/messages/${m.channel_id}#m${m.id}">${m.kind === 'direct' ? channelName(db, m, req.user.id) : m.name}</a> · ${fmtDateTime(m.created_at)}</div><div class="pre">${m.body}</div></li>`)}</ul>` : empty('No messages found.')}`,
+    ${q.length < 2 ? html`<p class="muted">Type at least two letters.</p>` : rows.length ? html`<ul class="msg-list">${rows.map((m) => html`<li class="msg"><div class="msg-meta"><b>${displayName(m)}</b> · <a href="/messages/${m.channel_id}#m${m.id}">${m.kind === 'direct' ? channelName(db, m, req.user.id) : m.name}</a> · ${fmtDateTime(m.created_at)}</div><div class="pre">${rich(m.body)}</div></li>`)}</ul>` : empty('No messages found.')}`,
   });
 });
 
@@ -156,9 +156,9 @@ function msgView(req, ch, m, byId, files, { mod, pinView = false } = {}) {
   const f = files.get(m.id) || [];
   return html`<li class="msg ${m.urgent ? 'urgent' : ''} ${mine ? 'mine' : ''}" id="${pinView ? '' : `m${m.id}`}">
     <div class="msg-meta">${avatar(m, 28)} <b>${displayName(m)}</b> <span class="muted small">${fmtDateTime(m.created_at)}</span>${m.urgent ? html` ${pill('URGENT', 'critical')}` : ''}${m.pinned_at && !pinView ? html` ${pill('Pinned', 'info')}` : ''}</div>
-    ${parent ? html`<div class="msg-quote small">Replying to ${displayName(parent)}: ${parent.removed_at ? 'message removed' : parent.body.slice(0, 140)}</div>` : ''}
+    ${parent ? html`<div class="msg-quote small">Replying to ${displayName(parent)}: ${parent.removed_at ? 'message removed' : plain(parent.body).slice(0, 140)}</div>` : ''}
     ${m.removed_at ? html`<div class="muted small"><i>Message removed${m.removed_by === m.user_id ? ' by the sender' : ' by a moderator'}.</i>${mod && ch.kind !== 'direct' ? html`<div class="pre small">Original (moderators only): ${m.body}${m.removed_reason ? ` · Reason: ${m.removed_reason}` : ''}</div>` : ''}</div>`
-      : html`<div class="pre">${m.body}</div>${f.length ? html`<div class="msg-files">${f.map((x) => (/^image\//.test(x.mime) ? html`<a href="/files/${x.id}"><img src="/files/${x.id}" alt="${x.original_name}" loading="lazy"></a>` : /^video\//.test(x.mime) ? html`<video src="/files/${x.id}" controls preload="metadata"></video>` : html`<a class="btn btn-sm" href="/files/${x.id}">${x.original_name}</a>`))}</div>` : ''}`}
+      : html`<div class="pre">${rich(m.body)}</div>${f.length ? html`<div class="msg-files">${f.map((x) => (/^image\//.test(x.mime) ? html`<a href="/files/${x.id}"><img src="/files/${x.id}" alt="${x.original_name}" loading="lazy"></a>` : /^video\//.test(x.mime) ? html`<video src="/files/${x.id}" controls preload="metadata"></video>` : html`<a class="btn btn-sm" href="/files/${x.id}">${x.original_name}</a>`))}</div>` : ''}`}
     ${pinView || m.removed_at ? '' : html`<div class="msg-actions"><a href="/messages/${ch.id}?reply=${m.id}#compose">Reply</a>
       ${canPin(req) ? html`<form method="post" action="/messages/m/${m.id}/${m.pinned_at ? 'unpin' : 'pin'}" class="inline">${csrfField(req)}<button class="linklike">${m.pinned_at ? 'Unpin' : 'Pin'}</button></form>` : ''}
       ${mine ? html`<form method="post" action="/messages/m/${m.id}/remove" class="inline">${csrfField(req)}<button class="linklike" ${confirmAttr('Remove this message? It will be hidden from the conversation but kept as a company record.')}>Remove</button></form>`
@@ -196,8 +196,8 @@ r.get('/messages/:id', login, (req, res, next) => {
       ${list.length ? html`<ul class="msg-list">${list.map((x) => msgView(req, ch, x, byId, files, { mod }))}</ul>` : empty('No messages yet. Say hello!')}
       ${before ? html`<p><a href="/messages/${ch.id}">Back to the latest</a></p>` : ''}</section>
     ${m && canPostIn(req, ch) ? html`<form method="post" action="/messages/${ch.id}" enctype="multipart/form-data" class="card stack compose" id="compose" data-autosave="msg-${ch.id}">${csrfField(req)}<input type="hidden" name="client_token" value="${randomToken(18)}">
-      ${replyTo ? html`<input type="hidden" name="reply_to" value="${replyTo.id}"><div class="msg-quote small">Replying to ${displayName(replyTo)}: ${replyTo.body.slice(0, 140)} · <a href="/messages/${ch.id}#compose">cancel</a></div>` : ''}
-      <textarea name="body" rows="2" maxlength="4000" placeholder="Write a message. Use @FirstName to mention someone." aria-label="Message"></textarea>
+      ${replyTo ? html`<input type="hidden" name="reply_to" value="${replyTo.id}"><div class="msg-quote small">Replying to ${displayName(replyTo)}: ${plain(replyTo.body).slice(0, 140)} · <a href="/messages/${ch.id}#compose">cancel</a></div>` : ''}
+      <textarea data-rich name="body" rows="2" maxlength="4000" placeholder="Write a message. Use @FirstName to mention someone." aria-label="Message"></textarea>
       <div class="row-form"><input type="file" name="files" multiple accept="image/*,video/mp4,video/quicktime,application/pdf,.docx,.xlsx" aria-label="Attach photos, videos or documents">
         ${has(req, 'messages.urgent') && ch.kind !== 'direct' ? html`<label class="check"><input type="checkbox" name="urgent" value="1"> Urgent (notifies everyone right away, even in quiet hours)</label>` : ''}
         <button class="btn btn-primary" data-once>Send</button></div></form>`
@@ -233,7 +233,7 @@ r.post('/messages/:id', login, (req, res, next) => {
   mentioned.forEach((u) => db.prepare('INSERT OR IGNORE INTO message_mentions (message_id, user_id) VALUES (?,?)').run(id, u));
   const name = channelName(db, ch, 0);
   const others = db.prepare('SELECT user_id, notify FROM channel_members WHERE channel_id = ? AND removed_at IS NULL AND user_id <> ?').all(ch.id, req.user.id);
-  const preview = (body || 'Sent an attachment').slice(0, 200);
+  const preview = (plain(body) || 'Sent an attachment').slice(0, 200);
   if (urgent) {
     svc.notify(others.map((x) => x.user_id), { kind: 'message', title: `URGENT message in ${name} from ${displayName(req.user)}`, body: preview, link: `/messages/${ch.id}#m${id}`, priority: 'urgent' });
     audit.log(req, 'message.urgent_sent', { entityType: 'message', entityId: id, after: { channel: ch.id, recipients: others.length } });

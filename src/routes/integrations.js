@@ -3,7 +3,7 @@
 // connection, permanent sync/import/export history, SmartMoving document references on jobs, and the private
 // calendar feed each employee can add to Google Calendar. Nothing is simulated and nothing turns on by itself.
 const express = require('express');
-const { html, str, isEmail, nowIso, fmtDate, fmtDateTime, displayName, pacificToday, pacificLocalToUtc, HttpError } = require('../util');
+const { rich, html, str, isEmail, nowIso, fmtDate, fmtDateTime, displayName, pacificToday, pacificLocalToUtc, HttpError } = require('../util');
 const { empNo } = require('../util');
 const { csrfField, options, field, empty, pill, confirmAttr } = require('../ui');
 const I = require('../integrations');
@@ -78,7 +78,7 @@ r.get('/admin/integrations/:key', VIEW, (req, res, next) => {
 
     ${k === 'smartmoving' ? smPanel(req, x, authorized, envOk) : ''}
     <section class="card"><h2>1. Owner Authorization</h2>
-      ${authorized ? html`<p>${pill('Authorized', 'ok')} by ${who(x.authorized_by)} on ${fmtDateTime(x.authorized_at)}</p><dl class="kv"><dt>Reason</dt><dd class="pre">${x.authorization_note}</dd><dt>Information it may use</dt><dd class="pre">${x.data_scope}</dd></dl>`
+      ${authorized ? html`<p>${pill('Authorized', 'ok')} by ${who(x.authorized_by)} on ${fmtDateTime(x.authorized_at)}</p><dl class="kv"><dt>Reason</dt><dd class="pre">${rich(x.authorization_note)}</dd><dt>Information it may use</dt><dd class="pre">${rich(x.data_scope)}</dd></dl>`
         : can ? html`<form method="post" action="/admin/integrations/${k}/authorize" class="stack">${csrfField(req)}
           ${field('Why the company wants this connection', html`<textarea name="note" rows="2" required maxlength="1000"></textarea>`)}
           ${field('Information it may use', html`<textarea name="scope" rows="3" required maxlength="2000">${def.shares}</textarea>`, 'Edit to narrow it if you want it to share less.')}

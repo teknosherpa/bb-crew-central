@@ -2,7 +2,7 @@
 // Driver qualification files and driver authorization records (spec Part Seven §31, §33 and §36).
 // Authorization is always a recorded management decision with a reason; the app never authorizes anyone automatically.
 const express = require('express');
-const { html, str, nowIso, fmtDate, fmtDateTime, displayName, isYmd, pacificToday, HttpError } = require('../util');
+const { rich, html, str, nowIso, fmtDate, fmtDateTime, displayName, isYmd, pacificToday, HttpError } = require('../util');
 const { empNo } = require('../util');
 const { csrfField, options, field, empty, pill, confirmAttr, archivedSection } = require('../ui');
 const C = require('../compliance');
@@ -129,7 +129,7 @@ r.get('/compliance/drivers/:uid', perm(...VIEW), (req, res, next) => {
       <section class="card"><h2>Authorization</h2>
         <dl class="kv"><dt>Employee</dt><dd><a href="/admin/employees/${u.id}">${u.legal_name}</a>${empNo(u.employee_number, ' (', ')')}${u.status === 'deactivated' ? ' · former employee' : ''}</dd><dt>Location</dt><dd>${u.location_name || ''}</dd>
           <dt>Status</dt><dd>${dPill(dp.status)}</dd>${dp.restrictions ? html`<dt>Restrictions</dt><dd>${dp.restrictions}</dd>` : ''}<dt>Authorized vehicle classifications</dt><dd>${u.vehicle_classes || html`<span class="muted">Not recorded (edit the employee profile)</span>`}</dd>
-          ${dp.notes ? html`<dt>Notes</dt><dd class="pre">${dp.notes}</dd>` : ''}</dl>
+          ${dp.notes ? html`<dt>Notes</dt><dd class="pre">${rich(dp.notes)}</dd>` : ''}</dl>
         ${concerns.length ? html`<div class="flash flash-error"><b>Qualification concerns:</b> ${concerns.map((x) => `${x.item.name} (${x.state})`).join(', ')}</div>` : ''}
         ${manage ? html`<form method="post" action="/compliance/drivers/${u.id}/status" class="stack box">${csrfField(req)}
           <div class="grid-2">${field('Decision', html`<select name="status">${options(Object.entries(C.DRIVER_STATUS).map(([k, v]) => [k, v[0]]), dp.status)}</select>`)}

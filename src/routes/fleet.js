@@ -5,7 +5,7 @@ const path = require('path');
 const fs = require('fs');
 const QRCode = require('qrcode');
 const { ZipArchive } = require('archiver');
-const { html, raw, str, nowIso, fmtDate, fmtDateTime, isYmd, pacificToday, displayName, randomToken, HttpError } = require('../util');
+const { rich, html, raw, str, nowIso, fmtDate, fmtDateTime, isYmd, pacificToday, displayName, randomToken, HttpError } = require('../util');
 const { empNo } = require('../util');
 const { csrfField, options, field, empty, confirmAttr, pill } = require('../ui');
 const { STATUS, STATUS_TONE, KINDS, WEEKDAYS, EXPENSE_CATEGORIES, money, dollars, intOr } = require('../fleet');
@@ -79,7 +79,7 @@ r.get('/fleet/:id', login, (req, res, next) => {
       <a class="quick" href="/equipment/check/${v.id}"><span><b>Equipment checklist</b></span></a>
       <a class="quick" href="/maintenance/new?vehicle=${v.id}"><span><b>Report a problem</b></span></a></section>` : ''}
     ${defects.length ? html`<section class="card"><h2>Open Defects</h2><ul class="plain">${defects.map((d) => html`<li>${d.critical ? pill('Critical', 'critical') : pill('Defect', 'important')} <b>${d.item}</b>: ${d.description} <span class="muted small">(${d.number})</span></li>`)}</ul></section>` : ''}
-    ${v.instructions ? html`<section class="card"><h2>Instructions for This Vehicle</h2><div class="pre">${v.instructions}</div></section>` : ''}
+    ${v.instructions ? html`<section class="card"><h2>Instructions for This Vehicle</h2><div class="pre">${rich(v.instructions)}</div></section>` : ''}
     <section class="card"><div class="row-between"><h2>Equipment on This Vehicle</h2>${(() => { const pr = v.equipment_profile_id && db.prepare('SELECT id, name FROM equipment_profiles WHERE id = ?').get(v.equipment_profile_id); return pr ? html`<a class="small" href="/equipment/lists?id=${pr.id}">Standard list: ${pr.name} →</a>` : html`<a class="small" href="/equipment/lists">Standard equipment lists →</a>`; })()}</div>${stock.length ? html`${[...new Set(stock.map((s) => s.category))].map((cat) => { const cs = stock.filter((s) => s.category === cat); const short = cs.filter((s) => s.on_hand < s.required_qty).length;
       return html`<details class="cat-group" open><summary>${cat} <span class="cat-count">${cs.length} item${cs.length === 1 ? '' : 's'}${short ? ` · ${short} short` : ''}</span></summary><div class="tbl-wrap"><table class="tbl small tbl-fixed"><colgroup><col style="width:55%"><col style="width:20%"><col style="width:25%"></colgroup><thead><tr><th>Item</th><th>Required</th><th>Last count</th></tr></thead><tbody>
       ${cs.map((s) => html`<tr class="${s.on_hand < s.required_qty ? 'row-warn' : ''}"><td>${s.name}</td><td>${s.required_qty}</td><td>${s.on_hand}${s.damaged ? html` <span class="pill important">${s.damaged} damaged</span>` : ''}</td></tr>`)}</tbody></table></div></details>`; })}` : empty('No standard equipment list set for this vehicle yet.')}</section>`,
@@ -166,7 +166,7 @@ function vehicleForm(req, v) {
       <p class="small muted">Used by the missing-inspection report. Days the vehicle is out of service or retired are not counted.</p>
       <div class="grid-2">${field('Standard equipment list', html`<select name="equipment_profile_id">${options(profiles.map((x) => [x.id, x.name]), val('equipment_profile_id'), { blank: 'None' })}</select>`)}
         ${field('Maintenance responsibility', html`<select name="maint_owner_id">${options(staff.map((u) => [u.id, displayName(u)]), val('maint_owner_id'), { blank: 'Fleet managers' })}</select>`)}</div></fieldset>
-    ${field('Instructions for drivers (shown when the QR code is scanned)', html`<textarea name="instructions" rows="4" maxlength="5000">${val('instructions')}</textarea>`)}
+    ${field('Instructions for drivers (shown when the QR code is scanned)', html`<textarea data-rich name="instructions" rows="4" maxlength="5000">${val('instructions')}</textarea>`)}
     ${field('Vehicle photo', html`<input type="file" name="files" accept="image/*">`)}
     ${v ? field('Reason for change (optional)', html`<input name="reason" maxlength="300">`) : ''}
     <div class="btn-row"><button class="btn btn-primary btn-lg" data-once>${v ? 'Save' : 'Add vehicle'}</button><a class="btn" href="${v ? `/admin/fleet/${v.id}` : '/admin/fleet'}">Cancel</a></div></form>`;
@@ -250,7 +250,7 @@ r.get('/admin/fleet/:id', perm('fleet.view'), (req, res, next) => {
         ${manage ? html`<form method="post" action="/admin/fleet/${v.id}/mileage" class="row-form">${csrfField(req)}<input name="mileage" inputmode="numeric" placeholder="New odometer reading" required aria-label="Odometer reading"><button class="btn">Record mileage</button></form>` : ''}
       </section>
       <section class="card"><h2>Compliance</h2><dl class="kv"><dt>Registration expires</dt><dd>${dateCell(v.registration_exp)}</dd><dt>Annual inspection expires</dt><dd>${dateCell(v.annual_inspection_exp)}</dd>
-        <dt>Insurance</dt><dd class="pre">${v.insurance_info || 'Not entered'}</dd></dl>
+        <dt>Insurance</dt><dd class="pre">${rich(v.insurance_info || 'Not entered')}</dd></dl>
         <h3>Documents</h3>${docs.length ? html`<ul class="plain">${docs.map((d) => html`<li><a href="/admin/documents/${d.id}">${d.title}</a> <span class="muted small">${d.category} · v${d.current_version}${d.expiration_date ? ` · expires ${fmtDate(d.expiration_date)}` : ''}</span>${d.status === 'archived' ? html` <span class="pill muted">Archived</span>` : ''}</li>`)}</ul>` : empty('No registration, insurance or inspection paperwork uploaded yet.')}
         ${has('documents.regulatory') ? html`<a class="btn btn-sm" href="/admin/documents/new?vehicle=${v.id}">Upload a vehicle document</a>` : ''}
       </section>
@@ -313,7 +313,7 @@ r.get('/admin/fleet/:id', perm('fleet.view'), (req, res, next) => {
       <p class="small muted">Repair costs entered on maintenance requests and service records are included in the expense reports.</p></section>` : ''}
     <div class="cols">
       <section class="card"><h2>Mileage History</h2>${miles.length ? html`<ul class="plain small">${miles.map((m) => html`<li>${m.mileage.toLocaleString()} mi · ${fmtDateTime(m.recorded_at)} · ${m.source}${m.legal_name ? ` · ${m.legal_name}` : ''}</li>`)}</ul>` : empty('No readings yet.')}</section>
-      <section class="card"><h2>Status, Assignment and Authorization History</h2><ol class="timeline">${hist.map((h) => html`<li><div class="small muted">${fmtDateTime(h.changed_at)} · ${h.legal_name || 'System'}</div><b>${kindLabel[h.kind] || h.kind}</b>${h.to_status ? `: ${STATUS[h.from_status] || ''} → ${STATUS[h.to_status]}` : ''}${h.detail ? html`<div>${h.detail}</div>` : ''}${h.reason ? html`<div class="pre">${h.reason}</div>` : ''}</li>`)}</ol></section>
+      <section class="card"><h2>Status, Assignment and Authorization History</h2><ol class="timeline">${hist.map((h) => html`<li><div class="small muted">${fmtDateTime(h.changed_at)} · ${h.legal_name || 'System'}</div><b>${kindLabel[h.kind] || h.kind}</b>${h.to_status ? `: ${STATUS[h.from_status] || ''} → ${STATUS[h.to_status]}` : ''}${h.detail ? html`<div>${h.detail}</div>` : ''}${h.reason ? html`<div class="pre">${rich(h.reason)}</div>` : ''}</li>`)}</ol></section>
     </div>`,
   });
 });

@@ -1,6 +1,6 @@
 'use strict';
 const express = require('express');
-const { html, str, nowIso, fmtDateTime, pacificLocalToUtc, utcToPacificLocal, toArray, displayName, HttpError } = require('../util');
+const { rich, html, str, nowIso, fmtDateTime, pacificLocalToUtc, utcToPacificLocal, toArray, displayName, HttpError } = require('../util');
 const { empNo } = require('../util');
 const { csrfField, options, field, priorityPill, statusPill, empty, confirmAttr } = require('../ui');
 const { ANN_CATEGORIES, ANN_PRIORITIES } = require('../services');
@@ -15,7 +15,7 @@ function getAnn(db, id) {
   return db.prepare(`SELECT a.*, v.title, v.body FROM announcements a
     JOIN announcement_versions v ON v.announcement_id = a.id AND v.version = a.current_version WHERE a.id = ?`).get(Number(id));
 }
-const paragraphs = (t) => String(t).split(/\n{2,}/).map((p) => html`<p>${p.split('\n').map((line, i) => html`${i ? html`<br>` : ''}${line}`)}</p>`);
+const paragraphs = (t) => rich(t);
 const attachmentsOf = (db, id) => db.prepare("SELECT * FROM files WHERE purpose = 'announcement_attachment' AND entity_id = ? AND archived_at IS NULL ORDER BY id").all(id);
 function attachList(files) {
   if (!files.length) return '';
@@ -143,7 +143,7 @@ function annForm(req, a, aud) {
   return html`<form method="post" enctype="multipart/form-data" action="${editing ? `/admin/announcements/${a.id}/edit` : '/admin/announcements'}" class="stack card">
     ${csrfField(req)}
     ${field('Title', html`<input name="title" required maxlength="200" value="${a ? a.title : ''}">`)}
-    ${field('Message', html`<textarea name="body" required rows="10" maxlength="20000">${a ? a.body : ''}</textarea>`, 'Plain text. Leave a blank line between paragraphs.')}
+    ${field('Message', html`<textarea data-rich name="body" required rows="10" maxlength="20000">${a ? a.body : ''}</textarea>`, 'Use the buttons for bold, italic, underline and lists. Leave a blank line between paragraphs.')}
     <div class="grid-2">
       ${field('Category', html`<select name="category" required>${options(ANN_CATEGORIES, a ? a.category : 'General Company News')}</select>`)}
       ${field('Priority', html`<select name="priority" required>${options(ANN_PRIORITIES, a ? a.priority : 'Informational')}</select>`, 'Urgent and Critical Safety Alerts appear at the top of every recipient\'s home screen.')}

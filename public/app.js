@@ -155,4 +155,57 @@
       const done = document.querySelector('[data-installed]'); if (done) done.hidden = false;
     }
   }
+  // Formatting buttons above message and description boxes: bold, italic, underline, bullet and numbered lists.
+  // They type simple marks (**bold**, *italic*, __underline__, "- " and "1. ") that the server turns into formatting.
+  const TOOLS = [
+    ['bold', 'B', 'Bold', '**'], ['italic', 'I', 'Italic', '*'], ['underline', 'U', 'Underline', '__'],
+    ['ul', '•', 'Bulleted list'], ['ol', '1.', 'Numbered list'],
+  ];
+  function changed(ta) { ta.dispatchEvent(new Event('input', { bubbles: true })); ta.focus(); }
+  function wrap(ta, mark) {
+    const a = ta.selectionStart; const b = ta.selectionEnd; const v = ta.value; const sel = v.slice(a, b);
+    if (sel && v.slice(a - mark.length, a) === mark && v.slice(b, b + mark.length) === mark) {
+      ta.setRangeText(sel, a - mark.length, b + mark.length, 'select');
+    } else if (sel) {
+      const lead = sel.match(/^\s*/)[0]; const trail = sel.match(/\s*$/)[0]; const core = sel.trim();
+      ta.setRangeText(lead + mark + core + mark + trail, a, b, 'end');
+      ta.setSelectionRange(a + lead.length + mark.length, a + lead.length + mark.length + core.length);
+    } else {
+      ta.setRangeText(mark + mark, a, b, 'end'); ta.setSelectionRange(a + mark.length, a + mark.length);
+    }
+    changed(ta);
+  }
+  function list(ta, kind) {
+    const v = ta.value; const start = v.lastIndexOf('\n', ta.selectionStart - 1) + 1;
+    let end = v.indexOf('\n', ta.selectionEnd); if (end < 0) end = v.length;
+    const lines = v.slice(start, end).split('\n');
+    const re = kind === 'ul' ? /^\s*[-*•]\s+/ : /^\s*\d{1,3}[.)]\s+/;
+    const all = lines.every(function (l) { return !l.trim() || re.test(l); });
+    let n = 0;
+    const out = lines.map(function (l) {
+      const bare = l.replace(/^\s*([-*•]|\d{1,3}[.)])\s+/, '');
+      if (all) return l.replace(re, '');
+      if (!l.trim() && lines.length > 1) return l;
+      n += 1; return (kind === 'ul' ? '- ' : n + '. ') + bare;
+    });
+    ta.setRangeText(out.join('\n'), start, end, 'end');
+    changed(ta);
+  }
+  function act(ta, t) { if (t[0] === 'ul' || t[0] === 'ol') list(ta, t[0]); else wrap(ta, t[3]); }
+  document.querySelectorAll('textarea[data-rich]').forEach(function (ta) {
+    const bar = document.createElement('div'); bar.className = 'fmt-bar'; bar.setAttribute('role', 'toolbar'); bar.setAttribute('aria-label', 'Text formatting');
+    TOOLS.forEach(function (t) {
+      const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'fmt-btn fmt-' + t[0]; btn.textContent = t[1];
+      btn.title = t[2]; btn.setAttribute('aria-label', t[2]);
+      btn.addEventListener('mousedown', function (e) { e.preventDefault(); });
+      btn.addEventListener('click', function (e) { e.preventDefault(); act(ta, t); });
+      bar.appendChild(btn);
+    });
+    ta.parentNode.insertBefore(bar, ta);
+    ta.addEventListener('keydown', function (e) {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const k = e.key.toLowerCase(); const t = k === 'b' ? TOOLS[0] : k === 'i' ? TOOLS[1] : k === 'u' ? TOOLS[2] : null;
+      if (t) { e.preventDefault(); act(ta, t); }
+    });
+  });
 })();

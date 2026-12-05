@@ -3,7 +3,7 @@
 // Crews document changed circumstances; management reviews, records revised estimates and customer authorization.
 // Crew members can never set prices or create estimates. This does not replace legally required documents or signatures.
 const express = require('express');
-const { html, str, nowIso, fmtDate, fmtDateTime, displayName, randomToken, pacificToday, pacificLocalToUtc, utcToPacificLocal, HttpError } = require('../util');
+const { rich, html, str, nowIso, fmtDate, fmtDateTime, displayName, randomToken, pacificToday, pacificLocalToUtc, utcToPacificLocal, HttpError } = require('../util');
 const { empNo } = require('../util');
 const { csrfField, options, field, empty, pill, confirmAttr } = require('../ui');
 const ops = require('../ops');
@@ -55,7 +55,7 @@ function event(db, id, actor, kind, { from = null, to = null, comment = null } =
 }
 const stepsBox = (req) => {
   const custom = String(req.app.locals.settings().scope_instructions || '').trim();
-  return html`<section class="card scope-steps"><h2>What to Do</h2><ol>${STEPS.map((x) => html`<li>${x}</li>`)}</ol>${custom ? html`<div class="pre small">${custom}</div>` : ''}
+  return html`<section class="card scope-steps"><h2>What to Do</h2><ol>${STEPS.map((x) => html`<li>${x}</li>`)}</ol>${custom ? html`<div class="pre small">${rich(custom)}</div>` : ''}
     <p class="small muted">Crew members never change prices or write estimates. This report does not replace legally required transportation documents, customer signatures or estimating procedures.</p></section>`;
 };
 
@@ -88,7 +88,7 @@ r.get('/scope-changes/new', login, (req, res) => {
       ${j && (j.original_est_hours || j.original_est_cents) ? html`<div class="notice info small">Original estimate on file: ${j.original_est_hours ? `${j.original_est_hours} hours` : ''}${j.original_est_hours && j.original_est_cents ? ' · ' : ''}${money(j.original_est_cents)}${j.estimate_type ? ` (${j.estimate_type})` : ''}. Alert levels: ${t.warn}% and ${t.limit}%.</div>`
         : field('Original estimated hours (from the paperwork, if known)', html`<input name="original_est_hours" inputmode="decimal" maxlength="6">`)}
       <fieldset class="plain"><legend class="lbl">What changed? (choose all that apply)</legend><div class="check-grid">${REASONS.map((x) => html`<label class="check"><input type="checkbox" name="reasons" value="${x}"> ${x}</label>`)}</div></fieldset>
-      ${field('Describe the changed circumstances', html`<textarea name="description" rows="4" required maxlength="4000"></textarea>`, 'Facts only. Do not discuss price with the customer.')}
+      ${field('Describe the changed circumstances', html`<textarea data-rich name="description" rows="4" required maxlength="4000"></textarea>`, 'Facts only. Do not discuss price with the customer.')}
       <div class="grid-3">${field('Hours on the job so far', html`<input name="elapsed_hours" inputmode="decimal" maxlength="6">`)}${field('Extra labor hours expected', html`<input name="add_labor_hours" inputmode="decimal" maxlength="6">`)}
         ${field('Extra materials expected', html`<input name="add_materials" maxlength="300" placeholder="e.g. 20 large boxes">`)}</div>
       <label class="check big"><input type="checkbox" name="work_paused" value="1"> The affected additional work is paused until authorized</label>
@@ -159,7 +159,7 @@ r.get('/scope-changes/:id', login, (req, res, next) => {
     ${canResume ? html`<form method="post" action="/scope-changes/${s.id}/resume" class="row-form card">${csrfField(req)}<span>Record when the affected work resumed:</span><input type="datetime-local" name="at" value="${local(nowIso())}" aria-label="Resumed at"><button class="btn btn-primary">Work resumed</button></form>` : ''}
     <div class="cols"><section class="card"><h2>Report</h2><dl class="kv">${row('Job', s.job_number ? html`<a href="/jobs/${s.job_id}">${s.job_number}</a> · ${fmtDate(s.job_date)} · ${s.job_type}` : '')}${row('Job reference', s.job_ref)}${row('Customer', s.customer_name)}
         ${row('Crew lead', s.ld_legal_name ? displayName({ legal_name: s.ld_legal_name, preferred_name: s.ld_preferred_name }) : '')}${row('Reported by', `${displayName(s)}${empNo(s.employee_number, ' [', ']')}`)}${row('What changed', reasons.join(', '))}
-        <dt>Description</dt><dd class="pre">${s.description}</dd>${row('Hours so far', s.elapsed_hours)}${row('Extra labor expected', s.add_labor_hours !== null ? `${s.add_labor_hours} hours` : '')}${row('Extra materials', s.add_materials)}
+        <dt>Description</dt><dd class="pre">${rich(s.description)}</dd>${row('Hours so far', s.elapsed_hours)}${row('Extra labor expected', s.add_labor_hours !== null ? `${s.add_labor_hours} hours` : '')}${row('Extra materials', s.add_materials)}
         ${row('Affected work paused', s.work_paused ? 'Yes' : 'No')}</dl></section>
       <section class="card"><h2>Estimate and Authorization</h2><dl class="kv">${row('Original estimate', [s.original_estimate_ref, s.estimate_type].filter(Boolean).join(' · '))}${row('Original hours', s.original_est_hours)}${mgr ? row('Original charges', money(s.original_est_cents)) : ''}
         ${row('Projected', s.projected_pct !== null ? `${s.projected_pct}% of original (alert at ${t.warn}%, limit ${s.threshold_pct || t.limit}%)` : '')}${row('Revised estimate', s.revised_estimate_ref)}${mgr ? row('Revised charges', money(s.revised_est_cents)) : ''}

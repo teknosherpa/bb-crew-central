@@ -3,7 +3,7 @@
 // Points live in their own ledger, separate from payroll. Nothing here penalizes reporting injuries or safety concerns,
 // and nothing rewards speed over safety. Customer feedback is entered by hand with a source reference and verified by management.
 const express = require('express');
-const { html, str, nowIso, fmtDate, fmtDateTime, displayName, isYmd, pacificToday, randomToken, toArray, HttpError } = require('../util');
+const { rich, html, str, nowIso, fmtDate, fmtDateTime, displayName, isYmd, pacificToday, randomToken, toArray, HttpError } = require('../util');
 const { empNo } = require('../util');
 const { csrfField, options, field, empty, pill, confirmAttr, avatar, archivedSection } = require('../ui');
 const ops = require('../ops');
@@ -205,7 +205,7 @@ r.get('/admin/rewards', perm('rewards.manage'), (req, res) => {
         ${field('Supporting documents (optional)', html`<input type="file" name="files" multiple accept="image/*,application/pdf">`)}
         <label class="check"><input type="checkbox" name="share" value="1" checked> Share in the Employee Recognition channel</label>
         <div><button class="btn btn-primary">Award recognition</button></div></form></section>
-    <div><section class="card"><h2>Nominations ${noms.length ? html`<span class="count">${noms.length}</span>` : ''}</h2>${noms.length ? noms.map((n) => html`<div class="box"><b>${displayName(n)}</b> · ${n.category}<div class="small muted">Nominated by ${displayName({ legal_name: n.b_legal_name, preferred_name: n.b_preferred_name })} · ${fmtDate(n.created_at)}</div><div class="pre">${n.reason}</div>
+    <div><section class="card"><h2>Nominations ${noms.length ? html`<span class="count">${noms.length}</span>` : ''}</h2>${noms.length ? noms.map((n) => html`<div class="box"><b>${displayName(n)}</b> · ${n.category}<div class="small muted">Nominated by ${displayName({ legal_name: n.b_legal_name, preferred_name: n.b_preferred_name })} · ${fmtDate(n.created_at)}</div><div class="pre">${rich(n.reason)}</div>
         <form method="post" action="/admin/rewards/nominations/${n.id}/decide" class="row-form">${csrfField(req)}<input type="number" name="points" min="0" max="1000" placeholder="Points" aria-label="Points" style="width:7em"><input name="note" maxlength="300" placeholder="Note (required to decline)" aria-label="Note">
           <button class="btn btn-sm btn-primary" name="action" value="approve">Approve and recognize</button><button class="btn btn-sm" name="action" value="decline">Decline</button></form></div>`) : empty('No nominations waiting.')}</section>
       <section class="card"><h2>Reward Requests ${reds.length ? html`<span class="count">${reds.length}</span>` : ''}</h2>${reds.length ? reds.map((d) => html`<div class="box"><b>${displayName(d)}</b> · ${d.reward_name} · ${d.points} pts ${pill(d.status, RD_TONE[d.status])}${d.note ? html`<div class="small">${d.note}</div>` : ''}<div class="small muted">Balance: ${balance(db, d.user_id)} points</div>

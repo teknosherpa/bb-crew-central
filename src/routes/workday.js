@@ -3,7 +3,7 @@
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
-const { html, raw, esc, fmtDate, fmtDateTime, pacificToday, displayName, HttpError } = require('../util');
+const { rich, html, raw, esc, fmtDate, fmtDateTime, pacificToday, displayName, HttpError } = require('../util');
 const { empty, pill, avatar } = require('../ui');
 const { icon } = require('../layout');
 const ops = require('../ops');
@@ -55,7 +55,7 @@ const jobCard = (j, today) => html`<div class="ann-card ${j.job_date === today ?
   <div class="small">${j.number} · your role: ${j.my_role === 'lead' ? 'Crew lead' : j.my_role === 'driver' ? 'Driver' : 'Crew'}${j.report_location ? ` · ${j.report_location}` : j.location_name ? ` · ${j.location_name}` : ''}</div>
   <div class="small">Crew lead: ${j.lead ? displayName(j.lead) : 'not assigned'} · Crew: ${j.crew.map((c) => displayName(c)).join(', ')}</div>
   ${j.unit_number ? html`<div class="small">Vehicle: Unit ${j.unit_number}${j.vehicle_name ? ` · ${j.vehicle_name}` : ''}</div>` : ''}
-  ${j.instructions ? html`<div class="small pre">${String(j.instructions).slice(0, 300)}</div>` : ''}
+  ${j.instructions ? html`<div class="small pre">${rich(String(j.instructions).slice(0, 300))}</div>` : ''}
   ${!j.ack_at ? html`<div class="small"><b>Please acknowledge this assignment.</b></div>` : ''}
   ${j.preDone === false ? html`<a class="btn btn-danger btn-sm" href="/inspections/new?vehicle=${j.vehicle_id}&kind=pre">Start pre-trip inspection for Unit ${j.unit_number}</a>` : j.preDone ? pill('Pre-trip inspection done', 'ok') : ''}
   ${j.equipDone === false ? html` <a class="btn btn-sm" href="/equipment/check/${j.vehicle_id}">Equipment checklist</a>` : ''}

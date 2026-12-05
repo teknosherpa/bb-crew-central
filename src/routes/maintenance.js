@@ -1,7 +1,7 @@
 'use strict';
 // Maintenance and repair requests, completed service records and preventative maintenance schedules.
 const express = require('express');
-const { html, str, nowIso, fmtDate, fmtDateTime, isYmd, pacificToday, displayName, randomToken, HttpError } = require('../util');
+const { rich, html, str, nowIso, fmtDate, fmtDateTime, isYmd, pacificToday, displayName, randomToken, HttpError } = require('../util');
 const { csrfField, options, field, empty, pill } = require('../ui');
 const { money, dollars, intOr } = require('../fleet');
 
@@ -77,7 +77,7 @@ r.get('/maintenance/new', login, (req, res) => {
       ${field('Equipment or place (if not a vehicle)', html`<input name="subject_text" maxlength="200" placeholder="e.g. Appliance dolly #3, Freeland shop door">`)}
       <div class="grid-2">${field('Location', html`<select name="location_id">${options(locs.map((l) => [l.id, l.name]), req.user.primary_location_id, { blank: '—' })}</select>`)}
         ${field('Type of problem', html`<select name="category">${options(CATEGORIES, null, { blank: 'Choose…' })}</select>`)}</div>
-      ${field('Describe the problem', html`<textarea name="description" rows="4" required maxlength="5000"></textarea>`)}
+      ${field('Describe the problem', html`<textarea data-rich name="description" rows="4" required maxlength="5000"></textarea>`)}
       <div class="grid-2">${field('Date discovered', html`<input type="date" name="discovered_date" value="${pacificToday()}" max="${pacificToday()}">`)}
         ${field('How urgent?', html`<select name="priority">${options(PRIORITIES, 'Routine')}</select>`)}</div>
       <label class="check big danger-check"><input type="checkbox" name="safety" value="1"> This is a safety concern</label>
@@ -140,7 +140,7 @@ r.get('/maintenance/:id', login, (req, res, next) => {
     ${req.query.done ? html`<div data-clear-draft="maint-new"></div>` : ''}
     <div class="page-head"><div><div class="muted small">${m.number} · ${m.category}</div><h1>${m.vehicle_id ? `Unit ${m.unit_number} · ${m.vehicle_name}` : m.subject_text}</h1>
       <div>${pill(m.status)} ${prioPill(m.priority)} ${m.safety_concern ? pill('Safety concern', 'critical') : ''}</div></div></div>
-    <div class="cols"><section class="card"><h2>Problem</h2><div class="pre">${m.description}</div>
+    <div class="cols"><section class="card"><h2>Problem</h2><div class="pre">${rich(m.description)}</div>
       <dl class="kv"><dt>Reported by</dt><dd>${m.sub_legal ? displayName({ legal_name: m.sub_legal, preferred_name: m.sub_pref }) : ''} · ${fmtDateTime(m.created_at)}</dd><dt>Discovered</dt><dd>${fmtDate(m.discovered_date)}</dd><dt>Location</dt><dd>${m.location_name || ''}</dd>
         ${m.source_type === 'inspection' ? html`<dt>From inspection</dt><dd><a href="/inspections/${m.source_id}">View inspection</a></dd>` : ''}</dl>
       ${files.length ? html`<h3>Files</h3><ul class="plain">${files.map((f) => html`<li><a href="/files/${f.id}" target="_blank" rel="noopener">${f.original_name}</a> <span class="muted small">${fileLabel[f.purpose] || ''} · ${fmtDateTime(f.uploaded_at)}</span></li>`)}</ul>` : ''}</section>
@@ -167,7 +167,7 @@ r.get('/maintenance/:id', login, (req, res, next) => {
           <label class="check"><input type="checkbox" name="mark_completed" value="1" checked> Mark this request Completed</label>
           <div><button class="btn btn-primary" data-once>Save work record</button></div></form></details>` : ''}
     </section>` : ''}
-    <section class="card"><h2>History</h2><ol class="timeline">${events.map((e) => html`<li><div class="small muted">${fmtDateTime(e.at)} · ${e.legal_name ? displayName(e) : 'System'}</div><b>${kindLabel[e.kind] || e.kind}</b>${e.to_status && e.kind !== 'created' ? `: ${e.from_status || ''} → ${e.to_status}` : ''}${e.comment ? html`<div class="pre">${e.comment}</div>` : ''}</li>`)}</ol>
+    <section class="card"><h2>History</h2><ol class="timeline">${events.map((e) => html`<li><div class="small muted">${fmtDateTime(e.at)} · ${e.legal_name ? displayName(e) : 'System'}</div><b>${kindLabel[e.kind] || e.kind}</b>${e.to_status && e.kind !== 'created' ? `: ${e.from_status || ''} → ${e.to_status}` : ''}${e.comment ? html`<div class="pre">${rich(e.comment)}</div>` : ''}</li>`)}</ol>
       ${!['Closed'].includes(m.status) ? html`<form method="post" action="/maintenance/${m.id}/comment" class="row-form">${csrfField(req)}<input name="comment" required maxlength="2000" placeholder="Add a comment" aria-label="Comment"><button class="btn">Comment</button></form>` : ''}</section>`,
   });
 });

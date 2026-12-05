@@ -3,7 +3,7 @@
 // suggests or escalates discipline on its own. Issued records are locked; corrections are added as addenda.
 // Employees can see their issued records, sign an acknowledgment of receipt and add their own written response.
 const express = require('express');
-const { html, str, nowIso, fmtDate, fmtDateTime, displayName, isYmd, HttpError } = require('../util');
+const { rich, html, str, nowIso, fmtDate, fmtDateTime, displayName, isYmd, HttpError } = require('../util');
 const { empNo } = require('../util');
 const { csrfField, options, field, empty, pill, confirmAttr } = require('../ui');
 const ops = require('../ops');
@@ -32,17 +32,17 @@ function recordView(db, d, { forEmployee = false } = {}) {
       <dt>Issued</dt><dd>${d.issued_at ? `${fmtDateTime(d.issued_at)} by ${nameOf(db, d.issued_by)}` : 'Not issued'}</dd>
       ${d.policy ? html`<dt>Policy or expectation involved</dt><dd>${d.policy}</dd>` : ''}
       ${d.follow_up_date ? html`<dt>Follow-up review</dt><dd>${fmtDate(d.follow_up_date)}</dd>` : ''}</dl>
-    <h3>What Happened</h3><div class="pre">${d.description}</div>
-    ${d.prior_steps ? html`<h3>Previous Related Conversations or Actions</h3><div class="pre">${d.prior_steps}</div>` : ''}
-    ${d.expectations ? html`<h3>Expected Improvement and Support Offered</h3><div class="pre">${d.expectations}</div>` : ''}
-    ${d.consequences ? html`<h3>What Happens If It Continues</h3><div class="pre">${d.consequences}</div>` : ''}
+    <h3>What Happened</h3><div class="pre">${rich(d.description)}</div>
+    ${d.prior_steps ? html`<h3>Previous Related Conversations or Actions</h3><div class="pre">${rich(d.prior_steps)}</div>` : ''}
+    ${d.expectations ? html`<h3>Expected Improvement and Support Offered</h3><div class="pre">${rich(d.expectations)}</div>` : ''}
+    ${d.consequences ? html`<h3>What Happens If It Continues</h3><div class="pre">${rich(d.consequences)}</div>` : ''}
     ${files.length ? html`<h3>Attachments</h3><ul class="plain">${files.map((f) => html`<li><a href="/files/${f.id}">${f.original_name}</a></li>`)}</ul>` : ''}
     <h3>Acknowledgment</h3>
     ${d.ack_at ? html`<p>Signed "${d.ack_name}" on ${fmtDateTime(d.ack_at)}. <span class="small muted">${ACK_TEXT}</span></p>`
       : d.refused_at ? html`<p>Employee declined to sign. Recorded ${fmtDateTime(d.refused_at)} by ${nameOf(db, d.refused_by)}${d.witness ? `, witness: ${d.witness}` : ''}. ${d.refusal_note || ''}</p>`
         : d.status === 'draft' ? html`<p class="muted">Not issued yet. The employee cannot see drafts.</p>` : html`<p class="muted">Not yet acknowledged.</p>`}
     ${d.status === 'void' ? html`<p class="flash flash-info">Withdrawn ${fmtDateTime(d.void_at)} by ${nameOf(db, d.void_by)}: ${d.void_reason}</p>` : ''}
-    ${ent.length ? html`<h3>Responses and Addenda</h3><ul class="timeline">${ent.map((e) => html`<li><span class="muted small">${fmtDateTime(e.at)}</span> · <b>${KIND[e.kind]}</b> by ${displayName(e)}<div class="pre">${e.body}</div></li>`)}</ul>` : ''}
+    ${ent.length ? html`<h3>Responses and Addenda</h3><ul class="timeline">${ent.map((e) => html`<li><span class="muted small">${fmtDateTime(e.at)}</span> · <b>${KIND[e.kind]}</b> by ${displayName(e)}<div class="pre">${rich(e.body)}</div></li>`)}</ul>` : ''}
     ${forEmployee ? '' : html`<p class="small muted">Issued records cannot be edited or deleted. Corrections are added as addenda so the original stays visible.</p>`}
   </section>`;
 }
@@ -73,11 +73,11 @@ function form(req, t, d) {
   return html`<form method="post" action="${d.id ? `/admin/discipline/${d.id}` : `/admin/employees/${t.id}/discipline`}" enctype="multipart/form-data" class="stack">${csrfField(req)}
     <div class="grid-2">${field('Type', html`<select name="action_type" required>${options(TYPES.map((x) => [x, x]), d.action_type || '', { blank: 'Choose…' })}</select>`)}${field('Date of incident', html`<input type="date" name="incident_date" value="${d.incident_date || ''}">`)}</div>
     ${field('Title', html`<input name="title" required maxlength="150" value="${d.title || ''}" placeholder="e.g. Late arrival to assigned jobs">`)}
-    ${field('What happened (facts)', html`<textarea name="description" rows="6" required maxlength="8000">${d.description || ''}</textarea>`)}
+    ${field('What happened (facts)', html`<textarea data-rich name="description" rows="6" required maxlength="8000">${d.description || ''}</textarea>`)}
     ${field('Policy or expectation involved', html`<input name="policy" maxlength="300" value="${d.policy || ''}">`)}
-    ${field('Previous related conversations or actions (optional)', html`<textarea name="prior_steps" rows="2" maxlength="3000">${d.prior_steps || ''}</textarea>`)}
-    ${field('Expected improvement and support offered', html`<textarea name="expectations" rows="3" maxlength="3000">${d.expectations || ''}</textarea>`)}
-    ${field('What happens if it continues (optional)', html`<textarea name="consequences" rows="2" maxlength="2000">${d.consequences || ''}</textarea>`)}
+    ${field('Previous related conversations or actions (optional)', html`<textarea data-rich name="prior_steps" rows="2" maxlength="3000">${d.prior_steps || ''}</textarea>`)}
+    ${field('Expected improvement and support offered', html`<textarea data-rich name="expectations" rows="3" maxlength="3000">${d.expectations || ''}</textarea>`)}
+    ${field('What happens if it continues (optional)', html`<textarea data-rich name="consequences" rows="2" maxlength="2000">${d.consequences || ''}</textarea>`)}
     ${field('Follow-up review date (optional)', html`<input type="date" name="follow_up_date" value="${d.follow_up_date || ''}">`)}
     ${field('Attachments (optional)', html`<input type="file" name="files" multiple>`)}
     <div><button class="btn btn-primary">Save draft</button></div></form>`;
@@ -118,7 +118,7 @@ r.get('/admin/discipline/:id', DM, (req, res, next) => {
       ${field('What happened', html`<input name="note" required maxlength="500" placeholder="e.g. Reviewed in person on Dec 2; employee declined to sign">`)}${field('Witness (optional)', html`<input name="witness" maxlength="120">`)}<div><button class="btn">Record refusal</button></div></form></section>` : ''}
     ${open ? html`<section class="card no-print"><h2>Add an Addendum or Follow-Up</h2><form method="post" action="/admin/discipline/${d.id}/entries" enctype="multipart/form-data" class="stack">${csrfField(req)}
       ${field('Kind', html`<select name="kind">${options([['addendum', 'Addendum or correction'], ['follow_up', 'Follow-up review']], 'addendum')}</select>`)}
-      ${field('Text', html`<textarea name="body" rows="3" required maxlength="4000"></textarea>`)}${field('Attachments (optional)', html`<input type="file" name="files" multiple>`)}<div><button class="btn">Add</button></div></form>
+      ${field('Text', html`<textarea data-rich name="body" rows="3" required maxlength="4000"></textarea>`)}${field('Attachments (optional)', html`<input type="file" name="files" multiple>`)}<div><button class="btn">Add</button></div></form>
       <details><summary>Withdraw this record</summary><form method="post" action="/admin/discipline/${d.id}/void" class="stack">${csrfField(req)}<p class="small">The record stays in the file, marked withdrawn, with your reason.</p>${field('Reason', html`<input name="reason" required maxlength="300">`)}<div><button class="btn btn-danger" ${confirmAttr('Withdraw this record?')}>Withdraw</button></div></form></details></section>` : ''}` });
 });
 r.post('/admin/discipline/:id', DM, (req, res, next) => {
@@ -188,7 +188,7 @@ r.get('/my-records/discipline/:id', login, (req, res, next) => {
       <form method="post" action="/my-records/discipline/${d.id}/ack" class="stack">${csrfField(req)}${field('Type your full name as your signature', html`<input name="ack_name" required maxlength="120" autocomplete="name">`)}
       <label class="check"><input type="checkbox" name="confirm" value="1" required> I understand that signing confirms I received this record and does not mean I agree.</label><div><button class="btn btn-primary">Sign</button></div></form></section>` : ''}
     ${d.status !== 'void' ? html`<section class="card stack"><h2>Add Your Response</h2><p class="small">Your response is added to your employee file next to this record and cannot be changed by management. You can add more than one.</p>
-      <form method="post" action="/my-records/discipline/${d.id}/response" class="stack">${csrfField(req)}<textarea name="body" rows="5" required maxlength="8000" aria-label="Your response"></textarea><div><button class="btn">Add my response</button></div></form></section>` : ''}` });
+      <form method="post" action="/my-records/discipline/${d.id}/response" class="stack">${csrfField(req)}<textarea data-rich name="body" rows="5" required maxlength="8000" aria-label="Your response"></textarea><div><button class="btn">Add my response</button></div></form></section>` : ''}` });
 });
 r.post('/my-records/discipline/:id/ack', login, (req, res, next) => {
   const { db, audit, svc } = req.app.locals;
