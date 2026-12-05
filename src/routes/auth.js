@@ -13,7 +13,7 @@ function authCard(req, res, title, inner) {
     title,
     body: html`<section class="auth-wrap">
       <div class="auth-brand">${s.logo_file_id ? html`<img src="/branding/logo" alt="${s.company_name} logo" class="auth-logo">` : html`<div class="wordmark big"><b>BackBreakers</b><i>NW</i></div>`}
-        <img class="auth-cc-logo" src="/crew-central-logo.svg" alt="Crew Central" width="120" height="120"></div>
+        <img class="auth-cc-logo" src="/crew-central-logo.svg" alt="Crew Central" width="240" height="240"></div>
       <div class="card auth-card"><h1>${title}</h1>${inner}</div>
     </section>`,
   });
