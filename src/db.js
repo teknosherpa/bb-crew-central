@@ -1914,6 +1914,13 @@ BEGIN SELECT RAISE(ABORT, 'status history is immutable'); END;`);
       if (!db.prepare("SELECT 1 FROM departments WHERE name = 'Team Lead / Driver'").get()) db.prepare("UPDATE departments SET name = 'Team Lead / Driver', updated_at = ? WHERE name = 'Team Lead'").run(now);
       db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (19, ?)').run(now);
     }
+    if (!db.prepare('SELECT 1 FROM schema_migrations WHERE version = 20').get()) {
+      // My Tasks: a private to-do list for Owners and Admins (Kris, 2026-12-05).
+      db.exec(`CREATE TABLE IF NOT EXISTS admin_tasks (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), title TEXT NOT NULL, notes TEXT,
+        due_date TEXT, priority TEXT NOT NULL DEFAULT 'normal' CHECK (priority IN ('normal','high')), done_at TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS idx_admin_tasks_user ON admin_tasks(user_id, done_at);`);
+      db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (20, ?)').run(now);
+    }
     const insInt = db.prepare('INSERT OR IGNORE INTO integrations (key, updated_at) VALUES (?, ?)');
     INTEGRATION_KEYS.forEach((k) => insInt.run(k, now));
     db.exec('CREATE INDEX IF NOT EXISTS idx_docs_vehicle ON documents(vehicle_id)');

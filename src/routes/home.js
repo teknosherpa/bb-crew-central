@@ -84,6 +84,7 @@ r.get('/', login, (req, res) => {
     ['/emergency', 'alert', 'Emergency Resources'],
   ];
   if (u.permissions.has('dashboard.admin')) quick.unshift(['/admin', 'grid', 'Admin Dashboard']);
+  if (u.isOwner || u.role.key === 'admin') quick.unshift(['/admin/tasks', 'check', 'My Tasks']);
   const bal = require('./rewards').balance(db, u.id);
   const badges = db.prepare('SELECT COUNT(*) c FROM badge_awards WHERE user_id = ?').get(u.id).c;
   const courses = db.prepare('SELECT COUNT(DISTINCT course_id) c FROM training_completions WHERE user_id = ?').get(u.id).c;
@@ -108,7 +109,7 @@ r.get('/', login, (req, res) => {
 </section>
 
 ${!u.details_confirmed_at ? html`<a class="alert-banner important" href="/profile/details">${icon('id')}<div><b>Add your phone number and emergency contact</b><div class="small">It takes a minute. Tap here.</div></div></a>` : ''}
-${require('./driving').homeBanner(req)}
+${require('./driving').homeBanner(req)}${require('./tasks').homeBanner(req)}
 <a class="emergency-strip" href="/emergency">${icon('alert')}<span><b>Emergency?</b> Call 911 first. Tap here for company emergency contacts.</span></a>
 
 ${checkins.map((e) => html`<a class="alert-banner critical" href="/emergency">${icon('alert')}<div><b>${e.is_drill ? 'DRILL: ' : ''}SAFETY CHECK-IN:</b> ${e.title}<div class="small">Tap to tell us you are safe</div></div></a>`)}
