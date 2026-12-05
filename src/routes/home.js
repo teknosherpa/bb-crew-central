@@ -72,6 +72,7 @@ r.get('/', login, (req, res) => {
   const firstVehicle = (todayJobs.find((j) => j.vehicle_id) || {}).vehicle_id;
   // Quick actions named in the specification, in its order.
   const quick = [
+    ['/driving', 'wheel', 'Log Driving'],
     ['/inspections/new', 'truck', 'Start Truck Inspection'],
     [firstVehicle ? `/equipment/check/${firstVehicle}` : '/fleet', 'check', 'Complete Equipment Checklist'],
     ['/schedule', 'calendar', 'View My Schedule'],
@@ -107,6 +108,7 @@ r.get('/', login, (req, res) => {
 </section>
 
 ${!u.details_confirmed_at ? html`<a class="alert-banner important" href="/profile/details">${icon('id')}<div><b>Add your phone number and emergency contact</b><div class="small">It takes a minute. Tap here.</div></div></a>` : ''}
+${require('./driving').homeBanner(req)}
 <a class="emergency-strip" href="/emergency">${icon('alert')}<span><b>Emergency?</b> Call 911 first. Tap here for company emergency contacts.</span></a>
 
 ${checkins.map((e) => html`<a class="alert-banner critical" href="/emergency">${icon('alert')}<div><b>${e.is_drill ? 'DRILL: ' : ''}SAFETY CHECK-IN:</b> ${e.title}<div class="small">Tap to tell us you are safe</div></div></a>`)}

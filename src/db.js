@@ -1646,6 +1646,12 @@ const DEFAULT_SETTINGS = {
   cert_reminder_days: '60,30,14,0',
   // Phase 6. Reminder schedule for driver qualification records and custom renewal items (negative = days after expiration).
   compliance_reminder_days: '90,60,30,14,7,0,-7',
+  // Driving Log warnings (hours). Blank = no warning. Company thresholds only; Owner must confirm the applicable limits with the UTC.
+  drive_limit_day_hours: '',
+  drive_window_hours: '',
+  drive_week_hours: '',
+  drive_week_days: '7',
+  drive_open_alert_hours: '12',
 };
 
 // Record categories for retention settings (spec Part Seven §40). Periods start unset on purpose:
@@ -1884,6 +1890,24 @@ BEGIN SELECT RAISE(ABORT, 'status history is immutable'); END;`);
       // Sections turned off on a standard equipment list (e.g. no moving equipment on a junk truck list).
       db.exec('CREATE TABLE IF NOT EXISTS equipment_profile_hidden (profile_id INTEGER NOT NULL REFERENCES equipment_profiles(id), category TEXT NOT NULL, PRIMARY KEY (profile_id, category))');
       db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (17, ?)').run(now);
+    }
+    if (!db.prepare('SELECT 1 FROM schema_migrations WHERE version = 18').get()) {
+      // Driving Log (Kris, 2026-12-05): driver, truck and job for every stretch of driving. Never deleted; corrections keep history.
+      db.exec(`CREATE TABLE IF NOT EXISTS driving_logs (
+        id INTEGER PRIMARY KEY, number TEXT UNIQUE NOT NULL, user_id INTEGER NOT NULL REFERENCES users(id), vehicle_id INTEGER NOT NULL REFERENCES vehicles(id),
+        job_id INTEGER REFERENCES jobs(id), started_at TEXT NOT NULL, ended_at TEXT, start_odometer INTEGER, end_odometer INTEGER, notes TEXT,
+        entry TEXT NOT NULL DEFAULT 'live' CHECK (entry IN ('live','late')), status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','voided')),
+        created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS idx_drive_user ON driving_logs(user_id, started_at);
+      CREATE INDEX IF NOT EXISTS idx_drive_vehicle ON driving_logs(vehicle_id, started_at);
+      CREATE INDEX IF NOT EXISTS idx_drive_job ON driving_logs(job_id);
+      CREATE TRIGGER IF NOT EXISTS driving_logs_no_delete BEFORE DELETE ON driving_logs BEGIN SELECT RAISE(ABORT, 'Driving log entries cannot be deleted. Void them instead.'); END;
+      CREATE TABLE IF NOT EXISTS driving_log_changes (
+        id INTEGER PRIMARY KEY, log_id INTEGER NOT NULL REFERENCES driving_logs(id), changed_by INTEGER REFERENCES users(id), changed_at TEXT NOT NULL,
+        before_json TEXT NOT NULL, after_json TEXT NOT NULL, reason TEXT NOT NULL);
+      CREATE TRIGGER IF NOT EXISTS driving_log_changes_no_update BEFORE UPDATE ON driving_log_changes BEGIN SELECT RAISE(ABORT, 'Correction history is permanent.'); END;
+      CREATE TRIGGER IF NOT EXISTS driving_log_changes_no_delete BEFORE DELETE ON driving_log_changes BEGIN SELECT RAISE(ABORT, 'Correction history is permanent.'); END;`);
+      db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (18, ?)').run(now);
     }
     const insInt = db.prepare('INSERT OR IGNORE INTO integrations (key, updated_at) VALUES (?, ?)');
     INTEGRATION_KEYS.forEach((k) => insInt.run(k, now));

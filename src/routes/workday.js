@@ -59,6 +59,7 @@ const jobCard = (j, today) => html`<div class="ann-card ${j.job_date === today ?
   ${!j.ack_at ? html`<div class="small"><b>Please acknowledge this assignment.</b></div>` : ''}
   ${j.preDone === false ? html`<a class="btn btn-danger btn-sm" href="/inspections/new?vehicle=${j.vehicle_id}&kind=pre">Start pre-trip inspection for Unit ${j.unit_number}</a>` : j.preDone ? pill('Pre-trip inspection done', 'ok') : ''}
   ${j.equipDone === false ? html` <a class="btn btn-sm" href="/equipment/check/${j.vehicle_id}">Equipment checklist</a>` : ''}
+  ${['driver', 'lead'].includes(j.my_role) && j.job_date === today ? html` <a class="btn btn-sm" href="/driving?job=${j.id}${j.vehicle_id ? `&vehicle=${j.vehicle_id}` : ''}">Start driving</a>` : ''}
 </div>`;
 
 r.get('/my-work', login, (req, res) => {

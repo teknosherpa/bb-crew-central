@@ -2,6 +2,7 @@
 const { html, raw } = require('./util');
 
 const ICONS = {
+  wheel: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M3.5 10.5l6.1 1M14.4 11.5l6.1-1M12 14.5V21"/>',
   home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
   megaphone: '<path d="M3 10v4a1 1 0 0 0 1 1h3l5 4V5L7 9H4a1 1 0 0 0-1 1z"/><path d="M16 8a5 5 0 0 1 0 8"/>',
   users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/>',
@@ -64,6 +65,7 @@ function navItems(user) {
     { href: '/scope-changes', label: 'Scope Changes', icon: 'edit' },
     { href: '/training', label: 'Training Academy', icon: 'book' },
     { href: '/rewards', label: 'Crew Rewards', icon: 'award' },
+    { href: '/driving', label: 'Driving Log', icon: 'wheel' },
     { href: '/fleet', label: 'Vehicles', icon: 'truck' },
     { href: '/maintenance', label: 'Maintenance', icon: 'wrench' },
     { href: '/directory', label: 'Directory', icon: 'users' },
@@ -93,6 +95,7 @@ function navItems(user) {
   if (has('fleet.view') || has('fleet.manage')) admin.push({ href: '/admin/inspections', label: 'Inspections', icon: 'check' });
   if (has('maintenance.manage') || has('fleet.view')) admin.push({ href: '/admin/maintenance', label: 'Maintenance Queue', icon: 'wrench' });
   if (has('fleet.view') || has('fleet.manage')) admin.push({ href: '/admin/equipment', label: 'Equipment', icon: 'box' });
+  if (['fleet.view', 'fleet.manage', 'drivers.view', 'drivers.manage'].some(has)) admin.push({ href: '/admin/driving', label: 'Driving Log', icon: 'wheel' });
   if (has('corrections.review')) admin.push({ href: '/admin/corrections', label: 'Correction Requests', icon: 'edit' });
   if (has('org.manage')) admin.push({ href: '/admin/locations', label: 'Locations & Departments', icon: 'map' });
   if (has('roles.manage')) admin.push({ href: '/admin/roles', label: 'Roles & Permissions', icon: 'shield' });
@@ -111,7 +114,7 @@ const ADMIN_GROUPS = [
   ['Overview', ['/admin', '/admin/launch']],
   ['Employees', ['/admin/employees', '/admin/schedule', '/admin/time-off', '/admin/training', '/admin/rewards', '/admin/discipline', '/admin/corrections']],
   ['Jobs & Safety', ['/admin/incidents', '/admin/scope-changes', '/admin/emergency']],
-  ['Fleet & Equipment', ['/admin/fleet', '/admin/inspections', '/admin/maintenance', '/admin/equipment']],
+  ['Fleet & Equipment', ['/admin/fleet', '/admin/inspections', '/admin/maintenance', '/admin/equipment', '/admin/driving']],
   ['Communication', ['/admin/announcements', '/admin/messages', '/admin/suggestions']],
   ['Company Only', ['/admin/settings', '/admin/locations', '/admin/roles', '/admin/integrations', '/admin/documents', '/admin/forms', '/compliance', '/reports', '/admin/audit-log', '/admin/retention', '/admin/roadmap']],
 ];
@@ -189,7 +192,7 @@ function page(req, { title, body, wide = false }) {
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-192.png">
-<link rel="stylesheet" href="/app.css?v=21">
+<link rel="stylesheet" href="/app.css?v=22">
 <script src="/app.js?v=5" defer></script>
 </head>
 <body class="${user ? 'authed' : 'anon'}">

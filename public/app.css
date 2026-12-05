@@ -465,3 +465,12 @@ tr.dragging .drag-handle{cursor:grabbing}
 .menu-list a .ico { color: var(--blue); } @media (prefers-color-scheme: dark) { .menu-list a .ico { color: var(--lime); } }
 .menu-h { margin: 18px 0 8px; font-size: .8rem; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); }
 .menu-out { margin: 18px 0 8px; }
+/* Driving Log */
+.drive-now { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 12px 14px; border-radius: 12px; background: var(--info-bg); color: var(--info); margin-bottom: 12px; flex-wrap: wrap; }
+.drive-now .btn { flex: none; }
+.drive-live { display: flex; gap: 12px; align-items: center; } .drive-live h2 { margin: 2px 0; }
+.pulse-dot { width: 14px; height: 14px; border-radius: 50%; background: var(--ok); flex: none; animation: drivepulse 1.6s ease-in-out infinite; }
+@keyframes drivepulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(46, 160, 67, .55); } 50% { box-shadow: 0 0 0 8px rgba(46, 160, 67, 0); } }
+@media (prefers-reduced-motion: reduce) { .pulse-dot { animation: none; } }
+.row-warn td, li.row-warn { background: var(--crit-bg); }
+.alert-banner.important { background: var(--info); }

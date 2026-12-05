@@ -89,6 +89,14 @@ Backups run every night. Test a restore from the Launch readiness page at least 
 - Crew Central is not an electronic logging device (ELD) and does not certify regulatory compliance. Confirm legal requirements with your advisors.
 - Reviews and compliments are never invented; demo data is always labeled DEMO.
 
+## Driving Log
+
+Drivers open **Driving Log** (in the menu, or the **Log Driving** tile on Home) and tap **Start driving**. The truck and job are filled in from their job today; they can change them, or pick No job for a yard move or fuel run. They tap **Stop driving** when they park (there's also a Stop button on Home while they're driving). Odometer readings are optional. If someone forgets, they can add a missed drive later; it is marked "Added later".
+
+Management sees everything under **Management → Fleet & Equipment → Driving Log**: who is driving now, daily totals per driver, and every entry with truck and job. Entries are never deleted. Corrections and voids need a reason and keep the original values. The **Driver Hours (Driving Log)** report downloads the same data.
+
+**Limit Warnings** are blank until you set them. Hours-of-service rules count on-duty time as well as driving and have exceptions (such as short-haul), so confirm with the UTC which limits and records apply to BackBreakersNW before relying on them. Warnings never stop anyone from driving and are not used for discipline. Crew Central is not an electronic logging device (ELD).
+
 ## Two-step sign-in (required for Owners and Admins)
 
 - Every Owner and Admin must turn on two-step sign-in under **My Profile** before they can use the rest of Crew Central. They need a free authenticator app such as Google Authenticator or Microsoft Authenticator. The Emergency page always stays reachable.
