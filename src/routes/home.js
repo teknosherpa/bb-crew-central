@@ -84,7 +84,7 @@ r.get('/', login, (req, res) => {
     ['/emergency', 'alert', 'Emergency Resources'],
   ];
   if (u.permissions.has('dashboard.admin')) quick.unshift(['/admin', 'grid', 'Admin Dashboard']);
-  if (u.isOwner || u.role.key === 'admin') quick.unshift(['/admin/tasks', 'check', 'My Tasks']);
+  if (u.isOwner || u.role.key === 'admin' || require('./tasks').openCounts(db, u.id).open) quick.unshift(['/tasks', 'check', 'My Tasks']);
   const bal = require('./rewards').balance(db, u.id);
   const badges = db.prepare('SELECT COUNT(*) c FROM badge_awards WHERE user_id = ?').get(u.id).c;
   const courses = db.prepare('SELECT COUNT(DISTINCT course_id) c FROM training_completions WHERE user_id = ?').get(u.id).c;

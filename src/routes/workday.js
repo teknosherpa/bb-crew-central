@@ -34,6 +34,7 @@ function workday(req) {
   const procAcks = require('./emergency').pendingProcedureAcks(db, u.id);
   const discipline = db.prepare("SELECT id, number, title FROM disciplinary_actions WHERE user_id = ? AND status = 'issued'").all(u.id);
   const tasks = [
+    ...require('./tasks').assignedOpen(db, u.id).map((t) => ({ href: '/tasks', text: `Task: ${t.title}${t.due_date ? ` (due ${fmtDate(t.due_date)})` : ''}` })),
     ...db.prepare("SELECT id, number, issue FROM corrective_actions WHERE responsible_id = ? AND status NOT IN ('Completed','Verified','Closed','Awaiting Verification')").all(u.id).map((a) => ({ href: `/compliance/corrective/${a.id}`, text: `Corrective action ${a.number}: ${a.issue}` })),
     ...db.prepare("SELECT t.case_id, t.description, c.number FROM audit_case_tasks t JOIN audit_cases c ON c.id = t.case_id WHERE t.assigned_to = ? AND t.status = 'Requested' AND c.status <> 'Closed'").all(u.id).map((t) => ({ href: `/compliance/audits/${t.case_id}`, text: `Find records for ${t.number}: ${t.description}` })),
     ...db.prepare("SELECT id, number, title FROM feedback_items WHERE assigned_to = ? AND status NOT IN ('Implemented','Closed')").all(u.id).map((f) => ({ href: `/admin/suggestions/${f.id}`, text: `Follow up on ${f.number}: ${f.title}` })),
@@ -47,7 +48,8 @@ function attentionCount(db, uid) {
   return db.prepare(`SELECT
     (SELECT COUNT(*) FROM job_crew c JOIN jobs j ON j.id = c.job_id WHERE c.user_id = ? AND c.removed_at IS NULL AND c.ack_at IS NULL AND j.status = 'scheduled' AND j.job_date >= ?)
     + (SELECT COUNT(*) FROM document_recipients rc JOIN documents d ON d.id = rc.document_id WHERE rc.user_id = ? AND d.status = 'active' AND d.requires_ack = 1 AND NOT EXISTS (SELECT 1 FROM document_acks k WHERE k.document_id = d.id AND k.user_id = rc.user_id AND k.version = d.ack_version))
-    + (SELECT COUNT(*) FROM disciplinary_actions WHERE user_id = ? AND status = 'issued') n`).get(uid, today, uid, uid).n;
+    + (SELECT COUNT(*) FROM disciplinary_actions WHERE user_id = ? AND status = 'issued')
+    + (SELECT COUNT(*) FROM admin_tasks WHERE user_id = ? AND done_at IS NULL AND assigned_by <> user_id) n`).get(uid, today, uid, uid, uid).n;
 }
 
 const jobCard = (j, today) => html`<div class="ann-card ${j.job_date === today ? 'prio-important' : ''}">

@@ -149,7 +149,7 @@ r.get('/admin', perm('dashboard.admin'), (req, res) => {
     title: 'Admin Dashboard', wide: true,
     body: html`<div class="page-head"><div><div class="muted small">${fmtDate(new Date().toISOString())}</div><h1>Owner & Administrator Dashboard</h1></div>
       <div class="btn-row">
-        ${(() => { const T = require('./tasks'); if (!(req.user.isOwner || req.user.role.key === 'admin')) return ''; const c = T.openCounts(db, req.user.id); return html`<a class="btn" href="/admin/tasks">My Tasks${c.open ? ` (${c.open}${c.overdue ? `, ${c.overdue} overdue` : ''})` : ''}</a>`; })()}
+        ${(() => { const T = require('./tasks'); if (!(req.user.isOwner || req.user.role.key === 'admin')) return ''; const c = T.openCounts(db, req.user.id); return html`<a class="btn" href="/tasks">My Tasks${c.open ? ` (${c.open}${c.overdue ? `, ${c.overdue} overdue` : ''})` : ''}</a>`; })()}
         ${req.user.permissions.has('reports.view') ? html`<a class="btn btn-primary" href="/reports/company-summary">Generate Company Report</a><a class="btn" href="/reports">Reports & Downloads</a>` : ''}
         ${req.user.permissions.has('announcements.manage') ? html`<a class="btn" href="/admin/announcements/new">New announcement</a>` : ''}
         ${seeComp || P('audits.manage') ? html`<a class="btn" href="/compliance">UTC Audit &amp; Compliance Center</a>` : ''}

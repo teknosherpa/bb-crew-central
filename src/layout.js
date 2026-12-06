@@ -54,6 +54,7 @@ function navItems(user) {
   const main = [
     { href: '/', label: 'Home', icon: 'home' },
     { href: '/my-work', label: 'My Work', icon: 'check' },
+    { href: '/tasks', label: 'My Tasks', icon: 'check' },
     { href: '/announcements', label: 'Announcements', icon: 'megaphone' },
     { href: '/messages', label: 'Messages', icon: 'chat' },
     { href: '/forms', label: 'Forms & Checklists', icon: 'check' },
@@ -76,7 +77,6 @@ function navItems(user) {
   ];
   const admin = [];
   if (has('dashboard.admin')) admin.push({ href: '/admin', label: 'Admin Dashboard', icon: 'grid' });
-  if (user.isOwner || (user.role && user.role.key === 'admin')) admin.push({ href: '/admin/tasks', label: 'My Tasks', icon: 'check' });
   if (has('employees.view') || has('team.view')) admin.push({ href: '/admin/employees', label: has('employees.view') ? 'Employees' : 'My Team', icon: 'id' });
   if (has('announcements.manage')) admin.push({ href: '/admin/announcements', label: 'Manage Announcements', icon: 'megaphone' });
   if (has('documents.manage') || has('documents.regulatory')) admin.push({ href: '/admin/documents', label: 'Document Library', icon: 'file' });
@@ -112,7 +112,7 @@ function navItems(user) {
 
 // Management menu groups (Kris, 2026-12-02). Pages not listed here fall into "Other".
 const ADMIN_GROUPS = [
-  ['Overview', ['/admin', '/admin/tasks', '/admin/launch']],
+  ['Overview', ['/admin', '/admin/launch']],
   ['Employees', ['/admin/employees', '/admin/schedule', '/admin/time-off', '/admin/training', '/admin/rewards', '/admin/discipline', '/admin/corrections']],
   ['Jobs & Safety', ['/admin/incidents', '/admin/scope-changes', '/admin/emergency']],
   ['Fleet & Equipment', ['/admin/fleet', '/admin/inspections', '/admin/maintenance', '/admin/equipment', '/admin/driving']],

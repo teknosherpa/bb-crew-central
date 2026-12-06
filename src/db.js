@@ -1921,6 +1921,11 @@ BEGIN SELECT RAISE(ABORT, 'status history is immutable'); END;`);
       CREATE INDEX IF NOT EXISTS idx_admin_tasks_user ON admin_tasks(user_id, done_at);`);
       db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (20, ?)').run(now);
     }
+    if (!db.prepare('SELECT 1 FROM schema_migrations WHERE version = 21').get()) {
+      // Owners and Admins can assign tasks to other people (Kris, 2026-12-05).
+      db.exec('ALTER TABLE admin_tasks ADD COLUMN assigned_by INTEGER REFERENCES users(id); ALTER TABLE admin_tasks ADD COLUMN done_by INTEGER REFERENCES users(id); UPDATE admin_tasks SET assigned_by = user_id WHERE assigned_by IS NULL; CREATE INDEX IF NOT EXISTS idx_admin_tasks_by ON admin_tasks(assigned_by, done_at);');
+      db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (21, ?)').run(now);
+    }
     const insInt = db.prepare('INSERT OR IGNORE INTO integrations (key, updated_at) VALUES (?, ?)');
     INTEGRATION_KEYS.forEach((k) => insInt.run(k, now));
     db.exec('CREATE INDEX IF NOT EXISTS idx_docs_vehicle ON documents(vehicle_id)');
