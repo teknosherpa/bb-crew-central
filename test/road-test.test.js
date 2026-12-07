@@ -48,3 +48,30 @@ test('the examiner completes and signs the road test; it is filed in the DQ file
     assert.equal(t.db.prepare('SELECT status FROM dq_records WHERE id = ?').get(rec.id).status, 'superseded');
   } finally { await t.stop(); }
 });
+
+test('the road test examination is rated, signed and filed; a pass leads to the certificate', async () => {
+  const t = await startApp();
+  try {
+    const crewId = userId(t.db, 'crew'); const now = new Date().toISOString();
+    t.db.prepare("INSERT OR IGNORE INTO driver_profiles (user_id, status, updated_at, created_at) VALUES (?, 'pending', ?, ?)").run(crewId, now, now);
+    const owner = await as(t.base, 'owner');
+    assert.match((await owner.get(`/compliance/drivers/${crewId}`)).text, /road-exam">Road Test Examination/);
+    assert.match((await owner.get(`/compliance/drivers/${crewId}/road-exam`)).text, /Rating of Performance/);
+    const rates = Object.fromEntries(['pretrip', 'operation', 'controls', 'traffic', 'turning', 'braking', 'backing'].map((k) => [`r_${k}`, 'S']));
+    const good = { last_name: 'Crew', first_name: 'Demo', ...rates, r_coupling: 'NA', r_other: 'NA', power_unit: '26 ft box truck', test_date: pacificToday(), result: 'passed', examiner: 'Kris Owner', certify: '1', signature: png() };
+    assert.equal((await owner.post(`/compliance/drivers/${crewId}/road-exam`, { ...good, r_backing: '' })).status, 400, 'every item rated');
+    assert.equal((await owner.post(`/compliance/drivers/${crewId}/road-exam`, { ...good, signature: '' })).status, 400, 'signature required');
+    const r = await owner.post(`/compliance/drivers/${crewId}/road-exam`, good);
+    assert.equal(r.status, 302); assert.match(r.location, /\/road-test\?test_date=/);
+    assert.match((await owner.get(r.location)).text, /value="26 ft box truck"/);
+    const rec = t.db.prepare("SELECT r.* FROM dq_records r JOIN dq_item_types t ON t.id = r.item_type_id WHERE r.user_id = ? AND t.name = ?").get(crewId, "Driver's road test examination");
+    assert.ok(rec); assert.match(rec.reference, /passed/);
+    assert.equal(t.db.prepare("SELECT mime FROM files WHERE entity_type = 'dq_record' AND entity_id = ?").get(rec.id).mime, 'application/pdf');
+    const fail = await owner.post(`/compliance/drivers/${crewId}/road-exam`, { ...good, result: 'failed', r_backing: 'U', remarks: 'Practice backing' });
+    assert.equal(fail.location, `/compliance/drivers/${crewId}`);
+    const crew = await as(t.base, 'crew');
+    assert.equal((await crew.get(`/compliance/drivers/${crewId}/road-exam`)).status, 403);
+    const fid = t.db.prepare("SELECT id FROM files WHERE entity_type = 'dq_record' AND entity_id = ?").get(rec.id).id;
+    assert.equal((await crew.get(`/files/${fid}`)).status, 403, 'the examination stays in the restricted file');
+  } finally { await t.stop(); }
+});

@@ -97,9 +97,11 @@ Management sees everything under **Management → Fleet & Equipment → Driving 
 
 **Limit Warnings** are blank until you set them. Hours-of-service rules count on-duty time as well as driving and have exceptions (such as short-haul), so confirm with the UTC which limits and records apply to BackBreakersNW before relying on them. Warnings never stop anyone from driving and are not used for discipline. Crew Central is not an electronic logging device (ELD).
 
-## Certificate of Driver's Road Test
+## Driver's Road Test Examination and Certificate
 
-Open the driver's file (Management → Company Only → Audit & Compliance → Driver qualification → the driver) and tap **Road Test Certificate**. The form follows the WA UTC "Certificate of Driver's Road Test" (49 CFR 391.31). Fill it in only when the driver passed, sign with your finger or mouse, and tap **Sign and save to driver file**. Crew Central makes a PDF, files it as a "Road test or driving evaluation" record, and sends the driver a copy. Only the last 4 digits of the Social Security Number are kept. A new certificate replaces the old one as "superseded"; nothing is deleted.
+On the driver's file, tap **Road Test Examination** to rate each part of the road test (WA UTC form, page 75), sign it and save it to the driver file. It is filed whether or not the driver passed. If they passed, you go straight to the certificate with the date and truck filled in.
+
+For the certificate on its own, open the driver's file (Management → Company Only → Audit & Compliance → Driver qualification → the driver) and tap **Road Test Certificate**. The form follows the WA UTC "Certificate of Driver's Road Test" (49 CFR 391.31). Fill it in only when the driver passed, sign with your finger or mouse, and tap **Sign and save to driver file**. Crew Central makes a PDF, files it as a "Road test or driving evaluation" record, and sends the driver a copy. Only the last 4 digits of the Social Security Number are kept. A new certificate replaces the old one as "superseded"; nothing is deleted.
 
 ## Two-step sign-in (required for Owners and Admins)
 

@@ -123,7 +123,7 @@ r.get('/compliance/drivers/:uid', perm(...VIEW), (req, res, next) => {
   const items = db.prepare("SELECT id, name, has_expiry FROM dq_item_types WHERE status = 'active' ORDER BY sort, id").all();
   res.page({
     title: `Driver file: ${displayName(u)}`, wide: true,
-    body: html`${head(req, 'drivers', `Driver file: ${displayName(u)}`, html`${manage ? html`<a class="btn btn-primary" href="/compliance/drivers/${u.id}/road-test">Road Test Certificate</a><a class="btn" href="/compliance/drivers/${u.id}/file">Download driver file (ZIP)</a>` : ''}<a class="btn btn-quiet" href="/compliance/drivers">All drivers</a>`)}
+    body: html`${head(req, 'drivers', `Driver file: ${displayName(u)}`, html`${manage ? html`<a class="btn btn-primary" href="/compliance/drivers/${u.id}/road-exam">Road Test Examination</a><a class="btn" href="/compliance/drivers/${u.id}/road-test">Road Test Certificate</a><a class="btn" href="/compliance/drivers/${u.id}/file">Download driver file (ZIP)</a>` : ''}<a class="btn btn-quiet" href="/compliance/drivers">All drivers</a>`)}
     ${C.holdBanner(db, { employee: u.id, category: 'driver_qualification' })}
     <div class="cols">
       <section class="card"><h2>Authorization</h2>
