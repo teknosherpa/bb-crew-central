@@ -97,6 +97,10 @@ Management sees everything under **Management → Fleet & Equipment → Driving 
 
 **Limit Warnings** are blank until you set them. Hours-of-service rules count on-duty time as well as driving and have exceptions (such as short-haul), so confirm with the UTC which limits and records apply to BackBreakersNW before relying on them. Warnings never stop anyone from driving and are not used for discipline. Crew Central is not an electronic logging device (ELD).
 
+## Certificate of Driver's Road Test
+
+Open the driver's file (Management → Company Only → Audit & Compliance → Driver qualification → the driver) and tap **Road Test Certificate**. The form follows the WA UTC "Certificate of Driver's Road Test" (49 CFR 391.31). Fill it in only when the driver passed, sign with your finger or mouse, and tap **Sign and save to driver file**. Crew Central makes a PDF, files it as a "Road test or driving evaluation" record, and sends the driver a copy. Only the last 4 digits of the Social Security Number are kept. A new certificate replaces the old one as "superseded"; nothing is deleted.
+
 ## Two-step sign-in (required for Owners and Admins)
 
 - Every Owner and Admin must turn on two-step sign-in under **My Profile** before they can use the rest of Crew Central. They need a free authenticator app such as Google Authenticator or Microsoft Authenticator. The Emergency page always stays reachable.

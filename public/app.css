@@ -497,3 +497,10 @@ tr.dragging .drag-handle{cursor:grabbing}
 .task-overdue .task-tick { border-color: var(--crit); }
 .task-notes { margin-top: 4px; }
 a.task-due { text-decoration: none; background: var(--crit-bg); color: var(--crit); }
+/* Signature pad */
+.sig-wrap { position: relative; }
+.sig-pad { width: 100%; max-width: 600px; height: auto; aspect-ratio: 10 / 3; border: 2px dashed var(--border); border-radius: 10px; background: #fff; touch-action: none; display: block; cursor: crosshair; }
+.sig-pad.sig-missing { border-color: var(--crit); }
+.sig-clear { position: absolute; top: 6px; right: 6px; }
+@media (min-width: 640px) { .sig-clear { right: auto; left: calc(min(100%, 600px) - 78px); } }
+.road-test h2 { margin-top: 8px; }

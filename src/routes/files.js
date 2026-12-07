@@ -88,7 +88,7 @@ function canSee(req, f) {
     if (db.prepare('SELECT 1 FROM channel_members WHERE channel_id = ? AND user_id = ? AND removed_at IS NULL').get(m.channel_id, u.id)) return true;
     return (u.permissions.has('messages.manage') && m.kind !== 'direct') || u.permissions.has('messages.export');
   }
-  if (f.purpose === 'dq_record') return u.permissions.has('drivers.view') || u.permissions.has('drivers.manage');
+  if (f.purpose === 'dq_record') return u.permissions.has('drivers.view') || u.permissions.has('drivers.manage') || !!db.prepare("SELECT 1 FROM dq_records r JOIN dq_item_types t ON t.id = r.item_type_id WHERE r.id = ? AND r.user_id = ? AND t.name = 'Road test or driving evaluation' AND r.reference = 'Certificate of Driver''s Road Test'").get(f.entity_id, u.id);
   if (f.purpose === 'corrective_evidence') return u.permissions.has('compliance.view') || u.permissions.has('compliance.manage');
   if (f.purpose === 'audit_case_doc' || f.purpose === 'audit_package') return u.permissions.has('audits.manage');
   if (f.purpose === 'feedback_attachment') {

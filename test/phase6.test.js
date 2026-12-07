@@ -111,7 +111,7 @@ test('driver file: authorization with open concerns needs review, gaps, exceptio
   // driver file ZIP
   const zip = await admin.get(`/compliance/drivers/${uid}/file?purpose=TEST%20internal%20audit`);
   assert.equal(zip.status, 200); assert.equal(zip.buf.slice(0, 2).toString(), 'PK');
-  // the crew member cannot open the license copy
+  // the crew member cannot open the license copy (only their own road test certificate, which they must be given)
   const fid = t.db.prepare("SELECT id FROM files WHERE purpose = 'dq_record' LIMIT 1").get().id;
   assert.equal((await (await as(t.base, 'crew')).get(`/files/${fid}`)).status, 403);
 });

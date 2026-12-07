@@ -132,6 +132,7 @@ function createApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..'
   app.use(require('./routes/messages'));
   app.use(require('./routes/rewards'));
   app.use(require('./routes/compliance'));
+  app.use(require('./routes/roadtest'));
   app.use(require('./routes/drivers'));
   app.use(require('./routes/driving'));
   app.use(require('./routes/tasks'));

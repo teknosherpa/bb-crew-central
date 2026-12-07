@@ -193,8 +193,8 @@ function page(req, { title, body, wide = false }) {
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-192.png">
-<link rel="stylesheet" href="/app.css?v=26">
-<script src="/app.js?v=6" defer></script>
+<link rel="stylesheet" href="/app.css?v=27">
+<script src="/app.js?v=7" defer></script>
 </head>
 <body class="${user ? 'authed' : 'anon'}">
 ${shell}

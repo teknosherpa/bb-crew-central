@@ -208,4 +208,24 @@
       if (t) { e.preventDefault(); act(ta, t); }
     });
   });
+  // Signature pad: draw with a finger or mouse; the drawing is saved as a PNG in the hidden field named by data-sign.
+  document.querySelectorAll('canvas[data-sign]').forEach(function (cv) {
+    const out = document.getElementById(cv.getAttribute('data-sign')); if (!out) return;
+    const ctx = cv.getContext('2d'); let drawing = false; let marks = 0;
+    function reset() { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#111'; marks = 0; out.value = ''; }
+    function pos(e) { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; }
+    reset();
+    cv.addEventListener('pointerdown', function (e) { e.preventDefault(); drawing = true; cv.setPointerCapture(e.pointerId); const p = pos(e); ctx.beginPath(); ctx.moveTo(p[0], p[1]); });
+    cv.addEventListener('pointermove', function (e) { if (!drawing) return; e.preventDefault(); const p = pos(e); ctx.lineTo(p[0], p[1]); ctx.stroke(); marks += 1; });
+    function end() { if (!drawing) return; drawing = false; if (marks > 5) { out.value = cv.toDataURL('image/png'); cv.classList.remove('sig-missing'); } }
+    cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end); cv.addEventListener('pointerleave', end);
+    const clr = document.querySelector('[data-sign-clear="' + cv.getAttribute('data-sign') + '"]');
+    if (clr) clr.addEventListener('click', function (e) { e.preventDefault(); reset(); });
+    const form = cv.closest('form');
+    if (form) form.addEventListener('submit', function (e) { if (!out.value) { e.preventDefault(); e.stopImmediatePropagation(); cv.classList.add('sig-missing'); cv.scrollIntoView({ block: 'center' }); const b = form.querySelector('[data-once]'); if (b) b.disabled = false; } }, true);
+  });
+  // Choosing a truck on the road test form fills in the power unit type when it's empty.
+  document.querySelectorAll('select[data-fill-unit]').forEach(function (sel) {
+    sel.addEventListener('change', function () { const f = sel.form && sel.form.querySelector('[name="power_unit"]'); const o = sel.options[sel.selectedIndex]; if (f && !f.value && sel.value) f.value = o.text.replace(/^Unit [^·]*·\s*/, ''); });
+  });
 })();
