@@ -138,7 +138,7 @@ const REPORTS = [
     run({ db, f }) {
       const { sql, params } = empWhere({ ...f, status: 'active' });
       const rows = db.prepare(`${EMP_SELECT}${sql} ORDER BY u.legal_name`).all(...params).map((u) => ({
-        ...empRow(u), phone: u.directory_show_phone ? u.phone : '(not shared)', email: u.directory_show_email ? u.email : '(not shared)',
+        ...empRow(u), phone: u.directory_show_phone || (db.prepare("SELECT value FROM settings WHERE key = 'directory_phones_all'").get() || { value: '1' }).value !== '0' ? (u.phone || '') : '(not shared)', email: u.directory_show_email ? u.email : '(not shared)',
       }));
       return { columns: [{ key: 'name', label: 'Name', w: 1.5 }, { key: 'job_title', label: 'Position' }, { key: 'department_name', label: 'Department' },
         { key: 'location_name', label: 'Location' }, { key: 'phone', label: 'Phone' }, { key: 'email', label: 'Email', w: 1.5 }], rows };

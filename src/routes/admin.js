@@ -440,6 +440,11 @@ r.get('/admin/settings', perm('settings.manage'), (req, res) => {
         <label class="check"><input type="checkbox" name="show_employee_numbers" value="1" ${s.show_employee_numbers !== '0' ? 'checked' : ''}> Show employee numbers on screens</label>
         <p class="small muted">When this is off, employee numbers are hidden everywhere people look (lists, profiles, choosers). They are still kept on each record and in downloaded reports and record packages, which need a unique ID. Owners can change a person's number on their employee record.</p>
         <div><button class="btn">Save</button></div></form></section>` : ''}
+    ${req.user.isOwner ? html`<section class="card stack"><h2>Employee Directory</h2>
+      <form method="post" action="/admin/settings/directory-phones" class="stack">${csrfField(req)}
+        <label class="check"><input type="checkbox" name="directory_phones_all" value="1" ${s.directory_phones_all !== '0' ? 'checked' : ''}> Show every employee's phone number in the Employee Directory</label>
+        <p class="small muted">When this is off, a phone number is shown only if that employee chose to share it under My Profile. Email addresses always follow each employee's own choice.</p>
+        <div><button class="btn">Save</button></div></form></section>` : ''}
     ${req.user.isOwner ? html`<section class="card stack"><h2>Testing Phase</h2>
       <form method="post" action="/admin/settings/employee-delete" class="stack">${csrfField(req)}
         <label class="check"><input type="checkbox" name="allow_employee_delete" value="1" ${s.allow_employee_delete === '1' ? 'checked' : ''}> Let Owners permanently delete employees</label>
@@ -530,6 +535,17 @@ r.post('/admin/settings/employee-numbers', perm('settings.manage'), (req, res, n
     audit.log(req, 'settings.changed', { entityType: 'settings', before: { show_employee_numbers: before }, after: { show_employee_numbers: v } });
   }
   res.flash('ok', v === '1' ? 'Employee numbers are shown.' : 'Employee numbers are hidden on screens.');
+  res.redirect('/admin/settings');
+});
+r.post('/admin/settings/directory-phones', perm('settings.manage'), (req, res, next) => {
+  const { db, audit, settings } = req.app.locals;
+  if (!req.user.isOwner) return next(new HttpError(403, 'Owner only.'));
+  const before = settings().directory_phones_all; const v = req.body.directory_phones_all ? '1' : '0';
+  if (v !== before) {
+    db.prepare('INSERT INTO settings (key, value, updated_at, updated_by) VALUES (?,?,?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by').run('directory_phones_all', v, nowIso(), req.user.id);
+    audit.log(req, 'settings.changed', { entityType: 'settings', before: { directory_phones_all: before }, after: { directory_phones_all: v } });
+  }
+  res.flash('ok', v === '1' ? 'Every phone number now shows in the directory.' : 'The directory shows only phone numbers employees chose to share.');
   res.redirect('/admin/settings');
 });
 r.post('/admin/settings/employee-delete', perm('settings.manage'), (req, res, next) => {

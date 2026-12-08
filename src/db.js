@@ -1612,6 +1612,8 @@ const DEFAULT_SETTINGS = {
   sm_auto_sync: '1',
   allow_employee_delete: '1',
   show_employee_numbers: '1',
+  // Kris, 2026-12-07: show every employee's phone number in the Employee Directory (Owner can turn off).
+  directory_phones_all: '1',
   invite_message: '',
   require_mfa_admins: '1',
   company_address: '',

@@ -53,8 +53,11 @@ test('crew can use their own pages', async () => {
 test('employee directory shows only approved information', async () => {
   const lead = userId(t.db, 'lead');
   t.db.prepare("UPDATE users SET phone = '360-555-0199', emergency_name = 'Secret Contact', emergency_phone = '360-555-0111', directory_show_phone = 0 WHERE id = ?").run(lead);
+  // Phone numbers follow each employee's choice only when the Owner has turned off "show every phone number".
+  t.db.prepare("INSERT INTO settings (key, value) VALUES ('directory_phones_all', '0') ON CONFLICT(key) DO UPDATE SET value = '0'").run();
   const c = await as(t.base, 'crew');
   const r = await c.get('/directory');
+  t.db.prepare("UPDATE settings SET value = '1' WHERE key = 'directory_phones_all'").run();
   assert.equal(r.status, 200);
   assert.ok(r.text.includes('DEMO Crew Lead'.split(' ')[0]));
   assert.ok(!r.text.includes('360-555-0199'), 'hidden phone must not appear');

@@ -212,8 +212,9 @@ r.get('/directory', login, (req, res) => {
   if (loc) { w.push('(u.primary_location_id = ? OR u.id IN (SELECT user_id FROM user_locations WHERE location_id = ?))'); p.push(loc, loc); }
   if (dept) { w.push('(u.primary_department_id = ? OR u.id IN (SELECT user_id FROM user_departments WHERE department_id = ?))'); p.push(dept, dept); }
   // Only approved columns are selected — private fields never leave the database for this page.
+  const allPhones = req.app.locals.settings().directory_phones_all !== '0' ? 1 : 0;
   const people = db.prepare(`SELECT u.id, u.legal_name, u.preferred_name, u.job_title, u.photo_file_id, u.is_demo,
-      CASE WHEN u.directory_show_phone = 1 THEN u.phone END phone, CASE WHEN u.directory_show_email = 1 THEN u.email END email,
+      CASE WHEN u.directory_show_phone = 1 OR ${allPhones} = 1 THEN u.phone END phone, CASE WHEN u.directory_show_email = 1 THEN u.email END email,
       l.name location_name, d.name department_name
     FROM users u LEFT JOIN locations l ON l.id = u.primary_location_id LEFT JOIN departments d ON d.id = u.primary_department_id
     WHERE ${w.join(' AND ')} ORDER BY COALESCE(u.preferred_name, u.legal_name)`).all(...p);
@@ -298,7 +299,7 @@ ${(() => { const D = require('./discipline'); const recs = D.myRecords(req.app.l
   <h2>Privacy Choices</h2>
   <form method="post" action="/profile/privacy" class="stack">
     ${csrfField(req)}
-    <label class="check"><input type="checkbox" name="directory_show_phone" value="1" ${u.directory_show_phone ? 'checked' : ''}> Show my phone number in the employee directory</label>
+    ${req.app.locals.settings().directory_phones_all !== '0' ? html`<p class="small muted">Your phone number is shown in the employee directory (company setting).</p>` : html`<label class="check"><input type="checkbox" name="directory_show_phone" value="1" ${u.directory_show_phone ? 'checked' : ''}> Show my phone number in the employee directory</label>`}
     <label class="check"><input type="checkbox" name="directory_show_email" value="1" ${u.directory_show_email ? 'checked' : ''}> Show my email in the employee directory</label>
     <label class="check"><input type="checkbox" name="share_anniversary" value="1" ${u.share_anniversary ? 'checked' : ''}> Celebrate my work anniversary on the dashboard</label>
     <label class="check"><input type="checkbox" name="share_birthday" value="1" ${u.share_birthday ? 'checked' : ''}> Celebrate my birthday on the dashboard</label>
