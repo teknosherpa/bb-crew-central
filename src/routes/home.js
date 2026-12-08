@@ -1,6 +1,6 @@
 'use strict';
 const express = require('express');
-const { plain, html, str, nowIso, fmtDate, fmtDateTime, longPacificDate, pacificToday, firstName, displayName, HttpError } = require('../util');
+const { fmtPhone, plain, html, str, nowIso, fmtDate, fmtDateTime, longPacificDate, pacificToday, firstName, displayName, HttpError } = require('../util');
 const { empNo } = require('../util');
 const { csrfField, options, field, priorityPill, statusPill, empty, avatar, pill } = require('../ui');
 const { icon } = require('../layout');
@@ -378,6 +378,7 @@ r.post('/profile/details', login, (req, res, next) => {
   const { db, audit } = req.app.locals;
   const u = req.user; const b = req.body;
   const f = { preferred_name: str(b.preferred_name, 60) || null, phone: str(b.phone, 40), emergency_name: str(b.emergency_name, 120), emergency_relation: str(b.emergency_relation, 60) || null, emergency_phone: str(b.emergency_phone, 40) };
+  f.phone = fmtPhone(f.phone); f.emergency_phone = fmtPhone(f.emergency_phone);
   if (!f.phone || !phoneOk(f.phone)) return next(new HttpError(400, 'Please enter your mobile phone number.'));
   if (!f.emergency_name) return next(new HttpError(400, 'Please enter the name of your emergency contact.'));
   if (!f.emergency_phone || !phoneOk(f.emergency_phone)) return next(new HttpError(400, 'Please enter your emergency contact\'s phone number.'));

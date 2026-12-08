@@ -3,7 +3,7 @@
 // procedure guides with versions and acknowledgments, an offline copy, and safety status check-ins.
 // No location tracking of any kind.
 const express = require('express');
-const { rich, html, str, nowIso, fmtDate, fmtDateTime, displayName, HttpError } = require('../util');
+const { fmtPhone, rich, html, str, nowIso, fmtDate, fmtDateTime, displayName, HttpError } = require('../util');
 const { csrfField, options, field, empty, pill, confirmAttr, archivedSection } = require('../ui');
 const { icon } = require('../layout');
 const ops = require('../ops');
@@ -153,8 +153,8 @@ function contactForm(req, db, c) {
 }
 function readContact(db, b) {
   const name = str(b.name, 120); if (!name) throw new HttpError(400, 'Enter a name.');
-  const phone = str(b.phone, 40) || null; if (phone && !/\d{3}/.test(phone)) throw new HttpError(400, 'The phone number is not valid.');
-  return { name, category: CONTACT_CATEGORIES.includes(b.category) ? b.category : 'Other company contact', phone, alt_phone: str(b.alt_phone, 40) || null, notes: str(b.notes, 300) || null,
+  const phone = fmtPhone(str(b.phone, 40)) || null; if (phone && !/\d{3}/.test(phone)) throw new HttpError(400, 'The phone number is not valid.');
+  return { name, category: CONTACT_CATEGORIES.includes(b.category) ? b.category : 'Other company contact', phone, alt_phone: fmtPhone(str(b.alt_phone, 40)) || null, notes: str(b.notes, 300) || null,
     location_id: Number(b.location_id) && db.prepare('SELECT 1 FROM locations WHERE id = ?').get(Number(b.location_id)) ? Number(b.location_id) : null, sort: Number(b.sort) || 0, status: b.archived ? 'archived' : 'active' };
 }
 r.post('/admin/emergency/contacts', perm('emergency.manage'), (req, res, next) => {

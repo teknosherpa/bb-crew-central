@@ -1,6 +1,6 @@
 'use strict';
 const express = require('express');
-const { rich, html, str, nowIso, fmtDate, fmtDateTime, toArray, isEmail, isYmd, displayName, pacificToday, HttpError } = require('../util');
+const { fmtPhone, rich, html, str, nowIso, fmtDate, fmtDateTime, toArray, isEmail, isYmd, displayName, pacificToday, HttpError } = require('../util');
 const { empNo } = require('../util');
 const { csrfField, options, field, statusPill, empty, avatar, confirmAttr } = require('../ui');
 const { diff } = require('../audit');
@@ -133,6 +133,7 @@ function readEmp(req) {
   const b = req.body;
   const out = {};
   for (const k of PROFILE_FIELDS) out[k] = str(b[k], k === 'responsibilities' ? 1000 : 300) || null;
+  out.phone = fmtPhone(out.phone); out.emergency_phone = fmtPhone(out.emergency_phone);
   if (!out.legal_name) throw new HttpError(400, 'Full legal name is required.');
   if (!out.email || !isEmail(out.email)) throw new HttpError(400, 'A valid email address is required.');
   out.email = out.email.toLowerCase();

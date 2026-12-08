@@ -64,7 +64,7 @@ async function syncCrew(db) {
     for (const c of list) {
       if (!c || !c.id) continue;
       const prev = db.prepare('SELECT * FROM sm_crew_members WHERE sm_id = ?').get(c.id);
-      const fields = [String(c.name || '').slice(0, 120), c.email ? String(c.email).slice(0, 200) : null, c.mobile ? String(c.mobile).slice(0, 40) : null, c.branch && c.branch.name ? String(c.branch.name).slice(0, 120) : null, c.role && c.role.name ? String(c.role.name).slice(0, 80) : null, c.status ? String(c.status).slice(0, 20) : null];
+      const fields = [String(c.name || '').slice(0, 120), c.email ? String(c.email).slice(0, 200) : null, c.mobile ? require('./util').fmtPhone(String(c.mobile).slice(0, 40)) : null, c.branch && c.branch.name ? String(c.branch.name).slice(0, 120) : null, c.role && c.role.name ? String(c.role.name).slice(0, 80) : null, c.status ? String(c.status).slice(0, 20) : null];
       if (prev) db.prepare('UPDATE sm_crew_members SET name = ?, email = ?, phone = ?, branch = ?, role = ?, status = ?, last_seen_at = ? WHERE sm_id = ?').run(...fields, now, c.id);
       else db.prepare('INSERT INTO sm_crew_members (sm_id, name, email, phone, branch, role, status, first_seen_at, last_seen_at) VALUES (?,?,?,?,?,?,?,?,?)').run(c.id, ...fields, now, now);
       const row = db.prepare('SELECT * FROM sm_crew_members WHERE sm_id = ?').get(c.id);

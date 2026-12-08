@@ -160,8 +160,22 @@ function rich(text) {
 // The same text without the formatting marks, for emails, notifications, snippets and search.
 const plain = (text) => String(text ?? '').replace(/\*\*(.+?)\*\*/g, '$1').replace(/__(.+?)__/g, '$1').replace(/(^|[^*\w])\*(?=[^\s*])(.+?)\*(?![*\w])/g, '$1$2');
 
+// Phone numbers as XXX-XXX-XXXX (Kris, 2026-12-07). An 11-digit number starting with 1 drops the 1. An extension
+// ("x12" or "ext 12") is kept. Anything else (short codes like 911, international numbers) is left as typed.
+function fmtPhone(v) {
+  if (v === null || v === undefined) return v;
+  const s = String(v).trim(); if (!s) return s;
+  const m = s.match(/^(.*?)(?:\s*(?:,|;)?\s*(?:ext\.?|extension|x|#)\s*(\d{1,6}))?$/i);
+  const main = m ? m[1] : s; const ext = m && m[2] ? ` ext. ${m[2]}` : '';
+  if (/[a-wyz]/i.test(main)) return s;
+  let d = main.replace(/\D/g, '');
+  if (d.length === 11 && d[0] === '1') d = d.slice(1);
+  if (d.length !== 10) return s;
+  return `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}${ext}`;
+}
+
 module.exports = {
-  rich, plain,
+  rich, plain, fmtPhone,
   setShowEmpNo, empNo,
   html, raw, esc, Safe, TZ, nowIso, fmtDateTime, fmtDate, pacificToday, longPacificDate,
   pacificLocalToUtc, utcToPacificLocal, pacificDayStartUtc, pacificDayEndUtc,

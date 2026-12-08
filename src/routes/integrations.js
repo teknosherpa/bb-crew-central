@@ -3,7 +3,7 @@
 // connection, permanent sync/import/export history, SmartMoving document references on jobs, and the private
 // calendar feed each employee can add to Google Calendar. Nothing is simulated and nothing turns on by itself.
 const express = require('express');
-const { rich, html, str, isEmail, nowIso, fmtDate, fmtDateTime, displayName, pacificToday, pacificLocalToUtc, HttpError } = require('../util');
+const { fmtPhone, rich, html, str, isEmail, nowIso, fmtDate, fmtDateTime, displayName, pacificToday, pacificLocalToUtc, HttpError } = require('../util');
 const { empNo } = require('../util');
 const { csrfField, options, field, empty, pill, confirmAttr } = require('../ui');
 const I = require('../integrations');
@@ -295,7 +295,7 @@ r.post('/admin/integrations/smartmoving/crew/add', perm('employees.manage'), VIE
     if (!role) { problems.push(`${c.name}: you cannot assign that permission level.`); continue; }
     const name = str(c.name, 120);
     if (!name) { problems.push('A selected person has no name in SmartMoving.'); continue; }
-    const f = { legal_name: name, email: em, phone: str(c.phone, 40) || null, job_title: str(c.role, 80) || null, primary_location_id: SM.locationFor(db, c.branch) };
+    const f = { legal_name: name, email: em, phone: fmtPhone(str(c.phone, 40)) || null, job_title: str(c.role, 80) || null, primary_location_id: SM.locationFor(db, c.branch) };
     const id = EMP.createInvitedEmployee(req, f, role, 'Added from SmartMoving', { source: 'SmartMoving', smartmoving_id: smId });
     db.prepare('UPDATE sm_crew_members SET user_id = ?, matched_by = ?, matched_at = ?, match_note = ? WHERE sm_id = ?').run(id, req.user.id, nowIso(), 'Added from SmartMoving as a new employee', smId);
     added.push(db.prepare('SELECT * FROM users WHERE id = ?').get(id));

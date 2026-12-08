@@ -8,7 +8,7 @@ const path = require('path');
 const crypto = require('crypto');
 const express = require('express');
 const PDFDocument = require('pdfkit');
-const { html, str, nowIso, fmtDate, fmtDateTime, displayName, isYmd, pacificToday, HttpError } = require('../util');
+const { fmtPhone, html, str, nowIso, fmtDate, fmtDateTime, displayName, isYmd, pacificToday, HttpError } = require('../util');
 const { csrfField, field, options } = require('../ui');
 const ops = require('../ops');
 
@@ -277,7 +277,7 @@ r.post('/compliance/drivers/:uid/road-exam', perm('drivers.manage'), async (req,
     const veh = b.vehicle_id ? db.prepare('SELECT id, unit_number FROM vehicles WHERE id = ?').get(Number(b.vehicle_id)) : null;
     const s = settings(); const now = nowIso(); const t = examItemType(db); const number = svc.nextNumber('dq_records', 'DQ-');
     const d = { last_name: need('last_name', "the driver's last name", 80), first_name: need('first_name', "the driver's first name", 80), mi: str(b.mi, 3), maiden: str(b.maiden, 80),
-      address: str(b.address, 160), city: str(b.city, 80), state: str(b.state, 40), zip: str(b.zip, 10), phone_home: str(b.phone_home, 30), phone_cell: str(b.phone_cell, 30), spe_state: str(b.spe_state, 40),
+      address: str(b.address, 160), city: str(b.city, 80), state: str(b.state, 40), zip: str(b.zip, 10), phone_home: fmtPhone(str(b.phone_home, 30)), phone_cell: fmtPhone(str(b.phone_cell, 30)), spe_state: str(b.spe_state, 40),
       ratings, other_explain: str(b.other_explain, 600), power_unit: need('power_unit', 'the type of equipment used', 160), dateLong: fmtDate(b.test_date), result, remarks: str(b.remarks, 1000),
       examiner: need('examiner', "the examiner's name"), company: s.company_name, signedBy: displayName(req.user), signedAt: fmtDateTime(now), number };
     const pdf = await makeExamPdf(d, sigBuf);

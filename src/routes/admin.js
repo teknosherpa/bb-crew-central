@@ -3,7 +3,7 @@ const express = require('express');
 const fs = require('fs');
 const path = require('path');
 const { ZipArchive } = require('archiver');
-const { html, str, nowIso, fmtDate, fmtDateTime, pacificToday, displayName, isEmail, HttpError, toArray } = require('../util');
+const { fmtPhone, html, str, nowIso, fmtDate, fmtDateTime, pacificToday, displayName, isEmail, HttpError, toArray } = require('../util');
 const { csrfField, options, field, statusPill, priorityPill, empty, avatar, confirmAttr, pill, archivedSection } = require('../ui');
 const { icon } = require('../layout');
 const { PERMISSIONS, OWNER_ONLY } = require('../perms');
@@ -273,6 +273,7 @@ r.post('/admin/locations/:id', perm('org.manage'), (req, res, next) => {
   if (!l) return next(new HttpError(404, 'Location not found.'));
   const f = Object.fromEntries(LOC_FIELDS.map((k) => [k, str(req.body[k], k === 'instructions' ? 4000 : 200) || null]));
   f.manager_user_id = Number(f.manager_user_id) || null;
+  if (f.phone) f.phone = fmtPhone(f.phone);
   if (!f.name) return next(new HttpError(400, 'Name required.'));
   if (!['active', 'inactive', 'archived'].includes(f.status)) f.status = l.status;
   if (f.email && !isEmail(f.email)) return next(new HttpError(400, 'Office email is not valid.'));
@@ -480,6 +481,7 @@ r.post('/admin/settings', perm('settings.manage'), (req, res, next) => {
   for (const [k] of [...SETTING_FIELDS, ['payroll_url'], ['serious_concern_note'], ['feedback_anonymous']]) {
     let v = str(req.body[k], 3000);
     if (k === 'feedback_anonymous') v = req.body[k] ? '1' : '0';
+    if (k === 'company_phone') v = fmtPhone(v);
     if (k === 'payroll_url' && v && !/^https:\/\//i.test(v)) continue;
     if (k === 'company_name' && !v) continue;
     if (v !== before[k]) { changes[k] = v; up.run(v, nowIso(), req.user.id, k); }
