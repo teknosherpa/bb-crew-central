@@ -228,4 +228,44 @@
   document.querySelectorAll('select[data-fill-unit]').forEach(function (sel) {
     sel.addEventListener('change', function () { const f = sel.form && sel.form.querySelector('[name="power_unit"]'); const o = sel.options[sel.selectedIndex]; if (f && !f.value && sel.value) f.value = o.text.replace(/^Unit [^·]*·\s*/, ''); });
   });
+  // Phone alerts (web push) on My Profile.
+  const pushBox = document.querySelector('[data-push-key]');
+  if (pushBox) {
+    const st = pushBox.querySelector('[data-push-status]'); const on = pushBox.querySelector('[data-push-on]');
+    const off = pushBox.querySelector('[data-push-off]'); const test = pushBox.querySelector('[data-push-test]');
+    const tokenEl = document.querySelector('input[name="_csrf"]'); const token = tokenEl ? tokenEl.value : '';
+    const post = function (url, data) { return fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'x-csrf-token': token, 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(data || {}).toString() }); };
+    const key = function (b64) { const p = '='.repeat((4 - b64.length % 4) % 4); const raw = atob((b64 + p).replace(/-/g, '+').replace(/_/g, '/')); const out = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i); return out; };
+    const show = function (msg, isOn) { st.textContent = msg; on.hidden = !!isOn; off.hidden = !isOn; test.hidden = !isOn; };
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+      st.textContent = /iPhone|iPad/.test(navigator.userAgent) ? 'To get alerts on this iPhone, add Crew Central to your Home Screen (Share button, then Add to Home Screen), open it from there, and come back to this page.' : 'This browser cannot show phone alerts.';
+    } else {
+      navigator.serviceWorker.ready.then(function (reg) {
+        reg.pushManager.getSubscription().then(function (sub) {
+          if (Notification.permission === 'denied') show('Alerts are blocked for Crew Central in this phone’s settings. Allow notifications for Crew Central there, then reload this page.', false), on.hidden = true;
+          else show(sub ? 'Alerts are on for this phone.' : 'Alerts are off for this phone.', !!sub);
+        });
+        on.addEventListener('click', function () {
+          st.textContent = 'Turning on…';
+          Notification.requestPermission().then(function (p) {
+            if (p !== 'granted') { show('Alerts were not allowed. You can allow them in your phone’s settings for Crew Central.', false); return null; }
+            return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key(pushBox.getAttribute('data-push-key')) });
+          }).then(function (sub) {
+            if (!sub) return;
+            const j = sub.toJSON();
+            return post('/push/subscribe', { endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth }).then(function (r) {
+              show(r.ok ? 'Alerts are on for this phone.' : 'Something went wrong. Please try again.', r.ok);
+            });
+          }).catch(function () { show('Something went wrong. Please try again.', false); });
+        });
+        off.addEventListener('click', function () {
+          reg.pushManager.getSubscription().then(function (sub) {
+            if (!sub) return show('Alerts are off for this phone.', false);
+            return post('/push/unsubscribe', { endpoint: sub.endpoint }).then(function () { return sub.unsubscribe(); }).then(function () { show('Alerts are off for this phone.', false); });
+          });
+        });
+        test.addEventListener('click', function () { post('/push/test').then(function () { st.textContent = 'Test alert sent. It should arrive in a few seconds.'; }); });
+      });
+    }
+  }
 })();

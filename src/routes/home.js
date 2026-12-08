@@ -307,6 +307,17 @@ ${(() => { const D = require('./discipline'); const recs = D.myRecords(req.app.l
     <button class="btn">Save privacy choices</button>
   </form>
 </section>
+<section class="card" id="phone-alerts">
+  <h2>Phone Alerts</h2>
+  <p>Get a buzz or chime on this phone when you get a message or anything else in Crew Central.</p>
+  <div class="push-box" data-push-key="${req.app.locals.push.publicKey}">
+    <p class="push-status small muted" data-push-status>Checking this phone…</p>
+    <div class="btn-row"><button type="button" class="btn btn-primary" data-push-on hidden>Turn on alerts on this phone</button>
+      <button type="button" class="btn" data-push-test hidden>Send me a test alert</button>
+      <button type="button" class="btn btn-quiet" data-push-off hidden>Turn off on this phone</button></div>
+  </div>
+  <p class="small muted">On an iPhone, add Crew Central to your Home Screen first (Share button, then Add to Home Screen) and open it from there. Whether it chimes or only buzzes follows your phone's own sound settings. ${req.app.locals.push.count(u.id) ? `Alerts are on for ${req.app.locals.push.count(u.id)} of your devices.` : ''}</p>
+</section>
 <section class="card">
   <h2>Email Notifications</h2>
   ${(() => { const lvl = (req.app.locals.db.prepare('SELECT email_level FROM notification_prefs WHERE user_id = ?').get(u.id) || {}).email_level || 'important'; return html`
@@ -423,6 +434,18 @@ r.post('/profile/privacy', login, (req, res) => {
   res.redirect('/profile');
 });
 
+// Phone alerts: the browser hands over its push address; it's tied to the signed-in person.
+r.post('/push/subscribe', login, (req, res) => {
+  const ok = req.app.locals.push.subscribe(req.user.id, { endpoint: req.body.endpoint, p256dh: req.body.p256dh, auth: req.body.auth, device: req.get('user-agent') });
+  if (!ok) return res.status(400).json({ ok: false });
+  req.app.locals.audit.log(req, 'push.enabled', { entityType: 'user', entityId: req.user.id });
+  res.json({ ok: true });
+});
+r.post('/push/unsubscribe', login, (req, res) => { req.app.locals.push.unsubscribe(req.user.id, req.body.endpoint); res.json({ ok: true }); });
+r.post('/push/test', login, async (req, res) => {
+  await req.app.locals.push.send([req.user.id], { title: 'Crew Central test alert', body: 'Alerts are working on this phone.', link: '/profile#phone-alerts' });
+  res.json({ ok: true });
+});
 r.post('/profile/notifications', login, (req, res) => {
   const { db, audit } = req.app.locals;
   const lvl = ['all', 'important', 'urgent_only'].includes(req.body.email_level) ? req.body.email_level : 'important';

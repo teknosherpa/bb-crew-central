@@ -16,7 +16,7 @@ const { nowIso } = require('./util');
 
 const PLACEHOLDER_EMAIL = 'deleted-employee@invalid';
 const PERSONAL = ['sessions', 'auth_tokens', 'notifications', 'email_outbox', 'user_locations', 'user_departments', 'calendar_feeds', 'company_calendar_feeds',
-  'correction_requests', 'management_notes', 'employee_status_history', 'role_history', 'announcement_recipients', 'admin_tasks'];
+  'correction_requests', 'management_notes', 'employee_status_history', 'role_history', 'announcement_recipients', 'admin_tasks', 'push_subscriptions'];
 
 function placeholderId(db) {
   const hit = db.prepare('SELECT id FROM users WHERE email = ?').get(PLACEHOLDER_EMAIL);

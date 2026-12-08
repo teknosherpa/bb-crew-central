@@ -33,8 +33,16 @@ function makeServices(db, audit, email = null) {
         email.enqueue({ notificationId: Number(nid), userId: id, to: u.email, subject: `${priority === 'urgent' ? 'URGENT: ' : ''}${title}`, body: text, priority });
       }
     });
-    tx([...new Set(userIds)]);
+    const ids = [...new Set(userIds)];
+    tx(ids);
+    if (push && ids.length) {
+      // Messages from one conversation replace each other on the lock screen instead of piling up.
+      const tag = kind === 'message' && link ? link.split('#')[0] : null;
+      push.send(ids, { title, body, link, priority, tag }).catch(() => {});
+    }
   }
+  let push = null;
+  const setPush = (p) => { push = p; };
   const unreadStmt = db.prepare('SELECT COUNT(*) c FROM notifications WHERE user_id = ? AND read_at IS NULL');
   const unreadCount = (userId) => unreadStmt.get(userId).c;
 
@@ -149,7 +157,7 @@ function makeServices(db, audit, email = null) {
       LEFT JOIN users u ON x.kind = 'user' AND u.id = x.ref_id WHERE x.${col} = ?`).all(id).map((r) => r.name).join(', ');
   }
 
-  return { settings, notify, unreadCount, usersWithPermission, hasDemoData, nextNumber, nextEmployeeNumber, resolveAudience, saveAudience, audienceText, addRecipients, addRecipientsFor, publishNow, publishDue };
+  return { setPush, settings, notify, unreadCount, usersWithPermission, hasDemoData, nextNumber, nextEmployeeNumber, resolveAudience, saveAudience, audienceText, addRecipients, addRecipientsFor, publishNow, publishDue };
 }
 
 const ANN_CATEGORIES = ['General Company News', 'Operational Updates', 'Safety Alerts', 'Policy Updates', 'Regulatory Updates',

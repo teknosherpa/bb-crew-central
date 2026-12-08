@@ -31,13 +31,14 @@ function createApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..'
   const auth = makeAuth(db);
   const email = makeEmail(db);
   const svc = makeServices(db, audit, email);
+  const push = require('./push').makePush(db); svc.setPush(push);
   const uploadDir = path.join(dataDir, 'uploads');
 
   const app = express();
   app.disable('x-powered-by');
   app.get('/healthz', (req, res) => { try { db.prepare('SELECT 1').get(); res.type('text').send('ok'); } catch { res.status(500).type('text').send('database unavailable'); } });
   if (process.env.TRUST_PROXY) app.set('trust proxy', 1);
-  Object.assign(app.locals, { db, audit, auth, svc, email, fleet: makeFleet(db, audit), dataDir, uploadDir, settings: svc.settings, unreadCount: svc.unreadCount, hasDemoData: svc.hasDemoData });
+  Object.assign(app.locals, { db, audit, auth, svc, email, push, fleet: makeFleet(db, audit), dataDir, uploadDir, settings: svc.settings, unreadCount: svc.unreadCount, hasDemoData: svc.hasDemoData });
 
   app.use((req, res, next) => {
     res.set({
