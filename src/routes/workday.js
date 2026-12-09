@@ -96,10 +96,10 @@ r.get('/contact-management', login, (req, res) => {
     title: 'Contact Management',
     body: html`<h1>Contact Management</h1>
     <a class="emergency-strip" href="/emergency">${icon('alert')}<span><b>Emergency?</b> Call 911 first.</span></a>
-    ${s.company_phone ? html`<p><a class="btn btn-lg" href="tel:${String(s.company_phone).replace(/[^\d+]/g, '')}">${icon('phone')} Call the office: ${s.company_phone}</a></p>` : ''}
+    ${s.company_phone ? html`<p><a class="btn btn-lg btn-call" href="tel:${String(s.company_phone).replace(/[^\d+]/g, '')}">${icon('phone')} Call the office: ${s.company_phone}</a></p>` : ''}
     <section class="card"><div class="stack-sm">${people.map((p) => html`<div class="contact-row cm-row">${avatar(p, 40)}<span class="cm-name"><b>${displayName(p)}</b> <span class="muted small">${p.job_title || p.role_name}</span></span>
       <span class="btn-row cm-actions"><form method="post" action="/messages/direct" class="inline"><input type="hidden" name="_csrf" value="${req.session.csrf}"><input type="hidden" name="user_id" value="${p.id}"><button class="btn btn-sm">Message</button></form>
-      ${p.phone && (p.directory_show_phone || req.app.locals.settings().directory_phones_all !== '0') ? html`<a class="btn btn-sm" href="tel:${String(p.phone).replace(/[^\d+]/g, '')}">Call</a>` : ''}</span></div>`)}</div>
+      ${p.phone && (p.directory_show_phone || req.app.locals.settings().directory_phones_all !== '0') ? html`<a class="btn btn-sm btn-call" href="tel:${String(p.phone).replace(/[^\d+]/g, '')}">Call</a>` : ''}</span></div>`)}</div>
       ${people.length ? '' : empty('No managers are listed for your location yet.')}</section>
     <p><a class="btn" href="/requests/new">Make a formal request</a> <a class="btn" href="/feedback">Help Us Get Better</a></p>`,
   });

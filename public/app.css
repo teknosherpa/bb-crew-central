@@ -519,3 +519,7 @@ a.task-due { text-decoration: none; background: var(--crit-bg); color: var(--cri
 .cm-row .cm-name b, .cm-row .cm-name .small { overflow-wrap: anywhere; }
 .cm-row .cm-actions { gap: 6px; }
 @media (max-width: 480px) { .cm-row { padding: 12px 10px; gap: 10px; } .cm-row .cm-actions .btn-sm { padding-left: 10px; padding-right: 10px; } }
+/* Call buttons use the brand green from the icons */
+.btn.btn-call { background: var(--lime); border-color: var(--lime); color: var(--charcoal); }
+.btn.btn-call:hover, .btn.btn-call:focus-visible { background: #7db534; border-color: #7db534; color: var(--charcoal); }
+.btn.btn-call .ico { color: var(--charcoal); }
