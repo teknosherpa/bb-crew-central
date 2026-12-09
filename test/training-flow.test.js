@@ -50,4 +50,17 @@ test('training: save progress to finish later, then a Next course button after f
   const list = (await crew.get('/training')).text;
   assert.match(list, new RegExp(`href="/training/courses/${a}"><span class="course-mark done"[^>]*>✓</span>`));
   assert.match(list, new RegExp(`href="/training/courses/${b}"><span class="course-mark todo"`));
+  // Automatic rewards: 5 points per course, once; Training Champion badge when every published course is done
+  const pts = () => t.db.prepare("SELECT COALESCE(SUM(delta),0) p FROM points_ledger WHERE user_id = ? AND ref_type = 'training_course'").get(crewId).p;
+  const champ = () => t.db.prepare("SELECT 1 FROM badge_awards w JOIN badges b ON b.id = w.badge_id WHERE b.name = 'Training Champion' AND w.user_id = ?").get(crewId);
+  assert.equal(pts(), 5);
+  assert.ok(!champ(), 'no badge until every course is done');
+  await crew.post(`/training/courses/${a}/complete`, { version: 1, q0: 1, q1: 0, ack: 1 });
+  assert.equal(pts(), 5, 'retaking does not pay twice');
+  const unfinished = t.db.prepare("SELECT id FROM courses WHERE status = 'published' AND id NOT IN (?, ?)").all(a, b);
+  assert.equal(unfinished.length, 0);
+  await crew.post(`/training/courses/${b}/complete`, { version: 1, q0: 1, q1: 0, ack: 1 });
+  assert.equal(pts(), 10);
+  assert.ok(champ(), 'Training Champion badge awarded');
+  assert.match((await crew.get('/rewards')).text, /Training course completed: DEMO Bbb Course/);
 });

@@ -203,9 +203,10 @@ test('crew rewards: awards, ledger, redemptions, nominations, badges and safegua
   const admin = await as(t.base, 'admin'); const crew = await as(t.base, 'crew'); const junk = await as(t.base, 'junk');
   const crewId = userId(t.db, 'crew'); const junkId = userId(t.db, 'junk'); const adminId = userId(t.db, 'admin');
   const R = require('../src/routes/rewards');
+  const start = R.balance(t.db, crewId); // includes automatic training points from the earlier test
   assert.equal((await admin.post('/admin/rewards/award', { user_ids: adminId, category: 'Leadership', reason: 'me' })).status, 400, 'no self-awards');
   assert.equal((await admin.post('/admin/rewards/award', { user_ids: [crewId, junkId], category: 'Outstanding teamwork', reason: 'DEMO great teamwork on a 3-floor move', share: 1 })).status, 302);
-  assert.equal(R.balance(t.db, crewId), 25);
+  assert.equal(R.balance(t.db, crewId), start + 25);
   assert.ok(t.db.prepare("SELECT 1 FROM messages m JOIN channels c ON c.id = m.channel_id WHERE c.name = 'Employee Recognition' AND m.body LIKE '%DEMO great teamwork%'").get());
   // Catalog and redemption
   await postMultipart(admin, '/admin/rewards/catalog', { name: 'DEMO Hat', points: 20, cost: '12.50', quantity: 1 });
@@ -220,7 +221,7 @@ test('crew rewards: awards, ledger, redemptions, nominations, badges and safegua
   const red = t.db.prepare('SELECT * FROM redemptions WHERE user_id = ?').get(crewId);
   assert.equal((await crew.post(`/admin/rewards/redemptions/${red.id}/decide`, { action: 'approve' })).status, 403);
   assert.equal((await admin.post(`/admin/rewards/redemptions/${red.id}/decide`, { action: 'approve' })).status, 302);
-  assert.equal(R.balance(t.db, crewId), 5);
+  assert.equal(R.balance(t.db, crewId), start + 5);
   assert.equal(t.db.prepare('SELECT quantity FROM rewards WHERE id = ?').get(hat.id).quantity, 0);
   assert.equal((await admin.post(`/admin/rewards/redemptions/${red.id}/decide`, { action: 'fulfill', cost: '12.50' })).status, 302);
   assert.equal(t.db.prepare('SELECT cost_cents FROM redemptions WHERE id = ?').get(red.id).cost_cents, 1250);

@@ -54,6 +54,7 @@ r.get('/training', login, (req, res) => {
     <section class="card"><h2>My Certifications</h2>${certs.length ? html`<ul class="list">${certs.map((c) => html`<li><b>${c.name}</b>${c.issuer ? ` · ${c.issuer}` : ''} ${c.expires_date ? (c.expires_date < today ? pill(`Expired ${fmtDate(c.expires_date)}`, 'critical') : pill(`Expires ${fmtDate(c.expires_date)}`, c.expires_date <= ops.addDays(today, 60) ? 'important' : 'ok')) : pill('No expiration', 'muted')}</li>`)}</ul>` : empty('No certifications on file. Management records certifications such as first aid.')}</section>
     ${others.length ? html`<section class="card"><h2>More Courses You Can Take</h2><ul class="list">${others.map((c) => { const st = T.status(db, c.id, req.user.id); return html`<li><a href="/training/courses/${c.id}">${mark(st, saved.has(c.id))}${c.title}</a> <span class="muted small">${c.program}${saved.has(c.id) ? ' · progress saved' : ''}</span>${st.completion ? html` ${T.pill(st)}` : ''}</li>`; })}</ul></section>` : ''}
     ${history.length ? html`<section class="card"><h2>My Training History</h2><ul class="plain small">${history.map((h) => html`<li>${fmtDate(h.completed_on)} · ${h.title} (version ${h.version}) · ${h.method}${h.quiz_score !== null ? ` · quiz ${h.quiz_score}%` : ''}</li>`)}</ul></section>` : ''}
+    <p class="small muted">Each course you complete earns ${T.COURSE_POINTS} Crew Rewards points. Complete every course to earn the ${T.CHAMPION_BADGE} badge.</p>
     <p class="small muted course-legend"><span class="course-mark done">✓</span> Completed <span class="course-mark partial">◐</span> Started or waiting on a supervisor <span class="course-mark todo"></span> Not started</p>
     <p class="small muted">${T.QUALIFY_NOTE}</p>`,
   });
@@ -159,7 +160,8 @@ r.post('/training/courses/:id/complete', login, (req, res, next) => {
     svc.notify([...sup], { kind: 'training', title: `${displayName(req.user)} is ready for skill verification`, body: v.title, link: '/admin/training/verify' });
   }
   T.onboardingState(db, req.user.id);
-  res.flash('ok', v.requires_verification ? 'Course finished. A supervisor will verify your skills on the job.' : 'Course complete. Great job!');
+  const won = T.trainingRewards(req, req.user.id, c.id);
+  res.flash('ok', v.requires_verification ? 'Course finished. A supervisor will verify your skills on the job.' : `Course complete. Great job!${won.points ? ` You earned ${won.points} points.` : ''}${won.badge ? ` You also earned the ${won.badge} badge for completing every course!` : ''}`);
   res.redirect(`/training/courses/${c.id}`);
 });
 
@@ -427,6 +429,7 @@ r.post('/admin/training/courses/:id/record', perm('training.manage'), (req, res,
       .run(svc.nextNumber('training_completions', 'TRN-', 5), c.id, v.version, uid, 'In-person training', date, nowIso(), monthsAfter(date, v.valid_months), instructor, req.user.id, str(req.body.note, 300) || null).lastInsertRowid);
     audit.log(req, 'training.recorded', { entityType: 'training_completion', entityId: id, after: { course: c.number, user: uid, date, instructor } });
     T.onboardingState(db, uid);
+    T.trainingRewards(req, uid, c.id);
   }
   res.flash('ok', `Recorded for ${ids.length} employee${ids.length > 1 ? 's' : ''}.`);
   res.redirect(`/admin/training/courses/${c.id}`);
@@ -464,6 +467,7 @@ r.post('/admin/training/completions/:cid/verify', perm('training.verify'), (req,
   audit.log(req, 'training.verified', { entityType: 'training_completion', entityId: t.id, after: { verification: Number(id), result } });
   svc.notify([t.user_id], { kind: 'training', title: result === 'Verified' ? `Skills verified: ${t.title}` : `More practice needed: ${t.title}`, body: str(req.body.notes, 200) || null, link: `/training/courses/${t.course_id}` });
   T.onboardingState(db, t.user_id);
+  if (result === 'Verified') T.trainingRewards(req, t.user_id, t.course_id);
   res.flash('ok', 'Recorded.');
   res.redirect('/admin/training/verify');
 });

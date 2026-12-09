@@ -139,4 +139,34 @@ function ensureOnboarding(db) {
   for (const u of rows) ins.run(u.id, nowIso(), ops.addDays(u.hire_date && /^\d{4}-\d{2}-\d{2}$/.test(u.hire_date) && u.hire_date > today ? u.hire_date : today, 30));
 }
 
-module.exports = { PROGRAMS, QUALIFY_NOTE, PLACEHOLDER, parseQuiz, quizToText, sections, renderContent, filesById, matchUsers, syncEnrollments, ruleLabel, status, pill, currentVersion, minVersion, latestCompletion, latestVerification, myEnrollments, onboardingItems, onboardingState, ensureOnboarding, TONE };
+// Automatic Crew Rewards for training (Kris, 2026-12-08): 5 points the first time an employee fully completes each course
+// (after a supervisor verifies, when the course needs it), and the Training Champion badge once every published course is complete.
+const COURSE_POINTS = 5;
+const CHAMPION_BADGE = 'Training Champion';
+function trainingRewards(req, userId, courseId) {
+  const { db, svc, audit } = req.app.locals;
+  const course = db.prepare('SELECT id, title FROM courses WHERE id = ?').get(courseId);
+  const out = { points: 0, badge: null };
+  if (!course || !status(db, courseId, userId).done) return out;
+  const now = nowIso();
+  const paid = db.prepare("SELECT 1 FROM points_ledger WHERE user_id = ? AND kind = 'award' AND ref_type = 'training_course' AND ref_id = ?").get(userId, courseId);
+  if (!paid) {
+    db.prepare("INSERT INTO points_ledger (user_id, delta, kind, ref_type, ref_id, reason, by_id, at) VALUES (?,?, 'award', 'training_course', ?,?,?,?)")
+      .run(userId, COURSE_POINTS, courseId, `Training course completed: ${course.title}`, req.user.id, now);
+    audit.log(req, 'training.points_awarded', { entityType: 'course', entityId: courseId, after: { user: userId, points: COURSE_POINTS } });
+    out.points = COURSE_POINTS;
+    svc.notify([userId], { kind: 'recognition', title: `+${COURSE_POINTS} points for completing ${course.title}`, body: null, link: '/rewards' });
+  }
+  const badge = db.prepare("SELECT * FROM badges WHERE name = ? AND status = 'active'").get(CHAMPION_BADGE);
+  if (!badge || db.prepare('SELECT 1 FROM badge_awards WHERE badge_id = ? AND user_id = ?').get(badge.id, userId)) return out;
+  const all = db.prepare("SELECT id FROM courses WHERE status = 'published'").all();
+  if (!all.length || !all.every((c) => status(db, c.id, userId).done)) return out;
+  const reason = 'Completed every course in the Training Academy.';
+  const id = Number(db.prepare('INSERT INTO badge_awards (badge_id, user_id, reason, awarded_by, awarded_at) VALUES (?,?,?,?,?)').run(badge.id, userId, reason, req.user.id, now).lastInsertRowid);
+  audit.log(req, 'badge.awarded', { entityType: 'badge_award', entityId: id, after: { badge: badge.name, user: userId, automatic: true } });
+  svc.notify([userId], { kind: 'recognition', title: `You earned the ${badge.name} badge!`, body: reason, link: '/rewards' });
+  out.badge = badge.name;
+  return out;
+}
+
+module.exports = { COURSE_POINTS, CHAMPION_BADGE, trainingRewards, PROGRAMS, QUALIFY_NOTE, PLACEHOLDER, parseQuiz, quizToText, sections, renderContent, filesById, matchUsers, syncEnrollments, ruleLabel, status, pill, currentVersion, minVersion, latestCompletion, latestVerification, myEnrollments, onboardingItems, onboardingState, ensureOnboarding, TONE };
