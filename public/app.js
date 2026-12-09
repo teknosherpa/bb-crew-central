@@ -268,4 +268,19 @@
       });
     }
   }
+  // Training: remember which lesson section the reader reached, for "Save and finish later".
+  (function () {
+    const spot = document.querySelector('[data-lesson-spot]');
+    const lessons = document.querySelectorAll('.lesson[id^="lesson-"]');
+    if (!spot || !lessons.length) return;
+    let t = null;
+    window.addEventListener('scroll', function () {
+      if (t) return;
+      t = setTimeout(function () {
+        t = null; let n = 0;
+        lessons.forEach(function (el, i) { if (el.getBoundingClientRect().top < window.innerHeight / 2) n = i + 1; });
+        if (n) spot.value = String(n);
+      }, 200);
+    }, { passive: true });
+  })();
 })();

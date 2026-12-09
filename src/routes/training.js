@@ -37,6 +37,7 @@ r.get('/training', login, (req, res) => {
   const certs = db.prepare("SELECT * FROM certifications WHERE user_id = ? AND status = 'active' ORDER BY expires_date IS NULL, expires_date").all(req.user.id);
   const history = db.prepare('SELECT t.*, c.title FROM training_completions t JOIN courses c ON c.id = t.course_id WHERE t.user_id = ? ORDER BY t.completed_at DESC LIMIT 50').all(req.user.id);
   const today = pacificToday();
+  const saved = new Set(db.prepare('SELECT course_id FROM training_progress WHERE user_id = ? AND saved_at IS NOT NULL').all(req.user.id).map((x) => x.course_id));
   res.page({
     title: 'Training Academy',
     body: html`<div class="page-head"><div><div class="muted small">BackBreakersNW</div><h1>Training Academy</h1></div></div>
@@ -48,10 +49,10 @@ r.get('/training', login, (req, res) => {
         ${!it.complete && it.course_id ? html`<a class="btn btn-sm" href="/training/courses/${it.course_id}">Start course</a>` : ''}
         ${!it.complete && it.owner === 'employee' && !it.course_id ? html`<form method="post" action="/training/onboarding/${it.id}/done" class="inline">${csrfField(req)}<button class="btn btn-sm">Mark done</button></form>` : ''}</div></li>`)}</ul></section>` : ''}
     <section class="card"><h2>Assigned to Me ${todo.length ? html`<span class="count">${todo.length}</span>` : ''}</h2>
-      ${todo.length ? html`<ul class="list">${todo.map((e) => html`<li><a href="/training/courses/${e.course_id}"><b>${e.title}</b> <span class="muted small">${e.program}${e.due_date ? ` · due ${fmtDate(e.due_date)}` : ''}</span></a> ${T.pill(e.st)}</li>`)}</ul>` : empty('Nothing assigned right now. Nice work.')}</section>
+      ${todo.length ? html`<ul class="list">${todo.map((e) => html`<li><a href="/training/courses/${e.course_id}"><b>${e.title}</b> <span class="muted small">${e.program}${e.due_date ? ` · due ${fmtDate(e.due_date)}` : ''}</span></a> ${T.pill(e.st)}${saved.has(e.course_id) ? html` <span class="small muted">· progress saved</span>` : ''}</li>`)}</ul>` : empty('Nothing assigned right now. Nice work.')}</section>
     ${done.length ? html`<section class="card"><h2>Completed</h2><ul class="list">${done.map((e) => html`<li><a href="/training/courses/${e.course_id}">${e.title}</a> ${T.pill(e.st)} <span class="muted small">${fmtDate(e.st.completion.completed_on)}${e.st.completion.expires_on ? ` · refresher by ${fmtDate(e.st.completion.expires_on)}` : ''}</span></li>`)}</ul></section>` : ''}
     <section class="card"><h2>My Certifications</h2>${certs.length ? html`<ul class="list">${certs.map((c) => html`<li><b>${c.name}</b>${c.issuer ? ` · ${c.issuer}` : ''} ${c.expires_date ? (c.expires_date < today ? pill(`Expired ${fmtDate(c.expires_date)}`, 'critical') : pill(`Expires ${fmtDate(c.expires_date)}`, c.expires_date <= ops.addDays(today, 60) ? 'important' : 'ok')) : pill('No expiration', 'muted')}</li>`)}</ul>` : empty('No certifications on file. Management records certifications such as first aid.')}</section>
-    ${others.length ? html`<section class="card"><h2>More Courses You Can Take</h2><ul class="list">${others.map((c) => html`<li><a href="/training/courses/${c.id}">${c.title}</a> <span class="muted small">${c.program}</span></li>`)}</ul></section>` : ''}
+    ${others.length ? html`<section class="card"><h2>More Courses You Can Take</h2><ul class="list">${others.map((c) => html`<li><a href="/training/courses/${c.id}">${c.title}</a> <span class="muted small">${c.program}${saved.has(c.id) ? ' · progress saved' : ''}</span></li>`)}</ul></section>` : ''}
     ${history.length ? html`<section class="card"><h2>My Training History</h2><ul class="plain small">${history.map((h) => html`<li>${fmtDate(h.completed_on)} · ${h.title} (version ${h.version}) · ${h.method}${h.quiz_score !== null ? ` · quiz ${h.quiz_score}%` : ''}</li>`)}</ul></section>` : ''}
     <p class="small muted">${T.QUALIFY_NOTE}</p>`,
   });
@@ -67,8 +68,23 @@ r.post('/training/onboarding/:iid/done', login, (req, res, next) => {
   res.redirect('/training');
 });
 
+// The next course to suggest after finishing one: first unfinished assigned course, then any other published course not yet done.
+const finished = (st) => !!st.completion && st.state !== 'Expired';
+function nextCourse(db, userId, currentId) {
+  const todo = T.myEnrollments(db, userId).find((e) => e.course_id !== currentId && !finished(e.st));
+  if (todo) return { id: todo.course_id, title: todo.title, assigned: true };
+  const more = db.prepare("SELECT id, title FROM courses WHERE status = 'published' AND id <> ? ORDER BY program, title").all(currentId).find((x) => !finished(T.status(db, x.id, userId)));
+  return more ? { id: more.id, title: more.title, assigned: false } : null;
+}
+const savedProgress = (db, userId, courseId, version) => {
+  const row = db.prepare('SELECT saved_json, saved_at FROM training_progress WHERE user_id = ? AND course_id = ? AND version = ? AND saved_at IS NOT NULL').get(userId, courseId, version);
+  return row ? { ...json(row.saved_json, {}), at: row.saved_at } : null;
+};
+
 function courseView(req, c, v, { preview = false } = {}) {
   const { db } = req.app.locals;
+  const saved = !preview && savedProgress(db, req.user.id, c.id, v.version);
+  const ans = (saved && saved.answers) || [];
   const files = T.filesById(db, json(v.files_json));
   const quiz = json(v.quiz_json);
   const st = T.status(db, c.id, req.user.id);
@@ -77,15 +93,27 @@ function courseView(req, c, v, { preview = false } = {}) {
   return html`<article class="card"><div class="muted small">${c.number} · ${v.program} · version ${v.version}${preview ? ' · PREVIEW' : ''}</div><h1>${v.title}</h1>
       ${v.regulatory ? html`<div class="notice info">Management-approved regulatory training${approver ? html`, approved by ${displayName(approver)} on ${fmtDate(v.approved_at)}` : ''}.</div>` : ''}
       ${!preview ? html`<p>${T.pill(st)}${st.completion ? html` <span class="small muted">Completed ${fmtDate(st.completion.completed_on)} (version ${st.completion.version})${st.verification ? ` · ${st.verification.result} by ${displayName(st.verification)}` : ''}</span>` : ''}</p>` : ''}
+      ${saved && !st.completion ? html`<div class="notice info">You saved your progress on ${fmtDateTime(saved.at)}.${saved.spot ? html` <a href="#lesson-${saved.spot}">Pick up where you left off</a>` : ''}</div>` : ''}
+      ${!preview && st.completion ? nextCard(req, c) : ''}
       ${T.renderContent(v.content, files)}</article>
     ${preview ? '' : html`<form method="post" action="/training/courses/${c.id}/complete" class="card stack">${csrfField(req)}<input type="hidden" name="version" value="${v.version}">
       ${quiz.length ? html`<h2>Knowledge Check</h2><p class="small muted">You need ${v.pass_pct}% to pass. You can try again if you don't pass.</p>
         ${lastFail && !lastFail.passed ? html`<div class="notice warn">Last try: ${lastFail.score_pct}%. Review the material and try again.</div>` : ''}
-        ${quiz.map((q, i) => html`<fieldset class="quiz-q"><legend>${i + 1}. ${q.q}</legend>${q.options.map((o, j) => html`<label class="check"><input type="radio" name="q${i}" value="${j}" required> ${o}</label>`)}</fieldset>`)}` : ''}
-      ${v.requires_ack ? html`<label class="check ack"><input type="checkbox" name="ack" value="1" required> ${v.ack_text || 'I have read and understood this training.'}</label>` : ''}
+        ${quiz.map((q, i) => html`<fieldset class="quiz-q"><legend>${i + 1}. ${q.q}</legend>${q.options.map((o, j) => html`<label class="check"><input type="radio" name="q${i}" value="${j}" required${ans[i] === j ? ' checked' : ''}> ${o}</label>`)}</fieldset>`)}` : ''}
+      ${v.requires_ack ? html`<label class="check ack"><input type="checkbox" name="ack" value="1" required${saved && saved.ack ? ' checked' : ''}> ${v.ack_text || 'I have read and understood this training.'}</label>` : ''}
       ${v.requires_verification ? html`<p class="small muted">After you finish, a supervisor will watch you demonstrate these skills on the job and record the verification.</p>` : ''}
-      <div><button class="btn btn-primary btn-lg" data-once>${st.done ? 'Complete again' : 'Finish course'}</button></div></form>`}
+      <input type="hidden" name="spot" value="${(saved && saved.spot) || ''}" data-lesson-spot>
+      <div class="btn-row"><button class="btn btn-primary btn-lg" data-once>${st.done ? 'Complete again' : 'Finish course'}</button>
+        ${st.completion ? "" : html`<button class="btn btn-lg" formaction="/training/courses/${c.id}/save" formnovalidate>Save and finish later</button>`}</div></form>`}
+    ${!preview && st.completion ? nextCard(req, c) : ''}
     <p class="small muted">${T.QUALIFY_NOTE}</p>`;
+}
+
+function nextCard(req, c) {
+  const n = nextCourse(req.app.locals.db, req.user.id, c.id);
+  return html`<div class="card next-course">${n ? html`<p><b>Next up:</b> ${n.title}${n.assigned ? html` <span class="small muted">(assigned to you)</span>` : ''}</p>
+    <div class="btn-row"><a class="btn btn-primary btn-lg" href="/training/courses/${n.id}">Next course →</a> <a class="btn" href="/training">Training Academy</a></div>`
+    : html`<p><b>You're all caught up.</b> There are no more courses waiting for you.</p><a class="btn" href="/training">Back to Training Academy</a>`}</div>`;
 }
 
 r.get('/training/courses/:id', login, (req, res, next) => {
@@ -117,6 +145,7 @@ r.post('/training/courses/:id/complete', login, (req, res, next) => {
   const id = Number(db.prepare(`INSERT INTO training_completions (number, course_id, version, user_id, method, quiz_attempt_id, quiz_score, ack_text, ack_at, completed_on, completed_at, expires_on)
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`).run(svc.nextNumber('training_completions', 'TRN-', 5), c.id, v.version, req.user.id, 'Online course', attemptId, score, v.requires_ack ? (v.ack_text || 'I have read and understood this training.') : null,
     v.requires_ack ? nowIso() : null, today, nowIso(), monthsAfter(today, v.valid_months)).lastInsertRowid);
+  db.prepare('UPDATE training_progress SET saved_json = NULL, saved_at = NULL WHERE user_id = ? AND course_id = ?').run(req.user.id, c.id);
   audit.log(req, 'training.completed', { entityType: 'training_completion', entityId: id, after: { course: c.number, version: v.version, score } });
   if (v.requires_verification) {
     const sup = new Set(); for (const l of ops.userLocs(db, req.user.id)) ops.usersFor(db, 'training.verify', l, req.user.id).forEach((x) => sup.add(x));
@@ -125,6 +154,22 @@ r.post('/training/courses/:id/complete', login, (req, res, next) => {
   T.onboardingState(db, req.user.id);
   res.flash('ok', v.requires_verification ? 'Course finished. A supervisor will verify your skills on the job.' : 'Course complete. Great job!');
   res.redirect(`/training/courses/${c.id}`);
+});
+
+r.post('/training/courses/:id/save', login, (req, res, next) => {
+  const { db, audit } = req.app.locals;
+  let c; try { c = loadCourse(req, req.params.id); } catch (e) { return next(e); }
+  const v = T.currentVersion(db, c.id);
+  if (!v || Number(req.body.version) !== v.version) { res.flash('info', 'This course was updated while you had it open. Please review the latest version.'); return res.redirect(`/training/courses/${c.id}`); }
+  const quiz = json(v.quiz_json);
+  const answers = quiz.map((q, i) => { const a = parseInt(req.body[`q${i}`], 10); return Number.isInteger(a) && a >= 0 && a < q.options.length ? a : null; });
+  const spot = parseInt(req.body.spot, 10);
+  const data = { answers, ack: !!req.body.ack, spot: Number.isInteger(spot) && spot > 0 && spot <= T.sections(v.content).length ? spot : null };
+  db.prepare('INSERT OR IGNORE INTO training_progress (user_id, course_id, version, started_at) VALUES (?,?,?,?)').run(req.user.id, c.id, v.version, nowIso());
+  db.prepare('UPDATE training_progress SET saved_json = ?, saved_at = ? WHERE user_id = ? AND course_id = ? AND version = ?').run(JSON.stringify(data), nowIso(), req.user.id, c.id, v.version);
+  audit.log(req, 'training.progress_saved', { entityType: 'course', entityId: c.id, after: { version: v.version } });
+  res.flash('ok', 'Progress saved. Come back any time to finish this course.');
+  res.redirect('/training');
 });
 
 // ================= Management: courses =================

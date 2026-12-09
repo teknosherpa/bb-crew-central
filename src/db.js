@@ -1942,6 +1942,11 @@ BEGIN SELECT RAISE(ABORT, 'status history is immutable'); END;`);
       if (cp && cp.value && fmtPhone(cp.value) !== cp.value) db.prepare("UPDATE settings SET value = ? WHERE key = 'company_phone'").run(fmtPhone(cp.value));
       db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (22, ?)').run(now);
     }
+    if (!db.prepare('SELECT 1 FROM schema_migrations WHERE version = 23').get()) {
+      // Save course progress to finish later (Kris, 2026-12-08).
+      db.exec('ALTER TABLE training_progress ADD COLUMN saved_json TEXT; ALTER TABLE training_progress ADD COLUMN saved_at TEXT;');
+      db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (23, ?)').run(now);
+    }
     const insInt = db.prepare('INSERT OR IGNORE INTO integrations (key, updated_at) VALUES (?, ?)');
     INTEGRATION_KEYS.forEach((k) => insInt.run(k, now));
     db.exec('CREATE INDEX IF NOT EXISTS idx_docs_vehicle ON documents(vehicle_id)');

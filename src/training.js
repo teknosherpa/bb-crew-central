@@ -39,7 +39,7 @@ function sections(content) {
   return out.map((s) => ({ heading: s.heading, body: s.body.join('\n').trim() }));
 }
 function renderContent(content, files = []) {
-  return html`${sections(content).map((s) => html`<section class="lesson">${s.heading ? html`<h3>${s.heading}</h3>` : ''}${s.body ? html`<div class="pre">${rich(s.body)}</div>` : ''}</section>`)}
+  return html`${sections(content).map((s, i) => html`<section class="lesson" id="lesson-${i + 1}">${s.heading ? html`<h3>${s.heading}</h3>` : ''}${s.body ? html`<div class="pre">${rich(s.body)}</div>` : ''}</section>`)}
     ${files.length ? html`<section class="lesson"><h3>Materials</h3><div class="materials">${files.map((f) => (/^image\//.test(f.mime) ? html`<figure><img src="/files/${f.id}" alt="${f.original_name}" loading="lazy"><figcaption class="small muted">${f.original_name}</figcaption></figure>`
       : /^video\//.test(f.mime) ? html`<figure><video src="/files/${f.id}" controls preload="metadata"></video><figcaption class="small muted">${f.original_name}</figcaption></figure>`
         : html`<a class="btn" href="/files/${f.id}">${f.original_name}</a>`))}</div></section>` : ''}`;

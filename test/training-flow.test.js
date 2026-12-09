@@ -1,0 +1,49 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { startApp, as, userId } = require('./helpers');
+
+let t;
+test.before(async () => { t = await startApp(); });
+test.after(async () => { await t.stop(); });
+
+const QUIZ = 'Pick one\n- Wrong\n* Right\n\nPick again\n* Right\n- Wrong';
+async function makeCourse(admin, title) {
+  await admin.get('/admin/training/courses/new');
+  const r = await admin.post('/admin/training/courses', { title, program: 'Safety' });
+  const id = Number(r.location.match(/\/(\d+)/)[1]);
+  await admin.post(`/admin/training/courses/${id}`, { title, program: 'Safety', draft_content: '## Part one\nDEMO one\n## Part two\nDEMO two\n## Part three\nDEMO three', draft_quiz: QUIZ, pass_pct: 100, requires_ack: 1 });
+  assert.equal((await admin.post(`/admin/training/courses/${id}/publish`, {})).status, 302);
+  return id;
+}
+
+test('training: save progress to finish later, then a Next course button after finishing', async () => {
+  const admin = await as(t.base, 'admin');
+  const a = await makeCourse(admin, 'DEMO Aaa Course');
+  const b = await makeCourse(admin, 'DEMO Bbb Course');
+  const crew = await as(t.base, 'crew'); const crewId = userId(t.db, 'crew');
+  let page = await crew.get(`/training/courses/${a}`);
+  assert.match(page.text, /Save and finish later/);
+  assert.match(page.text, /id="lesson-2"/);
+  // Save part-way: one answer, the acknowledgment, reached section 2
+  const s = await crew.post(`/training/courses/${a}/save`, { version: 1, q0: 1, ack: 1, spot: 2 });
+  assert.equal(s.status, 302); assert.equal(s.location, '/training');
+  assert.equal(t.db.prepare('SELECT COUNT(*) c FROM training_completions WHERE course_id = ? AND user_id = ?').get(a, crewId).c, 0, 'saving does not complete');
+  assert.match((await crew.get('/training')).text, /progress saved/);
+  page = await crew.get(`/training/courses/${a}`);
+  assert.match(page.text, /You saved your progress/);
+  assert.match(page.text, /href="#lesson-2"/);
+  assert.match(page.text, /name="q0" value="1" required checked/);
+  assert.doesNotMatch(page.text, /name="q1" value="\d" required checked/);
+  assert.match(page.text, /name="ack" value="1" required checked/);
+  // Bad values are ignored
+  await crew.post(`/training/courses/${a}/save`, { version: 1, q0: 9, spot: 99 });
+  const saved = JSON.parse(t.db.prepare('SELECT saved_json FROM training_progress WHERE user_id = ? AND course_id = ?').get(crewId, a).saved_json);
+  assert.deepEqual(saved, { answers: [null, null], ack: false, spot: null });
+  // Finish: saved progress is cleared and the next course is offered
+  assert.equal((await crew.post(`/training/courses/${a}/complete`, { version: 1, q0: 1, q1: 0, ack: 1 })).status, 302);
+  assert.equal(t.db.prepare('SELECT saved_at FROM training_progress WHERE user_id = ? AND course_id = ?').get(crewId, a).saved_at, null);
+  page = await crew.get(`/training/courses/${a}`);
+  assert.match(page.text, new RegExp(`href="/training/courses/${b}">Next course`));
+  assert.doesNotMatch(page.text, /Save and finish later/);
+});
