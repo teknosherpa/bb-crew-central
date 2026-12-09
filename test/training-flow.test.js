@@ -46,4 +46,8 @@ test('training: save progress to finish later, then a Next course button after f
   page = await crew.get(`/training/courses/${a}`);
   assert.match(page.text, new RegExp(`href="/training/courses/${b}">Next course`));
   assert.doesNotMatch(page.text, /Save and finish later/);
+  // Course list shows a checkmark for finished courses and an empty mark for the rest
+  const list = (await crew.get('/training')).text;
+  assert.match(list, new RegExp(`href="/training/courses/${a}"><span class="course-mark done"[^>]*>✓</span>`));
+  assert.match(list, new RegExp(`href="/training/courses/${b}"><span class="course-mark todo"`));
 });

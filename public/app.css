@@ -504,3 +504,11 @@ a.task-due { text-decoration: none; background: var(--crit-bg); color: var(--cri
 .sig-clear { position: absolute; top: 6px; right: 6px; }
 @media (min-width: 640px) { .sig-clear { right: auto; left: calc(min(100%, 600px) - 78px); } }
 .road-test h2 { margin-top: 8px; }
+
+/* Training Academy course status marks */
+.course-mark { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; margin-right: 8px; font-size: 14px; font-weight: 700; line-height: 1; vertical-align: -5px; flex: none; text-decoration: none; }
+.course-mark.done { background: #2e7d32; color: #fff; }
+.course-mark.partial { border: 2px solid #c77700; color: #c77700; font-size: 13px; }
+.course-mark.todo { border: 2px solid #9aa3ad; }
+.course-legend .course-mark { width: 16px; height: 16px; font-size: 10px; margin: 0 4px 0 10px; vertical-align: -3px; }
+.course-legend .course-mark:first-child { margin-left: 0; }

@@ -49,11 +49,12 @@ r.get('/training', login, (req, res) => {
         ${!it.complete && it.course_id ? html`<a class="btn btn-sm" href="/training/courses/${it.course_id}">Start course</a>` : ''}
         ${!it.complete && it.owner === 'employee' && !it.course_id ? html`<form method="post" action="/training/onboarding/${it.id}/done" class="inline">${csrfField(req)}<button class="btn btn-sm">Mark done</button></form>` : ''}</div></li>`)}</ul></section>` : ''}
     <section class="card"><h2>Assigned to Me ${todo.length ? html`<span class="count">${todo.length}</span>` : ''}</h2>
-      ${todo.length ? html`<ul class="list">${todo.map((e) => html`<li><a href="/training/courses/${e.course_id}"><b>${e.title}</b> <span class="muted small">${e.program}${e.due_date ? ` · due ${fmtDate(e.due_date)}` : ''}</span></a> ${T.pill(e.st)}${saved.has(e.course_id) ? html` <span class="small muted">· progress saved</span>` : ''}</li>`)}</ul>` : empty('Nothing assigned right now. Nice work.')}</section>
-    ${done.length ? html`<section class="card"><h2>Completed</h2><ul class="list">${done.map((e) => html`<li><a href="/training/courses/${e.course_id}">${e.title}</a> ${T.pill(e.st)} <span class="muted small">${fmtDate(e.st.completion.completed_on)}${e.st.completion.expires_on ? ` · refresher by ${fmtDate(e.st.completion.expires_on)}` : ''}</span></li>`)}</ul></section>` : ''}
+      ${todo.length ? html`<ul class="list">${todo.map((e) => html`<li><a href="/training/courses/${e.course_id}">${mark(e.st, saved.has(e.course_id))}<b>${e.title}</b> <span class="muted small">${e.program}${e.due_date ? ` · due ${fmtDate(e.due_date)}` : ''}</span></a> ${T.pill(e.st)}${saved.has(e.course_id) ? html` <span class="small muted">· progress saved</span>` : ''}</li>`)}</ul>` : empty('Nothing assigned right now. Nice work.')}</section>
+    ${done.length ? html`<section class="card"><h2>Completed</h2><ul class="list">${done.map((e) => html`<li><a href="/training/courses/${e.course_id}">${mark(e.st)}${e.title}</a> ${T.pill(e.st)} <span class="muted small">${fmtDate(e.st.completion.completed_on)}${e.st.completion.expires_on ? ` · refresher by ${fmtDate(e.st.completion.expires_on)}` : ''}</span></li>`)}</ul></section>` : ''}
     <section class="card"><h2>My Certifications</h2>${certs.length ? html`<ul class="list">${certs.map((c) => html`<li><b>${c.name}</b>${c.issuer ? ` · ${c.issuer}` : ''} ${c.expires_date ? (c.expires_date < today ? pill(`Expired ${fmtDate(c.expires_date)}`, 'critical') : pill(`Expires ${fmtDate(c.expires_date)}`, c.expires_date <= ops.addDays(today, 60) ? 'important' : 'ok')) : pill('No expiration', 'muted')}</li>`)}</ul>` : empty('No certifications on file. Management records certifications such as first aid.')}</section>
-    ${others.length ? html`<section class="card"><h2>More Courses You Can Take</h2><ul class="list">${others.map((c) => html`<li><a href="/training/courses/${c.id}">${c.title}</a> <span class="muted small">${c.program}${saved.has(c.id) ? ' · progress saved' : ''}</span></li>`)}</ul></section>` : ''}
+    ${others.length ? html`<section class="card"><h2>More Courses You Can Take</h2><ul class="list">${others.map((c) => { const st = T.status(db, c.id, req.user.id); return html`<li><a href="/training/courses/${c.id}">${mark(st, saved.has(c.id))}${c.title}</a> <span class="muted small">${c.program}${saved.has(c.id) ? ' · progress saved' : ''}</span>${st.completion ? html` ${T.pill(st)}` : ''}</li>`; })}</ul></section>` : ''}
     ${history.length ? html`<section class="card"><h2>My Training History</h2><ul class="plain small">${history.map((h) => html`<li>${fmtDate(h.completed_on)} · ${h.title} (version ${h.version}) · ${h.method}${h.quiz_score !== null ? ` · quiz ${h.quiz_score}%` : ''}</li>`)}</ul></section>` : ''}
+    <p class="small muted course-legend"><span class="course-mark done">✓</span> Completed <span class="course-mark partial">◐</span> Started or waiting on a supervisor <span class="course-mark todo"></span> Not started</p>
     <p class="small muted">${T.QUALIFY_NOTE}</p>`,
   });
 });
@@ -69,6 +70,12 @@ r.post('/training/onboarding/:iid/done', login, (req, res, next) => {
 });
 
 // The next course to suggest after finishing one: first unfinished assigned course, then any other published course not yet done.
+// Checkmark next to each course: done, started/awaiting verification, or not started.
+function mark(st, savedProgress = false) {
+  if (st.done) return html`<span class="course-mark done" title="Completed" aria-label="Completed">✓</span>`;
+  if (st.completion || savedProgress || st.state === 'In progress') return html`<span class="course-mark partial" title="${st.state}" aria-label="${st.state}">◐</span>`;
+  return html`<span class="course-mark todo" title="Not completed yet" aria-label="Not completed yet"></span>`;
+}
 const finished = (st) => !!st.completion && st.state !== 'Expired';
 function nextCourse(db, userId, currentId) {
   const todo = T.myEnrollments(db, userId).find((e) => e.course_id !== currentId && !finished(e.st));
