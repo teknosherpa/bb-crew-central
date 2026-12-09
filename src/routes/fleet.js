@@ -7,7 +7,7 @@ const QRCode = require('qrcode');
 const { ZipArchive } = require('archiver');
 const { rich, html, raw, str, nowIso, fmtDate, fmtDateTime, isYmd, pacificToday, displayName, randomToken, HttpError } = require('../util');
 const { empNo } = require('../util');
-const { csrfField, options, field, empty, confirmAttr, pill } = require('../ui');
+const { csrfField, options, field, empty, confirmAttr, pill, seesArchived } = require('../ui');
 const { STATUS, STATUS_TONE, KINDS, WEEKDAYS, EXPENSE_CATEGORIES, money, dollars, intOr } = require('../fleet');
 
 const r = express.Router();
@@ -229,6 +229,8 @@ r.get('/admin/fleet/:id', perm('fleet.view'), (req, res, next) => {
   const expenses = has('fleet.manage') || has('maintenance.manage') ? db.prepare('SELECT * FROM vehicle_expenses WHERE vehicle_id = ? ORDER BY expense_date DESC, id DESC LIMIT 10').all(v.id) : null;
   const locs = db.prepare("SELECT id, name FROM locations WHERE status = 'active' ORDER BY name").all();
   const drivers = db.prepare("SELECT id, legal_name, preferred_name, employee_number FROM users WHERE status = 'active' ORDER BY legal_name").all();
+  const notesOn = seesArchived(req);
+  const notes = notesOn ? db.prepare('SELECT n.*, u.legal_name, u.preferred_name, e.legal_name e_legal_name, e.preferred_name e_preferred_name FROM vehicle_notes n JOIN users u ON u.id = n.created_by LEFT JOIN users e ON e.id = n.updated_by WHERE n.vehicle_id = ? AND n.removed_at IS NULL ORDER BY n.id DESC').all(v.id) : [];
   const today = pacificToday();
   const dateCell = (d) => (d ? html`<span class="${d < today ? 'txt-critical' : ''}">${fmtDate(d)}${d < today ? ' (expired)' : ''}</span>` : html`<span class="muted">Not entered</span>`);
   const critical = defects.filter((d) => d.critical);
@@ -255,6 +257,14 @@ r.get('/admin/fleet/:id', perm('fleet.view'), (req, res, next) => {
         ${has('documents.regulatory') ? html`<a class="btn btn-sm" href="/admin/documents/new?vehicle=${v.id}">Upload a vehicle document</a>` : ''}
       </section>
     </div>
+    ${notesOn ? html`<section class="card" id="notes"><h2>Notes</h2><p class="small muted">Only Owners and Admins can see and add these notes.</p>
+      <form method="post" action="/admin/fleet/${v.id}/notes" class="stack">${csrfField(req)}${field('Add a note', html`<textarea data-rich name="body" rows="3" required maxlength="4000" placeholder="e.g. Passenger door sticks in cold weather. Tires replaced at Les Schwab."></textarea>`)}<div><button class="btn btn-primary" data-once>Add note</button></div></form>
+      ${notes.length ? html`<ul class="timeline" style="margin-top:16px">${notes.map((n) => html`<li><div class="small muted">${fmtDateTime(n.created_at)} · ${displayName(n)}${n.updated_at ? ` · edited ${fmtDateTime(n.updated_at)} by ${displayName({ legal_name: n.e_legal_name, preferred_name: n.e_preferred_name })}` : ''}</div>
+        ${rich(n.body)}
+        <details><summary class="small">Edit or remove</summary><form method="post" action="/admin/fleet/${v.id}/notes/${n.id}" class="stack">${csrfField(req)}<textarea data-rich name="body" rows="3" required maxlength="4000">${n.body}</textarea>
+          <div class="btn-row"><button class="btn btn-sm">Save changes</button></div></form>
+          <form method="post" action="/admin/fleet/${v.id}/notes/${n.id}/remove" class="inline">${csrfField(req)}<button class="btn btn-sm btn-quiet" ${confirmAttr('Remove this note?')}>Remove note</button></form></details></li>`)}</ul>` : ''}
+    </section>` : ''}
     ${has('fleet.manage') || has('fleet.return_to_service') ? html`<section class="card stack"><h2>Status and Assignment</h2>
       ${v.status === 'out_of_service' ? (has('fleet.return_to_service') ? html`<form method="post" action="/admin/fleet/${v.id}/return-to-service" class="stack box">${csrfField(req)}
           <b>Return to service</b>${critical.length ? html`<p class="txt-critical small">${critical.length} critical defect${critical.length > 1 ? 's are' : ' is'} still open. Record the correction on each one first (below), or confirm here that you checked it.</p>` : ''}
@@ -316,6 +326,45 @@ r.get('/admin/fleet/:id', perm('fleet.view'), (req, res, next) => {
       <section class="card"><h2>Status, Assignment and Authorization History</h2><ol class="timeline">${hist.map((h) => html`<li><div class="small muted">${fmtDateTime(h.changed_at)} · ${h.legal_name || 'System'}</div><b>${kindLabel[h.kind] || h.kind}</b>${h.to_status ? `: ${STATUS[h.from_status] || ''} → ${STATUS[h.to_status]}` : ''}${h.detail ? html`<div>${h.detail}</div>` : ''}${h.reason ? html`<div class="pre">${rich(h.reason)}</div>` : ''}</li>`)}</ol></section>
     </div>`,
   });
+});
+
+// ---------- Notes (Owners and Admins) ----------
+function noteTarget(req, next) {
+  if (!seesArchived(req)) { next(new HttpError(403, 'Only Owners and Admins can manage vehicle notes.')); return null; }
+  let v; try { v = loadVehicle(req, req.params.id, { admin: true }); } catch (e) { next(e); return null; }
+  return v;
+}
+r.post('/admin/fleet/:id/notes', perm('fleet.view'), (req, res, next) => {
+  const { db, audit } = req.app.locals;
+  const v = noteTarget(req, next); if (!v) return;
+  const body = str(req.body.body, 4000);
+  if (!body) return next(new HttpError(400, 'Write the note first.'));
+  const id = Number(db.prepare('INSERT INTO vehicle_notes (vehicle_id, body, created_by, created_at) VALUES (?,?,?,?)').run(v.id, body, req.user.id, nowIso()).lastInsertRowid);
+  audit.log(req, 'vehicle.note_added', { entityType: 'vehicle', entityId: v.id, after: { note: id } });
+  res.flash('ok', 'Note added.');
+  res.redirect(`/admin/fleet/${v.id}#notes`);
+});
+r.post('/admin/fleet/:id/notes/:nid', perm('fleet.view'), (req, res, next) => {
+  const { db, audit } = req.app.locals;
+  const v = noteTarget(req, next); if (!v) return;
+  const n = db.prepare('SELECT * FROM vehicle_notes WHERE id = ? AND vehicle_id = ? AND removed_at IS NULL').get(Number(req.params.nid), v.id);
+  const body = str(req.body.body, 4000);
+  if (!n) return next(new HttpError(404, 'Note not found.'));
+  if (!body) return next(new HttpError(400, 'The note can’t be empty. Use Remove note instead.'));
+  db.prepare('UPDATE vehicle_notes SET body = ?, updated_at = ?, updated_by = ? WHERE id = ?').run(body, nowIso(), req.user.id, n.id);
+  audit.log(req, 'vehicle.note_edited', { entityType: 'vehicle', entityId: v.id, before: { body: n.body }, after: { note: n.id, body } });
+  res.flash('ok', 'Note saved.');
+  res.redirect(`/admin/fleet/${v.id}#notes`);
+});
+r.post('/admin/fleet/:id/notes/:nid/remove', perm('fleet.view'), (req, res, next) => {
+  const { db, audit } = req.app.locals;
+  const v = noteTarget(req, next); if (!v) return;
+  const n = db.prepare('SELECT * FROM vehicle_notes WHERE id = ? AND vehicle_id = ? AND removed_at IS NULL').get(Number(req.params.nid), v.id);
+  if (!n) return next(new HttpError(404, 'Note not found.'));
+  db.prepare('UPDATE vehicle_notes SET removed_at = ?, removed_by = ? WHERE id = ?').run(nowIso(), req.user.id, n.id);
+  audit.log(req, 'vehicle.note_removed', { entityType: 'vehicle', entityId: v.id, before: { note: n.id, body: n.body } });
+  res.flash('ok', 'Note removed.');
+  res.redirect(`/admin/fleet/${v.id}#notes`);
 });
 
 r.get('/admin/fleet/:id/edit', perm('fleet.manage'), (req, res, next) => {

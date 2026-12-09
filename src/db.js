@@ -1947,6 +1947,13 @@ BEGIN SELECT RAISE(ABORT, 'status history is immutable'); END;`);
       db.exec('ALTER TABLE training_progress ADD COLUMN saved_json TEXT; ALTER TABLE training_progress ADD COLUMN saved_at TEXT;');
       db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (23, ?)').run(now);
     }
+    if (!db.prepare('SELECT 1 FROM schema_migrations WHERE version = 24').get()) {
+      // Owner/Admin notes on fleet vehicles (Kris, 2026-12-09).
+      db.exec(`CREATE TABLE IF NOT EXISTS vehicle_notes (id INTEGER PRIMARY KEY, vehicle_id INTEGER NOT NULL REFERENCES vehicles(id), body TEXT NOT NULL,
+        created_by INTEGER NOT NULL REFERENCES users(id), created_at TEXT NOT NULL, updated_at TEXT, updated_by INTEGER REFERENCES users(id), removed_at TEXT, removed_by INTEGER REFERENCES users(id));
+        CREATE INDEX IF NOT EXISTS idx_vehicle_notes ON vehicle_notes(vehicle_id, removed_at);`);
+      db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (24, ?)').run(now);
+    }
     const insInt = db.prepare('INSERT OR IGNORE INTO integrations (key, updated_at) VALUES (?, ?)');
     INTEGRATION_KEYS.forEach((k) => insInt.run(k, now));
     db.exec('CREATE INDEX IF NOT EXISTS idx_docs_vehicle ON documents(vehicle_id)');
