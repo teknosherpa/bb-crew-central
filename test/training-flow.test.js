@@ -64,3 +64,20 @@ test('training: save progress to finish later, then a Next course button after f
   assert.ok(champ(), 'Training Champion badge awarded');
   assert.match((await crew.get('/rewards')).text, /Training course completed: DEMO Bbb Course/);
 });
+
+test('training: one-time catch-up awards points for courses finished before automatic rewards', async () => {
+  const T = require('../src/training');
+  const junkId = userId(t.db, 'junk');
+  const c = t.db.prepare("SELECT id FROM courses WHERE status = 'published' ORDER BY id").get();
+  t.db.prepare("INSERT INTO training_completions (number, course_id, version, user_id, method, completed_on, completed_at) VALUES ('TRN-DEMO1', ?, 1, ?, 'Online course', '2026-12-01', '2026-12-01T12:00:00Z')").run(c.id, junkId);
+  const pts = () => t.db.prepare("SELECT COALESCE(SUM(delta),0) p FROM points_ledger WHERE user_id = ? AND ref_type = 'training_course'").get(junkId).p;
+  assert.equal(T.backfillTrainingRewards(t.app.locals), 0, 'already ran at startup');
+  assert.equal(pts(), 0);
+  t.db.prepare("DELETE FROM settings WHERE key = 'training_rewards_backfilled'").run();
+  assert.equal(T.backfillTrainingRewards(t.app.locals), 1);
+  assert.equal(pts(), 5);
+  t.db.prepare("DELETE FROM settings WHERE key = 'training_rewards_backfilled'").run();
+  T.backfillTrainingRewards(t.app.locals);
+  assert.equal(pts(), 5, 'never pays twice');
+  assert.ok(t.db.prepare("SELECT 1 FROM audit_log WHERE action = 'training.points_awarded' AND actor_name LIKE 'Automatic training rewards%'").get());
+});

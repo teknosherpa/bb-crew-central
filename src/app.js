@@ -207,6 +207,7 @@ function createApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..'
     }
   }, 10 * 60 * 1000);
   backupTimer.unref();
+  try { require('./training').backfillTrainingRewards(app.locals); } catch (e) { console.error('training rewards catch-up failed', e); }
   app.locals.close = () => { clearInterval(timer); clearInterval(smTimer); clearInterval(backupTimer); db.close(); };
   return app;
 }

@@ -145,6 +145,7 @@ const COURSE_POINTS = 5;
 const CHAMPION_BADGE = 'Training Champion';
 function trainingRewards(req, userId, courseId) {
   const { db, svc, audit } = req.app.locals;
+  const byId = req.user ? req.user.id : null;
   const course = db.prepare('SELECT id, title FROM courses WHERE id = ?').get(courseId);
   const out = { points: 0, badge: null };
   if (!course || !status(db, courseId, userId).done) return out;
@@ -152,7 +153,7 @@ function trainingRewards(req, userId, courseId) {
   const paid = db.prepare("SELECT 1 FROM points_ledger WHERE user_id = ? AND kind = 'award' AND ref_type = 'training_course' AND ref_id = ?").get(userId, courseId);
   if (!paid) {
     db.prepare("INSERT INTO points_ledger (user_id, delta, kind, ref_type, ref_id, reason, by_id, at) VALUES (?,?, 'award', 'training_course', ?,?,?,?)")
-      .run(userId, COURSE_POINTS, courseId, `Training course completed: ${course.title}`, req.user.id, now);
+      .run(userId, COURSE_POINTS, courseId, `Training course completed: ${course.title}`, byId, now);
     audit.log(req, 'training.points_awarded', { entityType: 'course', entityId: courseId, after: { user: userId, points: COURSE_POINTS } });
     out.points = COURSE_POINTS;
     svc.notify([userId], { kind: 'recognition', title: `+${COURSE_POINTS} points for completing ${course.title}`, body: null, link: '/rewards' });
@@ -162,11 +163,24 @@ function trainingRewards(req, userId, courseId) {
   const all = db.prepare("SELECT id FROM courses WHERE status = 'published'").all();
   if (!all.length || !all.every((c) => status(db, c.id, userId).done)) return out;
   const reason = 'Completed every course in the Training Academy.';
-  const id = Number(db.prepare('INSERT INTO badge_awards (badge_id, user_id, reason, awarded_by, awarded_at) VALUES (?,?,?,?,?)').run(badge.id, userId, reason, req.user.id, now).lastInsertRowid);
+  const id = Number(db.prepare('INSERT INTO badge_awards (badge_id, user_id, reason, awarded_by, awarded_at) VALUES (?,?,?,?,?)').run(badge.id, userId, reason, byId || userId, now).lastInsertRowid);
   audit.log(req, 'badge.awarded', { entityType: 'badge_award', entityId: id, after: { badge: badge.name, user: userId, automatic: true } });
   svc.notify([userId], { kind: 'recognition', title: `You earned the ${badge.name} badge!`, body: reason, link: '/rewards' });
   out.badge = badge.name;
   return out;
 }
 
-module.exports = { COURSE_POINTS, CHAMPION_BADGE, trainingRewards, PROGRAMS, QUALIFY_NOTE, PLACEHOLDER, parseQuiz, quizToText, sections, renderContent, filesById, matchUsers, syncEnrollments, ruleLabel, status, pill, currentVersion, minVersion, latestCompletion, latestVerification, myEnrollments, onboardingItems, onboardingState, ensureOnboarding, TONE };
+// One-time catch-up (Kris, 2026-12-08): award points and the badge for courses completed before automatic rewards existed.
+function backfillTrainingRewards(locals) {
+  const { db } = locals;
+  if (db.prepare("SELECT 1 FROM settings WHERE key = 'training_rewards_backfilled'").get()) return 0;
+  const req = { app: { locals }, user: null, systemActor: 'Automatic training rewards (catch-up)' };
+  let n = 0;
+  for (const row of db.prepare("SELECT DISTINCT t.user_id, t.course_id FROM training_completions t JOIN users u ON u.id = t.user_id WHERE u.status IN ('active','invited') ORDER BY t.user_id, t.course_id").all()) {
+    if (trainingRewards(req, row.user_id, row.course_id).points) n++;
+  }
+  db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('training_rewards_backfilled', ?)").run(nowIso());
+  return n;
+}
+
+module.exports = { backfillTrainingRewards, COURSE_POINTS, CHAMPION_BADGE, trainingRewards, PROGRAMS, QUALIFY_NOTE, PLACEHOLDER, parseQuiz, quizToText, sections, renderContent, filesById, matchUsers, syncEnrollments, ruleLabel, status, pill, currentVersion, minVersion, latestCompletion, latestVerification, myEnrollments, onboardingItems, onboardingState, ensureOnboarding, TONE };
