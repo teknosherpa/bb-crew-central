@@ -512,3 +512,10 @@ a.task-due { text-decoration: none; background: var(--crit-bg); color: var(--cri
 .course-mark.todo { border: 2px solid #9aa3ad; }
 .course-legend .course-mark { width: 16px; height: 16px; font-size: 10px; margin: 0 4px 0 10px; vertical-align: -3px; }
 .course-legend .course-mark:first-child { margin-left: 0; }
+
+/* Contact Management: Message and Call on the same line as the name */
+.cm-row .cm-name { flex: 1 1 auto; min-width: 0; }
+.cm-row .cm-actions { flex-direction: row; flex: none; margin-left: auto; flex-wrap: nowrap; }
+.cm-row .cm-name b, .cm-row .cm-name .small { overflow-wrap: anywhere; }
+.cm-row .cm-actions { gap: 6px; }
+@media (max-width: 480px) { .cm-row { padding: 12px 10px; gap: 10px; } .cm-row .cm-actions .btn-sm { padding-left: 10px; padding-right: 10px; } }
