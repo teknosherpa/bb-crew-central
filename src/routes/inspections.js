@@ -15,6 +15,27 @@ const RESULTS = ['Pass', 'Defect Identified', 'Not Applicable'];
 const FUEL = ['Empty', '1/4', '1/2', '3/4', 'Full'];
 const PRE_SECTIONS = [['existing_damage', 'Existing damage (already known)'], ['new_damage', 'Newly discovered damage'], ['mechanical', 'Mechanical concerns'], ['safety', 'Safety concerns'], ['comments', 'Additional driver comments']];
 const POST_SECTIONS = [['new_damage', 'Newly discovered damage'], ['mechanical', 'Mechanical concerns'], ['comments', 'Additional comments']];
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const WEEKLY_DONE = 'Checked earlier this week';
+// Weekly items (fluids, Kris 2026-12-10): checked once per week per vehicle. The week starts on the day Owners/Admins choose.
+const fluidDay = (db) => { const x = db.prepare("SELECT value FROM settings WHERE key = 'fluid_check_day'").get(); const n = x ? parseInt(x.value, 10) : 1; return n >= 0 && n <= 6 ? n : 1; };
+function weekStart(db, today = pacificToday()) {
+  const dow = new Date(`${today}T12:00:00Z`).getUTCDay();
+  return require('../ops').addDays(today, -((dow - fluidDay(db) + 7) % 7));
+}
+// For each weekly item name, the pre-trip this week (for this vehicle) that already checked it, if any.
+function weeklyDone(db, vehicleId, names) {
+  const out = new Map(); if (!names.length) return out;
+  const want = new Set(names.map((n) => n.toLowerCase()));
+  const rows = db.prepare("SELECT i.id, i.number, i.inspection_date, i.results_json, u.legal_name, u.preferred_name FROM inspections i JOIN users u ON u.id = i.user_id WHERE i.vehicle_id = ? AND i.kind = 'pre' AND i.inspection_date >= ? ORDER BY i.id DESC").all(vehicleId, weekStart(db));
+  for (const row of rows) {
+    for (const x of JSON.parse(row.results_json)) {
+      const k = String(x.item).toLowerCase();
+      if (want.has(k) && !out.has(k) && ['Pass', 'Defect Identified'].includes(x.result)) out.set(k, { id: row.id, number: row.number, date: row.inspection_date, by: displayName(row), result: x.result });
+    }
+  }
+  return out;
+}
 const ACK = 'I completed this inspection personally and accurately, and the results above are true to the best of my knowledge.';
 
 function checklistFor(db, kind, classification) {
@@ -45,6 +66,8 @@ r.get('/inspections/new', login, (req, res) => {
   const { version, items } = checklistFor(db, kind, v.classification);
   const sections = kind === 'pre' ? PRE_SECTIONS : POST_SECTIONS;
   const name = `insp-${v.id}-${kind}-v${version.id}`;
+  const done = kind === 'pre' ? weeklyDone(db, v.id, items.filter((it) => it.weekly).map((it) => it.name)) : new Map();
+  const prior = (it) => it.weekly && done.get(it.name.toLowerCase());
   res.page({
     title: `${KIND[kind]}: Unit ${v.unit_number}`,
     body: html`<p><a href="/fleet/${v.id}">← Unit ${v.unit_number}</a></p>${require('./fleet').banner(v)}
@@ -54,11 +77,12 @@ r.get('/inspections/new', login, (req, res) => {
       ${field(kind === 'pre' ? 'Starting mileage (odometer)' : 'Ending mileage (odometer)', html`<input name="mileage" inputmode="numeric" maxlength="8" required>`, v.mileage !== null ? `Last recorded: ${v.mileage.toLocaleString()}` : null)}
       ${kind === 'post' ? field('Fuel level', html`<select name="fuel" required>${options(FUEL, null, { blank: 'Choose…' })}</select>`) : ''}
       <h2>Checklist</h2><p class="small muted">Mark each item. Items marked <span class="pill critical">Critical</span> put the vehicle out of service if a defect is found.</p>
-      ${items.map((it, i) => html`<fieldset class="plain insp-item"><legend class="lbl">${it.critical ? html`${pill('Critical', 'critical')} ` : ''}${it.name}</legend>
-        <div class="choice-row">${RESULTS.map((o) => html`<label class="check big result-opt ${o === 'Pass' ? 'opt-pass' : o === 'Defect Identified' ? 'opt-defect' : 'opt-na'}"><input type="radio" name="r_${i}" value="${o}" required> ${o === 'Defect Identified' ? 'Defect' : o === 'Not Applicable' ? 'N/A' : o}</label>`)}</div>
+      ${items.map((it, i) => { const p = kind === 'pre' && prior(it); return html`<fieldset class="plain insp-item"><legend class="lbl">${it.critical ? html`${pill('Critical', 'critical')} ` : ''}${it.weekly && kind === 'pre' ? html`${pill(p ? 'Weekly · done' : 'Weekly · due', p ? 'ok' : 'important')} ` : ''}${it.name}</legend>
+        ${p ? html`<p class="small muted">Already checked this week: ${fmtDate(p.date)} by ${p.by} (<a href="/inspections/${p.id}">${p.number}</a>). Not required today. Mark it only if you checked it again.</p>` : it.weekly && kind === 'pre' ? html`<p class="small muted">Not checked yet this week. Required today.</p>` : ''}
+        <div class="choice-row">${RESULTS.map((o) => html`<label class="check big result-opt ${o === 'Pass' ? 'opt-pass' : o === 'Defect Identified' ? 'opt-defect' : 'opt-na'}"><input type="radio" name="r_${i}" value="${o}"${p ? '' : ' required'}> ${o === 'Defect Identified' ? 'Defect' : o === 'Not Applicable' ? 'N/A' : o}</label>`)}</div>
         <div class="ff" data-show-field="r_${i}" data-show-value="Defect Identified">
           ${field('Describe the defect', html`<textarea name="d_${i}" rows="2" maxlength="1000"></textarea>`)}
-          ${field('Photo (if safe)', html`<input type="file" name="file_f${i}" accept="image/*" capture="environment">`)}</div></fieldset>`)}
+          ${field('Photo (if safe)', html`<input type="file" name="file_f${i}" accept="image/*" capture="environment">`)}</div></fieldset>`; })}
       <h2>Notes</h2>${sections.map(([k, l]) => field(l, html`<textarea name="x_${k}" rows="2" maxlength="2000"></textarea>`))}
       ${field('Photos of damage or concerns (optional)', html`<input type="file" name="files" accept="image/*,video/mp4,video/quicktime" multiple>`)}
       <label class="check big danger-check"><input type="checkbox" name="unsafe" value="1"> This vehicle is NOT safe to drive</label>
@@ -79,12 +103,15 @@ r.post('/inspections', login, (req, res, next) => {
   if (!cv || cv.id !== checklistFor(db, kind, v.classification).version.id) { res.flash('error', 'The checklist was updated while you were filling it in. Please check the items and submit again.'); return res.redirect(`/inspections/new?vehicle=${v.id}&kind=${kind}`); }
   const items = JSON.parse(cv.items_json);
   const errs = [];
+  const done = kind === 'pre' ? weeklyDone(db, v.id, items.filter((it) => it.weekly).map((it) => it.name)) : new Map();
   const results = items.map((it, i) => {
-    const res1 = RESULTS.includes(req.body[`r_${i}`]) ? req.body[`r_${i}`] : null;
+    let res1 = RESULTS.includes(req.body[`r_${i}`]) ? req.body[`r_${i}`] : null;
     const desc = str(req.body[`d_${i}`], 1000);
+    const p = kind === 'pre' && it.weekly && done.get(it.name.toLowerCase());
+    if (!res1 && p) return { item: it.name, critical: !!it.critical, weekly: true, result: WEEKLY_DONE, note: `${p.number} on ${fmtDate(p.date)} by ${p.by}`, idx: i };
     if (!res1) errs.push(`Mark “${it.name}”.`);
     if (res1 === 'Defect Identified' && !desc) errs.push(`Describe the defect for “${it.name}”.`);
-    return { item: it.name, critical: !!it.critical, result: res1, note: res1 === 'Defect Identified' ? desc : null, idx: i };
+    return { item: it.name, critical: !!it.critical, ...(it.weekly ? { weekly: true } : {}), result: res1, note: res1 === 'Defect Identified' ? desc : null, idx: i };
   });
   const miles = intOr(req.body.mileage);
   if (miles === null) errs.push('Enter the odometer reading.');
@@ -280,10 +307,13 @@ r.get('/admin/inspection-checklists', perm('fleet.manage'), (req, res) => {
   res.page({
     title: 'Inspection Checklists', wide: true,
     body: html`<p><a href="/admin/inspections">← Inspections</a></p><h1>Inspection Checklist Items</h1>
-    <div class="banner warn">The starting items come from the Crew Central specification. Review them against your vehicles and your regulatory obligations. Put <b>*</b> in front of an item to make it <b>critical</b>: a defect on a critical item puts the vehicle out of service automatically.</div>
+    <div class="banner warn">The starting items come from the Crew Central specification. Review them against your vehicles and your regulatory obligations. Put <b>*</b> in front of an item to make it <b>critical</b>: a defect on a critical item puts the vehicle out of service automatically. Put <b>~</b> in front of a pre-trip item to make it <b>weekly</b>, such as fluids: it is required on the first pre-trip of each week for that vehicle, then optional for the rest of that week. Use <b>*~</b> for both.</div>
+    <form method="post" action="/admin/inspection-checklists/weekly-day" class="card row-form">${csrfField(req)}<b>Weekly items (fluids) are due starting each</b>
+      <select name="day" aria-label="Day of the week">${options(DAYS.map((d, i) => [i, d]), fluidDay(db))}</select><button class="btn">Save day</button>
+      <span class="small muted">The first pre-trip on or after this day must check them. Later pre-trips that week can skip them.</span></form>
     ${lists.map((c) => html`<form method="post" action="/admin/inspection-checklists/${c.id}" class="card stack">${csrfField(req)}
       <h2>${KIND[c.kind]} ${c.classification ? html`for “${c.classification}”` : '(all vehicles)'} <span class="muted small">Version ${c.current_version}</span></h2>
-      ${field('Items (one per line; * = critical)', html`<textarea name="items" rows="12" maxlength="6000">${JSON.parse(c.items_json).map((it) => `${it.critical ? '* ' : ''}${it.name}`).join('\n')}</textarea>`)}
+      ${field('Items (one per line; * = critical)', html`<textarea name="items" rows="12" maxlength="6000">${JSON.parse(c.items_json).map((it) => `${it.critical ? '*' : ''}${it.weekly ? '~' : ''}${it.critical || it.weekly ? ' ' : ''}${it.name}`).join('\n')}</textarea>`)}
       ${field('What changed? (required)', html`<input name="change_note" required maxlength="300">`)}
       <div><button class="btn">Publish new version</button></div><p class="small muted">Inspections already submitted keep the exact version they used.</p></form>`)}
     ${classes.length ? html`<form method="post" action="/admin/inspection-checklists" class="card row-form">${csrfField(req)}<b>Separate checklist for a classification:</b>
@@ -305,14 +335,26 @@ r.post('/admin/inspection-checklists', perm('fleet.manage'), (req, res, next) =>
   audit.log(req, 'inspection_checklist.created', { entityType: 'inspection_checklist', entityId: id, after: { kind, classification: cls } });
   res.redirect('/admin/inspection-checklists');
 });
+r.post('/admin/inspection-checklists/weekly-day', perm('fleet.manage'), (req, res, next) => {
+  const { db, audit } = req.app.locals;
+  const d = parseInt(req.body.day, 10);
+  if (!(d >= 0 && d <= 6)) return next(new HttpError(400, 'Choose a day of the week.'));
+  const before = fluidDay(db);
+  db.prepare("INSERT INTO settings (key, value, updated_at, updated_by) VALUES ('fluid_check_day', ?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by").run(String(d), nowIso(), req.user.id);
+  audit.log(req, 'settings.fluid_check_day', { entityType: 'setting', before: { day: DAYS[before] }, after: { day: DAYS[d] } });
+  res.flash('ok', `Weekly items are now due starting each ${DAYS[d]}.`);
+  res.redirect('/admin/inspection-checklists');
+});
 r.post('/admin/inspection-checklists/:id', perm('fleet.manage'), (req, res, next) => {
   const { db, audit } = req.app.locals;
   const c = db.prepare('SELECT * FROM inspection_checklists WHERE id = ?').get(Number(req.params.id));
   if (!c) return next(new HttpError(404, 'Checklist not found.'));
   const note = str(req.body.change_note, 300);
-  const items = [...new Map(str(req.body.items, 6000).split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => {
-    const critical = l.startsWith('*'); const name = l.replace(/^\*\s*/, '').slice(0, 120); return [name, { name, critical }];
+  const items0 = [...new Map(str(req.body.items, 6000).split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => {
+    const flags = (l.match(/^[*~\s]+/) || [''])[0]; const critical = flags.includes('*'); const weekly = c.kind === 'pre' && flags.includes('~');
+    const name = l.slice(flags.length).trim().slice(0, 120); return [name, weekly ? { name, critical, weekly } : { name, critical }];
   })).values()];
+  const items = items0.filter((x) => x.name);
   if (!items.length || !note) return next(new HttpError(400, 'Enter at least one item and what changed.'));
   if (items.length > 80) return next(new HttpError(400, 'Up to 80 items.'));
   const before = JSON.parse(db.prepare('SELECT items_json FROM inspection_checklist_versions WHERE checklist_id = ? AND version = ?').get(c.id, c.current_version).items_json);
@@ -326,4 +368,4 @@ r.post('/admin/inspection-checklists/:id', perm('fleet.manage'), (req, res, next
   res.redirect('/admin/inspection-checklists');
 });
 
-module.exports = Object.assign(r, { KIND, checklistFor });
+module.exports = Object.assign(r, { KIND, checklistFor, weeklyDone, weekStart, WEEKLY_DONE });

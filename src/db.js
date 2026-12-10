@@ -1954,6 +1954,19 @@ BEGIN SELECT RAISE(ABORT, 'status history is immutable'); END;`);
         CREATE INDEX IF NOT EXISTS idx_vehicle_notes ON vehicle_notes(vehicle_id, removed_at);`);
       db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (24, ?)').run(now);
     }
+    if (!db.prepare('SELECT 1 FROM schema_migrations WHERE version = 25').get()) {
+      // Fluids checked once a week on pre-trips (Kris, 2026-12-10): mark fluid items weekly in a new checklist version; week starts Monday until changed.
+      const FLUID = /fluid|\boil\b|coolant|antifreeze|transmission|power steering|\bdef\b/i;
+      for (const c of db.prepare("SELECT * FROM inspection_checklists WHERE kind = 'pre'").all()) {
+        const items = JSON.parse(db.prepare('SELECT items_json FROM inspection_checklist_versions WHERE checklist_id = ? AND version = ?').get(c.id, c.current_version).items_json);
+        if (!items.some((it) => FLUID.test(it.name) && !/leak/i.test(it.name))) continue;
+        const next = items.map((it) => (FLUID.test(it.name) && !/leak/i.test(it.name) ? { ...it, weekly: true } : it));
+        db.prepare('INSERT INTO inspection_checklist_versions (checklist_id, version, items_json, change_note, created_at) VALUES (?,?,?,?,?)').run(c.id, c.current_version + 1, JSON.stringify(next), 'Fluid checks are now weekly (required on the first pre-trip of each week).', now);
+        db.prepare('UPDATE inspection_checklists SET current_version = ?, updated_at = ? WHERE id = ?').run(c.current_version + 1, now, c.id);
+      }
+      db.prepare("INSERT OR IGNORE INTO settings (key, value, updated_at) VALUES ('fluid_check_day', '1', ?)").run(now);
+      db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (25, ?)').run(now);
+    }
     const insInt = db.prepare('INSERT OR IGNORE INTO integrations (key, updated_at) VALUES (?, ?)');
     INTEGRATION_KEYS.forEach((k) => insInt.run(k, now));
     db.exec('CREATE INDEX IF NOT EXISTS idx_docs_vehicle ON documents(vehicle_id)');
