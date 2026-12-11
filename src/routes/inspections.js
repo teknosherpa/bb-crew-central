@@ -239,6 +239,20 @@ function amendDiff(a) {
   for (const k of new Set([...Object.keys(be), ...Object.keys(ne)])) if (lab[k] && (be[k] || '') !== (ne[k] || '')) out.push(`${lab[k]}: “${be[k] || ''}” → “${ne[k] || ''}”`);
   return out;
 }
+// When an edit changes an inspection's mileage and that reading is still the truck's latest, the truck's mileage follows the edit
+// (Kris, 2026-12-11: a wrong odometer entry blocked the next pre-trip). Later readings stay in charge if there are any.
+function syncVehicleMileage(req, inspectionId, reason) {
+  const { db, fleet } = req.app.locals;
+  const i = db.prepare('SELECT id, vehicle_id, mileage FROM inspections WHERE id = ?').get(inspectionId);
+  if (!i || i.mileage === null) return false;
+  const v = fleet.get(i.vehicle_id);
+  const last = db.prepare('SELECT * FROM vehicle_mileage WHERE vehicle_id = ? ORDER BY id DESC LIMIT 1').get(v.id);
+  const latestIsThis = last && last.source_id === i.id && / inspection/.test(last.source);
+  const latestIsEdit = last && last.source === 'Inspection edit' && last.source_id === i.id;
+  if (!(latestIsThis || latestIsEdit) || v.mileage === i.mileage) return false;
+  fleet.recordMileage(req, v, i.mileage, 'Inspection edit', i.id, { allowLower: true, reason });
+  return true;
+}
 function editable(req, id) {
   if (!seesArchived(req)) throw new HttpError(403, 'Only Owners and Admins can edit inspections.');
   return loadInspection(req, id);
@@ -297,8 +311,10 @@ r.post('/inspections/:id/edit', login, (req, res, next) => {
     const have = new Set(db.prepare('SELECT item FROM inspection_defects WHERE inspection_id = ?').all(i.id).map((d) => d.item));
     for (const d of defects) if (!have.has(d.item)) db.prepare('INSERT INTO inspection_defects (inspection_id, vehicle_id, item, description, critical, created_at) VALUES (?,?,?,?,?,?)').run(i.id, i.vehicle_id, d.item, `${d.note} (added by management edit)`, d.critical ? 1 : 0, now);
   })();
+  let truckUpdated = false;
+  if (i.mileage !== miles) { try { truckUpdated = syncVehicleMileage(req, i.id, `Corrected on ${i.number}: ${reason}`); } catch (e) { return next(e); } }
   audit.log(req, 'inspection.edited', { entityType: 'inspection', entityId: i.id, before: { mileage: i.mileage, results: before, extra: extraB }, after: { mileage: miles, results: after, extra: extraA }, reason });
-  res.flash('ok', 'Inspection updated. The original answers are kept in the edit history.');
+  res.flash('ok', `Inspection updated.${truckUpdated ? ` Unit ${i.unit_number}'s mileage is now ${miles.toLocaleString()}.` : ''} The original answers are kept in the edit history.`);
   res.redirect(`/inspections/${i.id}#edits`);
 });
 
@@ -445,4 +461,18 @@ r.post('/admin/inspection-checklists/:id', perm('fleet.manage'), (req, res, next
   res.redirect('/admin/inspection-checklists');
 });
 
-module.exports = Object.assign(r, { KIND, checklistFor, weeklyDone, weekStart, WEEKLY_DONE });
+// One-time repair for edits made before the truck's mileage followed them.
+function repairEditedMileage(locals) {
+  const { db } = locals;
+  if (db.prepare("SELECT 1 FROM settings WHERE key = 'inspection_mileage_repaired'").get()) return 0;
+  const req = { app: { locals }, user: null, systemActor: 'Mileage repair after inspection edits' };
+  let n = 0;
+  for (const a of db.prepare('SELECT inspection_id, MAX(id) id FROM inspection_amendments GROUP BY inspection_id').all()) {
+    const am = db.prepare('SELECT * FROM inspection_amendments WHERE id = ?').get(a.id);
+    if (am.before_mileage !== am.after_mileage) { try { if (syncVehicleMileage(req, am.inspection_id, `Corrected by an earlier inspection edit: ${am.reason}`)) n++; } catch (e) { console.error('mileage repair', e.message); } }
+  }
+  db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('inspection_mileage_repaired', ?)").run(nowIso());
+  return n;
+}
+
+module.exports = Object.assign(r, { repairEditedMileage, syncVehicleMileage, KIND, checklistFor, weeklyDone, weekStart, WEEKLY_DONE });
