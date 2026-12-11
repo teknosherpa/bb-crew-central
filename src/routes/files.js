@@ -23,6 +23,11 @@ function canSee(req, f) {
     const d = db.prepare('SELECT * FROM documents WHERE id = ?').get(f.entity_id);
     if (!d) return false;
     if (docs.canManageDoc(u, d)) return true;
+    // Vehicle documents (insurance, registration…): current version, read only, for managers, leads and drivers.
+    if (d.vehicle_id && d.status === 'active' && require('../fleet').canViewVehicleDocs(db, u)) {
+      const curV = db.prepare('SELECT file_id FROM document_versions WHERE document_id = ? AND version = ?').get(d.id, d.current_version);
+      if (curV && curV.file_id === f.id) return true;
+    }
     // Recipients see the current version of an active document only.
     const cur = db.prepare('SELECT file_id FROM document_versions WHERE document_id = ? AND version = ?').get(d.id, d.current_version);
     return d.status === 'active' && cur && cur.file_id === f.id && docs.isRecipient(db, d.id, u.id);

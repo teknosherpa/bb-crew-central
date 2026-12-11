@@ -78,4 +78,15 @@ function makeFleet(db, audit) {
   return { get, history, setStatus, recordMileage, scope, inScope, requiredDays, statusOn, openCriticalDefects };
 }
 
-module.exports = { makeFleet, STATUS, STATUS_TONE, KINDS, WEEKDAYS, EXPENSE_CATEGORIES, money, dollars, intOr };
+// Who can open (read only) the documents filed on a vehicle, such as insurance and registration (Kris, 2026-12-11):
+// fleet viewers, managers and leads (role rank 50+), the Manager and Team Lead / Driver departments, and authorized drivers.
+function canViewVehicleDocs(db, user) {
+  if (!user) return false;
+  if (user.isOwner || user.permissions.has('fleet.view') || user.permissions.has('fleet.manage') || (user.role && user.role.rank >= 50)) return true;
+  if (db.prepare("SELECT 1 FROM user_departments ud JOIN departments d ON d.id = ud.department_id WHERE ud.user_id = ? AND d.name IN ('Manager', 'Team Lead / Driver')").get(user.id)) return true;
+  return !!db.prepare("SELECT 1 FROM driver_profiles WHERE user_id = ? AND status IN ('authorized','restricted')").get(user.id);
+}
+const vehicleDocs = (db, vehicleId) => db.prepare(`SELECT d.id, d.title, d.category, d.expiration_date, v.file_id, f.original_name, f.mime FROM documents d JOIN document_versions v ON v.document_id = d.id AND v.version = d.current_version
+  LEFT JOIN files f ON f.id = v.file_id WHERE d.vehicle_id = ? AND d.status = 'active' ORDER BY d.category, d.title`).all(vehicleId);
+
+module.exports = { canViewVehicleDocs, vehicleDocs, makeFleet, STATUS, STATUS_TONE, KINDS, WEEKDAYS, EXPENSE_CATEGORIES, money, dollars, intOr };

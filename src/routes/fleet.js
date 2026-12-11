@@ -8,7 +8,7 @@ const { ZipArchive } = require('archiver');
 const { rich, html, raw, str, nowIso, fmtDate, fmtDateTime, isYmd, pacificToday, displayName, randomToken, HttpError } = require('../util');
 const { empNo } = require('../util');
 const { csrfField, options, field, empty, confirmAttr, pill, seesArchived } = require('../ui');
-const { STATUS, STATUS_TONE, KINDS, WEEKDAYS, EXPENSE_CATEGORIES, money, dollars, intOr } = require('../fleet');
+const { STATUS, STATUS_TONE, KINDS, WEEKDAYS, EXPENSE_CATEGORIES, money, dollars, intOr, canViewVehicleDocs, vehicleDocs } = require('../fleet');
 
 const r = express.Router();
 const login = (req, res, next) => req.app.locals.auth.requireLogin(req, res, next);
@@ -65,6 +65,7 @@ r.get('/fleet/:id', login, (req, res, next) => {
   const today = pacificToday();
   const doneToday = db.prepare('SELECT kind, number, submitted_at FROM inspections WHERE vehicle_id = ? AND inspection_date = ? ORDER BY id').all(v.id, today);
   const canUse = v.status !== 'retired';
+  const vdocs = canViewVehicleDocs(db, req.user) ? vehicleDocs(db, v.id) : null;
   res.page({
     title: vLabel(v),
     body: html`<p><a href="/fleet">← Vehicles</a>${req.user.permissions.has('fleet.view') ? html` · <a href="/admin/fleet/${v.id}">Full vehicle record</a>` : ''}</p>
@@ -79,11 +80,23 @@ r.get('/fleet/:id', login, (req, res, next) => {
       <a class="quick" href="/equipment/check/${v.id}"><span><b>Equipment checklist</b></span></a>
       <a class="quick" href="/maintenance/new?vehicle=${v.id}"><span><b>Report a problem</b></span></a></section>` : ''}
     ${defects.length ? html`<section class="card"><h2>Open Defects</h2><ul class="plain">${defects.map((d) => html`<li>${d.critical ? pill('Critical', 'critical') : pill('Defect', 'important')} <b>${d.item}</b>: ${d.description} <span class="muted small">(${d.number})</span></li>`)}</ul></section>` : ''}
+    ${vdocs ? html`<section class="card" id="documents"><h2>Vehicle Documents</h2>${vdocs.length ? html`<ul class="list">${vdocs.map((d) => html`<li><span><b>${d.title}</b> <span class="muted small">${d.category}${d.expiration_date ? ` · expires ${fmtDate(d.expiration_date)}` : ''}</span>${d.expiration_date && d.expiration_date < today ? html` ${pill('Expired', 'critical')}` : ''}</span>
+      ${d.file_id ? html`<a class="btn btn-sm" href="/files/${d.file_id}" target="_blank" rel="noopener">Open</a>` : html`<a class="btn btn-sm" href="/fleet/${v.id}/documents/${d.id}">Open</a>`}</li>`)}</ul>` : empty('No insurance, registration or other documents have been uploaded for this vehicle yet.')}
+      <p class="small muted">View only. Management uploads and updates these.</p></section>` : ''}
     ${v.instructions ? html`<section class="card"><h2>Instructions for This Vehicle</h2><div class="pre">${rich(v.instructions)}</div></section>` : ''}
     <section class="card"><div class="row-between"><h2>Equipment on This Vehicle</h2>${(() => { const pr = v.equipment_profile_id && db.prepare('SELECT id, name FROM equipment_profiles WHERE id = ?').get(v.equipment_profile_id); return pr ? html`<a class="small" href="/equipment/lists?id=${pr.id}">Standard list: ${pr.name} →</a>` : html`<a class="small" href="/equipment/lists">Standard equipment lists →</a>`; })()}</div>${stock.length ? html`${[...new Set(stock.map((s) => s.category))].map((cat) => { const cs = stock.filter((s) => s.category === cat); const short = cs.filter((s) => s.on_hand < s.required_qty).length;
       return html`<details class="cat-group" open><summary>${cat} <span class="cat-count">${cs.length} item${cs.length === 1 ? '' : 's'}${short ? ` · ${short} short` : ''}</span></summary><div class="tbl-wrap"><table class="tbl small tbl-fixed"><colgroup><col style="width:55%"><col style="width:20%"><col style="width:25%"></colgroup><thead><tr><th>Item</th><th>Required</th><th>Last count</th></tr></thead><tbody>
       ${cs.map((s) => html`<tr class="${s.on_hand < s.required_qty ? 'row-warn' : ''}"><td>${s.name}</td><td>${s.required_qty}</td><td>${s.on_hand}${s.damaged ? html` <span class="pill important">${s.damaged} damaged</span>` : ''}</td></tr>`)}</tbody></table></div></details>`; })}` : empty('No standard equipment list set for this vehicle yet.')}</section>`,
   });
+});
+
+r.get('/fleet/:id/documents/:did', login, (req, res, next) => {
+  const { db } = req.app.locals;
+  let v; try { v = loadVehicle(req, req.params.id); } catch (e) { return next(e); }
+  if (!canViewVehicleDocs(db, req.user)) return next(new HttpError(403, 'Not allowed.'));
+  const d = db.prepare("SELECT d.*, dv.body_text FROM documents d JOIN document_versions dv ON dv.document_id = d.id AND dv.version = d.current_version WHERE d.id = ? AND d.vehicle_id = ? AND d.status = 'active'").get(Number(req.params.did), v.id);
+  if (!d) return next(new HttpError(404, 'Document not found.'));
+  res.page({ title: d.title, body: html`<p><a href="/fleet/${v.id}#documents">← ${vLabel(v)}</a></p><article class="card"><div class="muted small">${d.category}</div><h1>${d.title}</h1>${d.body_text ? rich(d.body_text) : empty('No text.')}</article>` });
 });
 
 // ================= Management =================
@@ -253,7 +266,7 @@ r.get('/admin/fleet/:id', perm('fleet.view'), (req, res, next) => {
       </section>
       <section class="card"><h2>Compliance</h2><dl class="kv"><dt>Registration expires</dt><dd>${dateCell(v.registration_exp)}</dd><dt>Annual inspection expires</dt><dd>${dateCell(v.annual_inspection_exp)}</dd>
         <dt>Insurance</dt><dd class="pre">${rich(v.insurance_info || 'Not entered')}</dd></dl>
-        <h3>Documents</h3>${docs.length ? html`<ul class="plain">${docs.map((d) => html`<li><a href="/admin/documents/${d.id}">${d.title}</a> <span class="muted small">${d.category} · v${d.current_version}${d.expiration_date ? ` · expires ${fmtDate(d.expiration_date)}` : ''}</span>${d.status === 'archived' ? html` <span class="pill muted">Archived</span>` : ''}</li>`)}</ul>` : empty('No registration, insurance or inspection paperwork uploaded yet.')}
+        <h3>Documents</h3>${docs.length ? html`<ul class="plain">${docs.map((d) => html`<li><a href="${require('./documents').canManageDoc(req.user, d) ? `/admin/documents/${d.id}` : `/fleet/${v.id}#documents`}">${d.title}</a> <span class="muted small">${d.category} · v${d.current_version}${d.expiration_date ? ` · expires ${fmtDate(d.expiration_date)}` : ''}</span>${d.status === 'archived' ? html` <span class="pill muted">Archived</span>` : ''}</li>`)}</ul>` : empty('No registration, insurance or inspection paperwork uploaded yet.')}
         ${has('documents.regulatory') ? html`<a class="btn btn-sm" href="/admin/documents/new?vehicle=${v.id}">Upload a vehicle document</a>` : ''}
       </section>
     </div>
