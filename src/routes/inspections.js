@@ -3,7 +3,7 @@
 const express = require('express');
 const { rich, html, str, nowIso, fmtDate, fmtDateTime, isYmd, pacificToday, displayName, randomToken, HttpError } = require('../util');
 const { empNo } = require('../util');
-const { csrfField, options, field, empty, pill } = require('../ui');
+const { csrfField, options, field, empty, pill, seesArchived } = require('../ui');
 const { STATUS, intOr } = require('../fleet');
 
 const r = express.Router();
@@ -196,12 +196,14 @@ r.get('/inspections/:id', login, (req, res, next) => {
   const photos = db.prepare("SELECT id, original_name FROM files WHERE entity_type = 'inspection' AND entity_id = ?").all(i.id);
   const canFix = req.user.permissions.has('maintenance.manage') || req.user.permissions.has('fleet.manage');
   const labels = Object.fromEntries([...PRE_SECTIONS, ...POST_SECTIONS]);
+  const amends = db.prepare('SELECT a.*, u.legal_name, u.preferred_name FROM inspection_amendments a JOIN users u ON u.id = a.amended_by WHERE a.inspection_id = ? ORDER BY a.id').all(i.id);
   res.page({
     title: i.number,
     body: html`<p class="no-print"><a href="/fleet/${i.vehicle_id}">← Unit ${i.unit_number}</a>${req.user.permissions.has('fleet.view') ? html` · <a href="/admin/inspections">All inspections</a>` : ''}</p>
     ${req.query.done ? html`<div data-clear-draft="insp-${i.vehicle_id}-${i.kind}-v${i.checklist_version_id}"></div>` : ''}
     <article class="card"><div class="muted small">${i.number} · checklist version ${i.checklist_version}</div><h1>${KIND[i.kind]} Inspection: Unit ${i.unit_number}</h1>
-      <div class="btn-row no-print"><button class="btn btn-sm" type="button" data-print>Print</button><a class="btn btn-sm" href="/inspections/${i.id}/pdf">Download PDF</a></div>
+      <div class="btn-row no-print"><button class="btn btn-sm" type="button" data-print>Print</button><a class="btn btn-sm" href="/inspections/${i.id}/pdf">Download PDF</a>${seesArchived(req) ? html`<a class="btn btn-sm" href="/inspections/${i.id}/edit">Edit</a>` : ''}</div>
+      ${amends.length ? html`<div class="notice info">Edited by management ${amends.length === 1 ? 'once' : `${amends.length} times`}. The driver's original answers are kept in the edit history below.</div>` : ''}
       <dl class="kv"><dt>Driver</dt><dd>${displayName(i)}${empNo(i.employee_number, ' (', ')')}</dd><dt>Date and time</dt><dd>${fmtDateTime(i.submitted_at)}</dd><dt>Location</dt><dd>${i.location_name || ''}</dd>
         <dt>${i.kind === 'pre' ? 'Starting' : 'Ending'} mileage</dt><dd>${i.mileage !== null ? i.mileage.toLocaleString() : ''}</dd>${extra.fuel ? html`<dt>Fuel level</dt><dd>${extra.fuel}</dd>` : ''}
         <dt>Result</dt><dd>${i.critical ? pill('Critical defect', 'critical') : i.defect_count ? pill(`${i.defect_count} defect${i.defect_count > 1 ? 's' : ''}`, 'important') : pill('No defects', 'ok')}${extra.unsafe ? html` ${pill('Driver marked unsafe to drive', 'critical')}` : ''}</dd>
@@ -220,9 +222,84 @@ r.get('/inspections/:id', login, (req, res, next) => {
           <input name="certification" maxlength="300" placeholder="Mechanic or driver certification, if applicable (name, date)" aria-label="Certification"><div><button class="btn btn-sm">Record correction</button></div></form>` : html`<div class="small">${pill('Open', 'important')} Waiting for correction.</div>`)
         : html`<div class="small">${pill(d.status === 'corrected' ? 'Corrected' : 'No repair needed', 'ok')} ${fmtDateTime(d.resolved_at)} by ${d.resolver || ''}: ${d.resolution}${d.certification ? html`<div>Certification: ${d.certification}</div>` : ''}</div>`}
       </div>`)}${i.vehicle_status === 'out_of_service' ? html`<p class="small">The vehicle stays out of service until someone authorized returns it to service from the <a href="/admin/fleet/${i.vehicle_id}">vehicle record</a>.</p>` : ''}</section>` : ''}
+    ${amends.length ? html`<section class="card" id="edits"><h2>Edit History</h2><ol class="timeline">${amends.map((a) => html`<li><div class="small muted">${fmtDateTime(a.amended_at)} · ${displayName(a)}</div><div><b>Reason:</b> ${a.reason}</div>
+      <div class="small">${amendDiff(a).map((d) => html`<div>${d}</div>`)}</div></li>`)}</ol></section>` : ''}
     <section class="card"><h2>Management Review</h2>${i.reviewed_at ? html`<p>Reviewed by ${i.reviewer} on ${fmtDateTime(i.reviewed_at)}${i.review_note ? html`: ${i.review_note}` : ''}</p>`
       : req.user.permissions.has('fleet.manage') ? html`<form method="post" action="/inspections/${i.id}/review" class="row-form">${csrfField(req)}<input name="note" maxlength="500" placeholder="Review note (optional)" aria-label="Review note"><button class="btn">Mark reviewed</button></form>` : html`<p class="muted">Not reviewed yet.</p>`}</section>`,
   });
+});
+
+// ---------- Owner/Admin edits (Kris, 2026-12-11). Every edit keeps the earlier values and a reason. ----------
+function amendDiff(a) {
+  const out = []; const lab = Object.fromEntries([...PRE_SECTIONS, ...POST_SECTIONS, ['fuel', 'Fuel level']]);
+  if (a.before_mileage !== a.after_mileage) out.push(`Mileage: ${a.before_mileage ?? '—'} → ${a.after_mileage ?? '—'}`);
+  const b = JSON.parse(a.before_results_json); const n = JSON.parse(a.after_results_json);
+  n.forEach((x, k) => { const o = b[k] || {}; if (o.result !== x.result || (o.note || '') !== (x.note || '')) out.push(`${x.item}: ${o.result || '—'}${o.note ? ` (${o.note})` : ''} → ${x.result}${x.note ? ` (${x.note})` : ''}`); });
+  const be = JSON.parse(a.before_extra_json); const ne = JSON.parse(a.after_extra_json);
+  for (const k of new Set([...Object.keys(be), ...Object.keys(ne)])) if (lab[k] && (be[k] || '') !== (ne[k] || '')) out.push(`${lab[k]}: “${be[k] || ''}” → “${ne[k] || ''}”`);
+  return out;
+}
+function editable(req, id) {
+  if (!seesArchived(req)) throw new HttpError(403, 'Only Owners and Admins can edit inspections.');
+  return loadInspection(req, id);
+}
+r.get('/inspections/:id/edit', login, (req, res, next) => {
+  let i; try { i = editable(req, req.params.id); } catch (e) { return next(e); }
+  const results = JSON.parse(i.results_json); const extra = JSON.parse(i.extra_json);
+  const sections = i.kind === 'pre' ? PRE_SECTIONS : POST_SECTIONS;
+  const opts = (x) => [...RESULTS, ...(x.result === WEEKLY_DONE ? [WEEKLY_DONE] : [])];
+  res.page({
+    title: `Edit ${i.number}`,
+    body: html`<p><a href="/inspections/${i.id}">← ${i.number}</a></p>
+    <form method="post" action="/inspections/${i.id}/edit" class="card stack">${csrfField(req)}
+      <div class="muted small">${i.number} · ${displayName(i)} · ${fmtDateTime(i.submitted_at)}</div><h1>Edit ${KIND[i.kind]} Inspection: Unit ${i.unit_number}</h1>
+      <div class="banner warn">The driver's original answers are kept permanently and shown in the edit history, with your name and reason. The driver, vehicle, date and driver statement can't be changed.</div>
+      ${field(i.kind === 'pre' ? 'Starting mileage' : 'Ending mileage', html`<input name="mileage" inputmode="numeric" maxlength="8" value="${i.mileage ?? ''}">`)}
+      ${i.kind === 'post' ? field('Fuel level', html`<select name="fuel">${options(FUEL, extra.fuel || null, { blank: '—' })}</select>`) : ''}
+      <div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Item</th><th>Result</th><th>Details</th></tr></thead><tbody>
+      ${results.map((x, k) => html`<tr><td>${x.item}${x.critical ? ' *' : ''}</td><td><select name="r_${k}" aria-label="${x.item} result">${options(opts(x), x.result)}</select></td>
+        <td><input name="d_${k}" maxlength="1000" value="${x.note || ''}" aria-label="${x.item} details"></td></tr>`)}</tbody></table></div>
+      ${sections.map(([k, l]) => field(l, html`<textarea name="x_${k}" rows="2" maxlength="2000">${extra[k] || ''}</textarea>`))}
+      ${field('Reason for the edit (required)', html`<input name="reason" required maxlength="500" placeholder="e.g. Driver tapped the wrong answer; confirmed with them by phone">`)}
+      <p class="small muted">Changing an item to Defect adds it to the defects list. Changing a defect to Pass doesn't close it; record the correction on the inspection page.</p>
+      <div class="btn-row"><button class="btn btn-primary" data-once>Save edits</button><a class="btn" href="/inspections/${i.id}">Cancel</a></div></form>`,
+  });
+});
+r.post('/inspections/:id/edit', login, (req, res, next) => {
+  const { db, audit } = req.app.locals;
+  let i; try { i = editable(req, req.params.id); } catch (e) { return next(e); }
+  const reason = str(req.body.reason, 500);
+  if (!reason) return next(new HttpError(400, 'Give a reason for the edit.'));
+  const before = JSON.parse(i.results_json); const extraB = JSON.parse(i.extra_json);
+  const errs = [];
+  const after = before.map((x, k) => {
+    const allowed = [...RESULTS, ...(x.result === WEEKLY_DONE ? [WEEKLY_DONE] : [])];
+    const result = allowed.includes(req.body[`r_${k}`]) ? req.body[`r_${k}`] : x.result;
+    const note = str(req.body[`d_${k}`], 1000) || null;
+    if (result === 'Defect Identified' && !note) errs.push(`Describe the defect for “${x.item}”.`);
+    return { ...x, result, note: result === 'Defect Identified' || result === WEEKLY_DONE ? note : (note || null) };
+  });
+  const extraA = { ...extraB };
+  for (const [k] of i.kind === 'pre' ? PRE_SECTIONS : POST_SECTIONS) { const t = str(req.body[`x_${k}`], 2000); if (t) extraA[k] = t; else delete extraA[k]; }
+  if (i.kind === 'post' && FUEL.includes(req.body.fuel)) extraA.fuel = req.body.fuel;
+  const raw = String(req.body.mileage ?? '').trim(); const miles = raw === '' ? null : intOr(raw);
+  if (raw !== '' && miles === null) errs.push('Enter a valid mileage.');
+  if (errs.length) return next(new HttpError(400, errs.slice(0, 3).join(' ')));
+  const bR = i.results_json; const aR = JSON.stringify(after); const aE = JSON.stringify(extraA);
+  if (bR === aR && i.extra_json === aE && i.mileage === miles) { res.flash('info', 'Nothing changed.'); return res.redirect(`/inspections/${i.id}`); }
+  const defects = after.filter((x) => x.result === 'Defect Identified');
+  const critical = !!extraA.unsafe || defects.some((d) => d.critical);
+  const now = nowIso();
+  db.transaction(() => {
+    db.prepare('INSERT INTO inspection_amendments (inspection_id, before_mileage, before_results_json, before_extra_json, after_mileage, after_results_json, after_extra_json, reason, amended_by, amended_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
+      .run(i.id, i.mileage, bR, i.extra_json, miles, aR, aE, reason, req.user.id, now);
+    db.prepare('UPDATE inspections SET mileage = ?, results_json = ?, extra_json = ?, defect_count = ?, critical = ? WHERE id = ?').run(miles, aR, aE, defects.length + (extraA.unsafe && !defects.length ? 1 : 0), critical ? 1 : 0, i.id);
+    const have = new Set(db.prepare('SELECT item FROM inspection_defects WHERE inspection_id = ?').all(i.id).map((d) => d.item));
+    for (const d of defects) if (!have.has(d.item)) db.prepare('INSERT INTO inspection_defects (inspection_id, vehicle_id, item, description, critical, created_at) VALUES (?,?,?,?,?,?)').run(i.id, i.vehicle_id, d.item, `${d.note} (added by management edit)`, d.critical ? 1 : 0, now);
+  })();
+  audit.log(req, 'inspection.edited', { entityType: 'inspection', entityId: i.id, before: { mileage: i.mileage, results: before, extra: extraB }, after: { mileage: miles, results: after, extra: extraA }, reason });
+  res.flash('ok', 'Inspection updated. The original answers are kept in the edit history.');
+  res.redirect(`/inspections/${i.id}#edits`);
 });
 
 r.post('/inspections/defects/:id/resolve', perm('maintenance.manage', 'fleet.manage'), (req, res, next) => {

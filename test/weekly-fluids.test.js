@@ -53,7 +53,7 @@ test('inspections: fluids are weekly, required on the first pre-trip of the week
   r = await pretrip(admin, vid, { skipFluids: true, mileage: 1030 });
   assert.match(r.res.location, /\?done=1/);
   // Move all of this week's inspections back 8 days: now fluids are due again
-  t.db.exec('DROP TRIGGER IF EXISTS insp_no_change');
+  t.db.exec('DROP TRIGGER IF EXISTS insp_locked_fields');
   t.db.prepare("UPDATE inspections SET inspection_date = date(inspection_date, '-8 day') WHERE vehicle_id = ?").run(vid);
   r = await pretrip(admin, vid, { skipFluids: true, mileage: 1040 });
   assert.match(r.page.text, /Weekly · due/);

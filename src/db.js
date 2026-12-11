@@ -517,7 +517,21 @@ CREATE TABLE IF NOT EXISTS inspection_defects (
 );
 CREATE TRIGGER IF NOT EXISTS insp_versions_no_update BEFORE UPDATE ON inspection_checklist_versions BEGIN SELECT RAISE(ABORT, 'checklist versions are immutable'); END;
 CREATE TRIGGER IF NOT EXISTS insp_versions_no_delete BEFORE DELETE ON inspection_checklist_versions BEGIN SELECT RAISE(ABORT, 'checklist versions are immutable'); END;
-CREATE TRIGGER IF NOT EXISTS insp_no_change BEFORE UPDATE OF number, vehicle_id, user_id, kind, checklist_version_id, mileage, results_json, extra_json, defect_count, critical, ack_statement, inspection_date, submitted_at ON inspections BEGIN SELECT RAISE(ABORT, 'inspection records are preserved as submitted'); END;
+CREATE TABLE IF NOT EXISTS inspection_amendments (
+  id INTEGER PRIMARY KEY,
+  inspection_id INTEGER NOT NULL REFERENCES inspections(id),
+  before_mileage INTEGER, before_results_json TEXT NOT NULL, before_extra_json TEXT NOT NULL,
+  after_mileage INTEGER, after_results_json TEXT NOT NULL, after_extra_json TEXT NOT NULL,
+  reason TEXT NOT NULL, amended_by INTEGER NOT NULL REFERENCES users(id), amended_at TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS insp_amend_no_update BEFORE UPDATE ON inspection_amendments BEGIN SELECT RAISE(ABORT, 'inspection amendments are permanent'); END;
+CREATE TRIGGER IF NOT EXISTS insp_amend_no_delete BEFORE DELETE ON inspection_amendments BEGIN SELECT RAISE(ABORT, 'inspection amendments are permanent'); END;
+CREATE TRIGGER IF NOT EXISTS insp_locked_fields BEFORE UPDATE OF number, vehicle_id, user_id, kind, checklist_version_id, ack_statement, inspection_date, submitted_at ON inspections BEGIN SELECT RAISE(ABORT, 'inspection records are preserved as submitted'); END;
+-- Results, mileage and notes change only together with a permanent amendment record that keeps the earlier values (Kris, 2026-12-11).
+CREATE TRIGGER IF NOT EXISTS insp_amend_only BEFORE UPDATE OF mileage, results_json, extra_json, defect_count, critical ON inspections
+  WHEN NOT EXISTS (SELECT 1 FROM inspection_amendments a WHERE a.inspection_id = OLD.id AND a.after_results_json = NEW.results_json AND a.after_extra_json = NEW.extra_json AND a.after_mileage IS NEW.mileage
+    AND a.before_results_json = OLD.results_json AND a.before_extra_json = OLD.extra_json AND a.before_mileage IS OLD.mileage)
+  BEGIN SELECT RAISE(ABORT, 'inspection records cannot change except through a recorded amendment'); END;
 CREATE TRIGGER IF NOT EXISTS insp_no_delete BEFORE DELETE ON inspections BEGIN SELECT RAISE(ABORT, 'inspection records cannot be deleted'); END;
 CREATE TRIGGER IF NOT EXISTS defect_no_delete BEFORE DELETE ON inspection_defects BEGIN SELECT RAISE(ABORT, 'defect records cannot be deleted'); END;
 CREATE TRIGGER IF NOT EXISTS defect_core_no_update BEFORE UPDATE OF inspection_id, vehicle_id, item, description, critical, created_at ON inspection_defects BEGIN SELECT RAISE(ABORT, 'defect records are preserved as reported'); END;
@@ -1966,6 +1980,11 @@ BEGIN SELECT RAISE(ABORT, 'status history is immutable'); END;`);
       }
       db.prepare("INSERT OR IGNORE INTO settings (key, value, updated_at) VALUES ('fluid_check_day', '1', ?)").run(now);
       db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (25, ?)').run(now);
+    }
+    if (!db.prepare('SELECT 1 FROM schema_migrations WHERE version = 26').get()) {
+      // Owners/Admins can amend submitted inspections; the original values are kept in inspection_amendments.
+      db.exec('DROP TRIGGER IF EXISTS insp_no_change');
+      db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (26, ?)').run(now);
     }
     const insInt = db.prepare('INSERT OR IGNORE INTO integrations (key, updated_at) VALUES (?, ?)');
     INTEGRATION_KEYS.forEach((k) => insInt.run(k, now));
