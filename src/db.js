@@ -1986,6 +1986,11 @@ BEGIN SELECT RAISE(ABORT, 'status history is immutable'); END;`);
       db.exec('DROP TRIGGER IF EXISTS insp_no_change');
       db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (26, ?)').run(now);
     }
+    if (!db.prepare('SELECT 1 FROM schema_migrations WHERE version = 27').get()) {
+      // Owner-only removal of gap analysis lines while testing (Kris, 2026-12-12). Removed lines can be restored.
+      db.exec(`CREATE TABLE IF NOT EXISTS gap_removals (gap_key TEXT PRIMARY KEY, record TEXT, requirement TEXT, removed_by INTEGER NOT NULL REFERENCES users(id), removed_at TEXT NOT NULL)`);
+      db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (27, ?)').run(now);
+    }
     const insInt = db.prepare('INSERT OR IGNORE INTO integrations (key, updated_at) VALUES (?, ?)');
     INTEGRATION_KEYS.forEach((k) => insInt.run(k, now));
     db.exec('CREATE INDEX IF NOT EXISTS idx_docs_vehicle ON documents(vehicle_id)');

@@ -283,4 +283,10 @@
       }, 200);
     }, { passive: true });
   })();
+  // "Select all" boxes: <input type="checkbox" data-check-all="name"> toggles every checkbox with that name.
+  document.addEventListener('change', function (e) {
+    const name = e.target.getAttribute && e.target.getAttribute('data-check-all');
+    if (!name) return;
+    document.querySelectorAll('input[type="checkbox"][name="' + name + '"]').forEach(function (b) { b.checked = e.target.checked; });
+  });
 })();

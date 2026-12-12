@@ -9,6 +9,7 @@ const C = require('../compliance');
 const ops = require('../ops');
 
 const r = express.Router();
+const login = (req, res, next) => req.app.locals.auth.requireLogin(req, res, next);
 const perm = (...p) => (req, res, next) => req.app.locals.auth.requirePerm(...p)(req, res, next);
 const has = (req, p) => req.user.permissions.has(p);
 const VIEW = ['compliance.view', 'compliance.manage', 'audits.manage', 'drivers.manage', 'holds.manage'];
@@ -81,6 +82,45 @@ r.get('/compliance', perm(...VIEW), (req, res) => {
 });
 
 // ================= Gap analysis =================
+// ---------- Owner only: remove gap lines while testing (Kris, 2026-12-12) ----------
+const qsWith = (q, edit) => { const o = Object.fromEntries(Object.entries(q).filter(([k, v]) => k !== 'edit' && typeof v === 'string' && v)); if (edit) o.edit = edit; return new URLSearchParams(o).toString(); };
+const ownerOnly = (req, res, next) => (req.user && req.user.isOwner ? next() : next(new HttpError(403, 'Only Owners can remove gap analysis lines.')));
+const safeBack = (b) => (typeof b === 'string' && /^\/compliance\/gaps(\?|$)/.test(b) ? b : '/compliance/gaps');
+r.post('/compliance/gaps/remove', login, ownerOnly, (req, res) => {
+  const { db, audit } = req.app.locals;
+  const keys = new Set([].concat(req.body.gap_keys || []).map((k) => String(k).slice(0, 300)));
+  if (!keys.size) { res.flash('info', 'Check at least one line first.'); return res.redirect(safeBack(req.body.back)); }
+  const byKey = new Map(C.gaps(db).map((g) => [g.rkey, g]));
+  const ins = db.prepare('INSERT OR IGNORE INTO gap_removals (gap_key, record, requirement, removed_by, removed_at) VALUES (?,?,?,?,?)');
+  let n = 0; const now = nowIso();
+  db.transaction(() => { for (const k of keys) { const g = byKey.get(k); if (g && ins.run(k, g.record, `${g.req_number} · ${g.requirement}`, req.user.id, now).changes) n++; } })();
+  audit.log(req, 'compliance.gaps_removed', { entityType: 'compliance_gaps', after: { count: n, keys: [...keys].slice(0, 200) }, reason: 'Removed by the Owner while testing' });
+  res.flash('ok', `Removed ${n} line${n === 1 ? '' : 's'} from the gap analysis.`);
+  res.redirect(safeBack(req.body.back));
+});
+r.get('/compliance/gaps/removed', login, ownerOnly, (req, res) => {
+  const { db } = req.app.locals;
+  const rows = db.prepare('SELECT g.*, u.legal_name, u.preferred_name FROM gap_removals g LEFT JOIN users u ON u.id = g.removed_by ORDER BY g.removed_at DESC').all();
+  res.page({
+    title: 'Removed Gap Lines', wide: true,
+    body: html`<p><a href="/compliance/gaps">← Gap analysis</a></p><h1>Removed Gap Lines</h1>
+    <p class="muted">These lines are hidden from the gap analysis. Restore them before real records go in, so the gap analysis shows everything again.</p>
+    ${rows.length ? html`<form method="post" action="/compliance/gaps/restore" class="card stack">${csrfField(req)}
+      <div class="btn-row"><label class="check"><input type="checkbox" data-check-all="gap_keys"> Select all</label><button class="btn btn-sm">Restore checked</button><button class="btn btn-sm btn-primary" name="all" value="1">Restore all</button></div>
+      <div class="tbl-wrap"><table class="tbl small"><thead><tr><th></th><th>Line</th><th>Requirement</th><th>Removed</th></tr></thead><tbody>
+      ${rows.map((g) => html`<tr><td><input type="checkbox" name="gap_keys" value="${g.gap_key}" aria-label="Select ${g.record}"></td><td>${g.record || g.gap_key}</td><td>${g.requirement || ''}</td><td>${fmtDate(g.removed_at)} · ${g.legal_name ? displayName(g) : ''}</td></tr>`)}</tbody></table></div></form>` : empty('Nothing has been removed.')}`,
+  });
+});
+r.post('/compliance/gaps/restore', login, ownerOnly, (req, res) => {
+  const { db, audit } = req.app.locals;
+  let n;
+  if (req.body.all) n = db.prepare('DELETE FROM gap_removals').run().changes;
+  else { const del = db.prepare('DELETE FROM gap_removals WHERE gap_key = ?'); n = 0; for (const k of [].concat(req.body.gap_keys || [])) n += del.run(String(k)).changes; }
+  audit.log(req, 'compliance.gaps_restored', { entityType: 'compliance_gaps', after: { count: n } });
+  res.flash('ok', `Restored ${n} line${n === 1 ? '' : 's'}.`);
+  res.redirect('/compliance/gaps');
+});
+
 r.get('/compliance/gaps', perm('compliance.view'), (req, res) => {
   const { db } = req.app.locals;
   const loc = Number(req.query.location) || null;
@@ -90,6 +130,8 @@ r.get('/compliance/gaps', perm('compliance.view'), (req, res) => {
   const rows = all.filter((g) => (!types || types.includes(g.type)) && (!req.query.status || g.status === req.query.status) && (showExc ? !!g.exception : !g.exception));
   const snaps = db.prepare('SELECT s.*, u.legal_name, u.preferred_name FROM gap_snapshots s JOIN users u ON u.id = s.created_by ORDER BY s.id DESC LIMIT 5').all();
   const qs = new URLSearchParams(Object.entries({ location: loc || '' }).filter(([, v]) => v)).toString();
+  const owner = !!req.user.isOwner; const editMode = owner && req.query.edit === '1' && !showExc;
+  const removedN = owner ? db.prepare('SELECT COUNT(*) c FROM gap_removals').get().c : 0;
   res.page({
     title: 'Compliance Gap Analysis', wide: true,
     body: html`${head(req, 'gaps', 'Compliance gap analysis', html`<a class="btn" href="/reports/compliance-gaps?run=1${qs ? `&${qs}` : ''}">Download gap report</a>`)}
@@ -100,9 +142,15 @@ r.get('/compliance/gaps', perm('compliance.view'), (req, res) => {
       <select name="location" aria-label="Location">${options(db.prepare("SELECT id, name FROM locations WHERE status = 'active' ORDER BY name").all().map((l) => [l.id, l.name]), loc, { blank: 'All locations' })}</select>
       <label class="check"><input type="checkbox" name="excepted" value="1" ${showExc ? 'checked' : ''}> Show documented exceptions instead</label>
       <button class="btn">Apply</button></form>
-    <section class="card"><h2>${showExc ? 'Documented exceptions' : 'Open gaps'} <span class="count">${rows.length}</span></h2>
-      ${rows.length ? html`<div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Status</th><th>Missing or flagged record</th><th>Employee</th><th>Vehicle</th><th>Job</th><th>Expected by</th><th>Why flagged</th><th>Responsible</th><th>Action</th></tr></thead><tbody>
-        ${rows.slice(0, 400).map((g) => html`<tr><td>${g.exception ? pill(g.shown, 'muted') : C.statusPill(g.status)}</td>
+    ${owner && removedN ? html`<div class="banner warn">${removedN} gap line${removedN === 1 ? ' is' : 's are'} removed from this list (testing). <a href="/compliance/gaps/removed">See or restore removed lines</a></div>` : ''}
+    <section class="card"><div class="row-between"><h2>${showExc ? 'Documented exceptions' : 'Open gaps'} <span class="count">${rows.length}</span></h2>
+      ${owner && rows.length && !showExc ? (editMode ? html`<a class="btn btn-sm" href="?${qsWith(req.query, null)}">Done editing</a>` : html`<a class="btn btn-sm" href="?${qsWith(req.query, '1')}">Edit (remove lines)</a>`) : ''}</div>
+      ${editMode ? html`<form method="post" action="/compliance/gaps/remove" id="gap-remove" class="box stack-sm"><div class="btn-row">${csrfField(req)}<input type="hidden" name="back" value="${req.originalUrl}">
+        <label class="check" style="white-space:nowrap"><input type="checkbox" data-check-all="gap_keys"> Select all shown</label>
+        <button class="btn btn-danger btn-sm" data-confirm="Remove the checked lines from the gap analysis? You can restore them later from the removed list.">Remove checked</button></div>
+        <span class="small muted">Owner only. Removing a line hides it from the gap analysis, dashboard counts and reports. It doesn't delete any employee, vehicle or job record.</span></form>` : ''}
+      ${rows.length ? html`<div class="tbl-wrap"><table class="tbl small"><thead><tr>${editMode ? html`<th></th>` : ''}<th>Status</th><th>Missing or flagged record</th><th>Employee</th><th>Vehicle</th><th>Job</th><th>Expected by</th><th>Why flagged</th><th>Responsible</th><th>Action</th></tr></thead><tbody>
+        ${rows.slice(0, 400).map((g) => html`<tr>${editMode ? html`<td><input type="checkbox" name="gap_keys" value="${g.rkey}" form="gap-remove" aria-label="Select ${g.record}"></td>` : ''}<td>${g.exception ? pill(g.shown, 'muted') : C.statusPill(g.status)}</td>
           <td>${g.link ? html`<a href="${g.link}">${g.record}</a>` : g.record}<div class="muted">${g.req_number} · ${g.requirement}</div></td>
           <td>${g.employee}</td><td>${g.vehicle}</td><td>${g.job}</td><td>${fmtDate(g.expected)}</td>
           <td>${g.exception ? html`${g.exception.reason}${g.exception.external_system ? html`<div class="muted">Kept in: ${g.exception.external_system}${g.exception.external_location ? `, ${g.exception.external_location}` : ''}</div>` : ''}<div class="muted">Recorded by ${displayName(g.exception)} ${fmtDate(g.exception.recorded_at)}</div>` : g.reason}</td>

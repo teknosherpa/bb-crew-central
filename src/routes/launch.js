@@ -38,6 +38,8 @@ function autoChecks(req) {
   add('demo', 'DEMO accounts deactivated after testing', activeDemoUsers === 0,
     activeDemoUsers ? `${activeDemoUsers} DEMO account(s) can still sign in. Deactivate them once final testing is finished (their history is kept and stays labeled DEMO).` : `No DEMO account can sign in.${demoOther ? ` ${demoOther} DEMO-labeled record(s) remain for history; they are clearly marked and can be archived.` : ''}`,
     '/admin/employees?all=1');
+  { const n = db.prepare('SELECT COUNT(*) c FROM gap_removals').get().c;
+    add('gaps', 'No gap analysis lines hidden from testing', n === 0, n ? `${n} gap analysis line${n === 1 ? ' is' : 's are'} removed from view. Restore them before real records go in so the gap analysis is complete.` : 'Every gap shows in the gap analysis.', '/compliance/gaps/removed'); }
   add('purge', 'Permanent employee delete turned off', s.allow_employee_delete !== '1', s.allow_employee_delete === '1' ? 'Owners can still permanently delete employees (meant for testing). Turn it off in Company Settings before real employees start, so personnel history is kept.' : 'Employee records are protected; people who leave are deactivated.', '/admin/settings');
   add('logo', 'Company logo uploaded', !!s.logo_file_id, s.logo_file_id ? 'Logo is set.' : 'Upload the BackBreakersNW logo in Company Settings.', '/admin/settings');
   const url = process.env.APP_URL || s.app_url || '';

@@ -207,15 +207,18 @@ function gaps(db, { location = null, requirement = null, includeExcepted = true 
   const today = pacificToday(); const settings = settingsOf(db);
   const reqs = db.prepare(`SELECT * FROM compliance_requirements WHERE ${requirement ? 'id = ?' : "status = 'active'"} ORDER BY id`).all(...(requirement ? [requirement] : []));
   const exc = new Map(); for (const e of activeExceptions(db, today)) if (!exc.has(e.gap_key)) exc.set(e.gap_key, e);
+  const removed = new Set(db.prepare('SELECT gap_key FROM gap_removals').all().map((x) => x.gap_key));
   const vehicles = new Map(db.prepare('SELECT id, unit_number FROM vehicles').all().map((v) => [v.id, `Unit ${v.unit_number}`]));
   const jobs = new Map(db.prepare('SELECT id, number FROM jobs').all().map((j) => [j.id, j.number]));
   const rows = [];
   for (const r of reqs) {
     for (const g of runCheck(db, r, { today, settings, location })) {
+      const rkey = `${r.id}|${g.key}|${g.record || ''}`.slice(0, 300);
+      if (removed.has(rkey)) continue; // removed by the Owner while testing
       const e = exc.get(g.key) || null;
       if (e && !includeExcepted) continue;
       rows.push({
-        ...g, req_id: r.id, req_number: r.number, requirement: r.name, type: r.check_type,
+        ...g, rkey, req_id: r.id, req_number: r.number, requirement: r.name, type: r.check_type,
         vehicle: g.vehicle || (g.vehicle_id ? vehicles.get(g.vehicle_id) : '') || '', job: g.job || (g.job_id ? jobs.get(g.job_id) : '') || '', employee: g.employee || '',
         expected: g.expected || '', assigned_id: g.assigned_id || r.responsible_id || null, assigned: nameOf(db, g.assigned_id || r.responsible_id),
         action: r.corrective_text || '', exception: e, shown: e ? (e.kind === 'not_applicable' ? 'Not Applicable' : EXC_KINDS[e.kind]) : g.status,
