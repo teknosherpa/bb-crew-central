@@ -156,8 +156,8 @@ ${alerts.length ? html`<section class="alerts">${alerts.map((a) => html`<a class
     <li><a href="/training">Training Academy</a></li><li><a href="/messages">Group chats and messages</a></li><li><a href="/documents">Company documents and resources</a></li>
     <li><a href="/forms">Forms and checklists</a></li><li><a href="/feedback">Help Us Get Better</a></li><li><a href="/help">Help and guides</a></li></ul></section>
   <section class="card"><h2>My Achievements</h2>
-    <div class="ach-grid"><a href="/rewards"><b>${bal}</b><span>Crew Rewards points</span></a><a href="/rewards"><b>${badges}</b><span>Badges</span></a><a href="/training"><b>${courses}</b><span>Courses completed</span></a>
-      <a href="/rewards"><b>${compliments}</b><span>Customer compliments</span></a><a href="/rewards"><b>${recog}</b><span>Recognitions</span></a><a href="/rewards"><b>${rewardsAvail}</b><span>Rewards you can get now</span></a></div>
+    <div class="ach-grid"><a href="/rewards"><span class="ach-ico">${icon('star')}</span><b>${bal}</b><span>Crew Rewards points</span></a><a href="/rewards"><span class="ach-ico">${icon('award')}</span><b>${badges}</b><span>Badges</span></a><a href="/training"><span class="ach-ico">${icon('book')}</span><b>${courses}</b><span>Courses completed</span></a>
+      <a href="/rewards"><span class="ach-ico">${icon('heart')}</span><b>${compliments}</b><span>Customer compliments</span></a><a href="/rewards"><span class="ach-ico">${icon('thumbs')}</span><b>${recog}</b><span>Recognitions</span></a><a href="/rewards"><span class="ach-ico">${icon('gift')}</span><b>${rewardsAvail}</b><span>Rewards you can get now</span></a></div>
     ${years !== null && years >= 1 ? html`<p class="small">${years} year${years > 1 ? 's' : ''} with BackBreakersNW${u.hire_date ? ` (since ${fmtDate(u.hire_date)})` : ''}.</p>` : ''}</section>
 </div>
 <section class="card" id="records"><h2>My Employee Records</h2><ul class="link-list cols-list">
