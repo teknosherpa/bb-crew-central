@@ -67,6 +67,18 @@
   if (auto && store) {
     const key = 'draft:' + auto.dataset.autosave;
     const skip = function (i) { return !i.name || i.type === 'file' || i.type === 'hidden' || i.name === '_csrf'; };
+    // What the blank form looks like, so opening a form and backing out leaves nothing behind (Kris, 2026-12-12).
+    const snap = function () {
+      const out = {};
+      auto.querySelectorAll('input,select,textarea').forEach(function (i) {
+        if (skip(i)) return;
+        if (i.type === 'radio') { if (i.checked) out[i.name] = i.value; return; }
+        if (i.type === 'checkbox') { out[i.name] = (out[i.name] || []).concat(i.checked ? [i.value] : []); return; }
+        out[i.name] = i.value;
+      });
+      return out;
+    };
+    const blank = JSON.stringify(snap());
     try {
       const saved = JSON.parse(store.getItem(key) || 'null');
       if (saved) {
@@ -76,19 +88,18 @@
           if (i.type === 'radio' || i.type === 'checkbox') i.checked = [].concat(v).indexOf(i.value) >= 0;
           else i.value = v;
         });
-        const note = document.createElement('p'); note.className = 'small muted'; note.textContent = 'Restored your unsent answers from this device.';
+        const note = document.createElement('p'); note.className = 'small muted'; note.textContent = 'Restored your unfinished answers from this device. ';
+        const discard = document.createElement('button'); discard.type = 'button'; discard.className = 'btn btn-sm btn-quiet'; discard.textContent = 'Start over';
+        discard.addEventListener('click', function () { store.removeItem(key); window.location.reload(); });
+        note.appendChild(discard);
         auto.insertBefore(note, auto.firstChild);
         auto.dispatchEvent(new Event('change', { bubbles: true }));
       }
     } catch (e) { /* ignore a damaged draft */ }
     const save = function () {
-      const out = {};
-      auto.querySelectorAll('input,select,textarea').forEach(function (i) {
-        if (skip(i)) return;
-        if (i.type === 'radio') { if (i.checked) out[i.name] = i.value; return; }
-        if (i.type === 'checkbox') { out[i.name] = (out[i.name] || []).concat(i.checked ? [i.value] : []); return; }
-        out[i.name] = i.value;
-      });
+      const out = snap();
+      // Nothing entered yet (or everything cleared): keep no draft.
+      if (JSON.stringify(out) === blank) { store.removeItem(key); return; }
       try { store.setItem(key, JSON.stringify(out)); } catch (e) { /* storage full */ }
     };
     auto.addEventListener('input', save); auto.addEventListener('change', save);
