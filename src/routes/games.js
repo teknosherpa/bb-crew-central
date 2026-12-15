@@ -66,6 +66,8 @@ const GAMES = [
 
 r.get('/games', login, gate, (req, res) => {
   const { db } = req.app.locals; const me = req.user.id;
+  db.prepare('INSERT OR IGNORE INTO egg_found (user_id, found_at) VALUES (?, ?)').run(me, nowIso());
+  const finders = db.prepare("SELECT COUNT(*) AS n FROM egg_found e JOIN users u ON u.id = e.user_id WHERE u.status = 'active'").get().n;
   const people = db.prepare("SELECT id, legal_name, preferred_name FROM users WHERE status = 'active' AND id <> ? AND email <> 'deleted-employee@invalid' ORDER BY legal_name").all(me);
   const all = GAMES.filter((game) => game.myGames).flatMap((game) => game.myGames(db, me).map((g) => ({ ...g, game })));
   all.sort((a, b) => (a.status === 'done') - (b.status === 'done') || (b.yourMove - a.yourMove) || String(b.updated_at).localeCompare(String(a.updated_at)));
@@ -87,6 +89,7 @@ r.get('/games', login, gate, (req, res) => {
     <section class="card"><h2>My Games</h2>${all.length ? html`<ul class="list">${all.slice(0, 60).map((g) => html`<li><a href="${g.link}"><b>${g.game.name}</b> vs ${nameOf(db, g.opponent)}</a>
       ${g.yourMove ? pill('Your move', 'urgent') : pill(...(STATUS[g.status] || [g.status, 'muted']))}${g.status === 'done' ? html` <span class="small muted">${g.winner === me ? 'You won' : 'You lost'}</span>` : ''}</li>`)}</ul>` : empty('No games yet. Pick a game below.')}</section>
     <div class="game-grid">${cards}</div>
+    <p class="small muted">You found the secret! ${finders === 1 ? 'You are the first one on the crew to find it.' : `${finders} crew members have found it so far.`} Keep it between us.</p>
     <p class="small muted">Please play on breaks, never while driving or on a job.</p>`,
   });
 });

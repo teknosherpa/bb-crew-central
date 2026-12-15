@@ -309,6 +309,7 @@
     const now = Date.now();
     st.n = now - st.t < 1500 ? st.n + 1 : 1; st.t = now;
     try { sessionStorage.setItem('egg', JSON.stringify(st)); } catch (x) { /* ignore */ }
+    if (st.n >= 2 && st.n < 5 && a.firstElementChild) { const w = a.firstElementChild; w.classList.remove('egg-wiggle'); void w.offsetWidth; w.classList.add('egg-wiggle'); }
     if (st.n >= 5) { e.preventDefault(); try { sessionStorage.removeItem('egg'); } catch (x) { /* ignore */ } window.location.href = '/games'; return; }
     if (window.location.pathname === '/') e.preventDefault();
   });

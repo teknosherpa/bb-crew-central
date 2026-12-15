@@ -141,6 +141,24 @@ function menuBody(req) {
   <form method="post" action="/logout" class="menu-out"><input type="hidden" name="_csrf" value="${req.session.csrf}"><button class="btn" type="submit">${icon('logout')} Sign out</button></form>`;
 }
 
+// Subtle clues that a hidden Crew Games page exists (Kris, 2026-12-14). Shown now and then to people who haven't found it yet.
+const EGG_HINTS = [
+  'Psst… the logo doesn\'t mind a few taps.',
+  'Rumor has it there\'s a break room hidden somewhere in this app.',
+  'Not everything in Crew Central is on the menu.',
+  'Five is a lucky number around here.',
+  'Some crews tap the logo when they\'re on break. Just saying.',
+  'Ever tried knocking on the logo? Knock fast.',
+];
+function eggHint(req) {
+  const { db } = req.app.locals; const settings = req.app.locals.settings();
+  if (!req.user || settings.games_enabled === '0' || req.path.startsWith('/games')) return '';
+  const rate = req.app.locals.eggHintRate ?? 0.1;
+  if (Math.random() >= rate) return '';
+  if (db.prepare('SELECT 1 FROM egg_found WHERE user_id = ?').get(req.user.id)) return '';
+  return EGG_HINTS[Math.floor(Math.random() * EGG_HINTS.length)];
+}
+
 function page(req, { title, body, wide = false, refresh = 0 }) {
   const user = req.user;
   const settings = req.app.locals.settings();
@@ -198,8 +216,8 @@ ${refresh ? raw(`<meta http-equiv="refresh" content="${Number(refresh) | 0}">`) 
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-192.png">
-<link rel="stylesheet" href="/app.css?v=34">
-<script src="/app.js?v=12" defer></script>
+<link rel="stylesheet" href="/app.css?v=35">
+<script src="/app.js?v=13" defer></script>
 </head>
 <body class="${user ? 'authed' : 'anon'}">
 ${shell}
@@ -207,9 +225,10 @@ ${shell}
   ${demo && user ? html`<div class="demo-banner">Demonstration data is loaded. Records marked DEMO are not real employees or announcements.</div>` : ''}
   ${flash.map((f) => html`<div class="flash flash-${f.type}" role="status">${f.msg}</div>`)}
   ${body}
+  ${(() => { const h = eggHint(req); return h ? html`<p class="egg-hint">${h}</p>` : ''; })()}
 </main>
 </body>
 </html>`;
 }
 
-module.exports = { ADMIN_GROUPS, groupAdmin, menuBody, page, icon };
+module.exports = { EGG_HINTS, ADMIN_GROUPS, groupAdmin, menuBody, page, icon };

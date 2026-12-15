@@ -2017,6 +2017,11 @@ BEGIN SELECT RAISE(ABORT, 'status history is immutable'); END;`);
         CREATE INDEX IF NOT EXISTS idx_truck_hop_user ON truck_hop_scores(user_id, score);`);
       db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (30, ?)').run(now);
     }
+    if (!db.prepare('SELECT 1 FROM schema_migrations WHERE version = 31').get()) {
+      // Who has found the hidden Crew Games page; hints stop for them (Kris, 2026-12-14).
+      db.exec('CREATE TABLE IF NOT EXISTS egg_found (user_id INTEGER PRIMARY KEY REFERENCES users(id), found_at TEXT NOT NULL)');
+      db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (31, ?)').run(now);
+    }
     const insInt = db.prepare('INSERT OR IGNORE INTO integrations (key, updated_at) VALUES (?, ?)');
     INTEGRATION_KEYS.forEach((k) => insInt.run(k, now));
     db.exec('CREATE INDEX IF NOT EXISTS idx_docs_vehicle ON documents(vehicle_id)');

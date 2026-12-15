@@ -564,3 +564,8 @@ a.ck-sq.movable .ck-p { box-shadow: 0 0 0 3px #c9e86b, 0 2px 3px rgba(0, 0, 0, .
 .th-canvas { width: 100%; height: auto; display: block; border-radius: 10px; touch-action: manipulation; user-select: none; -webkit-user-select: none; cursor: pointer; }
 .th-board { padding-left: 1.4em; margin: 0; } .th-board li { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--border); }
 .th-board li.me { font-weight: 700; color: #4d8a1b; }
+/* Easter egg hints */
+.egg-hint { margin: 28px 0 6px; text-align: center; font-size: 12.5px; font-style: italic; color: var(--muted, #6b7280); opacity: .75; }
+@keyframes egg-wiggle { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-4deg) scale(1.03); } 75% { transform: rotate(4deg) scale(1.03); } }
+.egg-wiggle { display: inline-block; animation: egg-wiggle .35s ease-in-out; }
+@media (prefers-reduced-motion: reduce) { .egg-wiggle { animation: none; } }
