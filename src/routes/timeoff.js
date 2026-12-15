@@ -17,7 +17,7 @@ const PENDING = ['Submitted', 'Awaiting Information'];
 const TONE = { Submitted: 'important', 'Awaiting Information': 'info', Approved: 'ok', Denied: 'muted', Cancelled: 'muted' };
 const tpill = (s) => pill(s, TONE[s] || '');
 const protectedSet = (settings) => new Set(String(settings().protected_leave_categories || '').split(',').map((x) => x.trim()).filter(Boolean));
-const span = (q) => `${fmtDate(q.start_date)}${q.end_date !== q.start_date ? ` – ${fmtDate(q.end_date)}` : ''}${q.partial ? ` (${ops.fmtTime(q.start_time)}–${ops.fmtTime(q.end_time)})` : ''}`;
+const span = (q) => `${fmtDate(q.start_date)}${q.end_date !== q.start_date ? ` – ${fmtDate(q.end_date)}` : ''}${q.partial ? ` (${ops.fmtTime(q.start_time)}–${ops.fmtTime(q.end_time)})` : ' (all day)'}`;
 
 function event(db, id, actor, kind, { from = null, to = null, comment = null, priv = 0 } = {}) {
   db.prepare('INSERT INTO timeoff_events (request_id, actor_id, at, kind, from_status, to_status, comment, private) VALUES (?,?,?,?,?,?,?,?)').run(id, actor, nowIso(), kind, from, to, comment, priv ? 1 : 0);
@@ -96,8 +96,12 @@ r.get('/time-off/new', login, (req, res) => {
     <form method="post" action="/time-off" class="card stack form-fill" data-autosave="timeoff-new">${csrfField(req)}<input type="hidden" name="client_token" value="${randomToken(18)}">
       ${field('Type of leave', html`<select name="category" required>${options(CATEGORIES, null, { blank: 'Choose…' })}</select>`)}
       <div class="grid-2">${field('First day', html`<input type="date" name="start_date" required>`)}${field('Last day', html`<input type="date" name="end_date" required>`, 'Same as the first day for a single day.')}</div>
-      <label class="check"><input type="checkbox" name="partial" value="1"> Part of a day</label>
-      <div class="grid-3" data-show-field="partial" data-show-value="1">${field('From', html`<input type="time" name="start_time">`)}${field('To', html`<input type="time" name="end_time">`)}${field('Hours', html`<input name="hours" inputmode="decimal" maxlength="6">`)}</div>
+      <fieldset class="box"><legend>How much of the day?</legend>
+        <div class="radio-row"><label class="check"><input type="radio" name="partial" value="0" required> All day</label>
+        <label class="check"><input type="radio" name="partial" value="1" required> Part of the day</label></div>
+        <div data-show-field="partial" data-show-value="1"><p class="small muted">Enter the times you need off, for example 9:00 AM to 12:00 PM.</p>
+        <div class="grid-2">${field('Off from', html`<input type="time" name="start_time" required>`)}${field('Back at', html`<input type="time" name="end_time" required>`)}</div></div>
+      </fieldset>
       ${field('Comments (optional)', html`<textarea data-rich name="comment" rows="3" maxlength="1000"></textarea>`, 'You do not need to give medical or personal details.')}
       ${prot.size ? html`<p class="small muted">${[...prot].join(', ')} may be protected leave under Washington law. These requests are never turned down because of staffing or short notice.</p>` : ''}
       <button class="btn btn-primary btn-lg" data-once>Submit request</button></form>`,
@@ -114,10 +118,12 @@ r.post('/time-off', login, (req, res, next) => {
   const start = isYmd(b.start_date) ? b.start_date : null; const end = isYmd(b.end_date) ? b.end_date : start;
   if (!category || !start || end < start) return next(new HttpError(400, 'Choose the type of leave and valid dates (the last day can’t be before the first).'));
   if (ops.daysIn(start, end, 400).length >= 400) return next(new HttpError(400, 'That range is too long. Split it into separate requests.'));
-  const partial = b.partial ? 1 : 0;
+  const partial = String(b.partial) === '1' ? 1 : 0;
   const st = partial ? ops.hhmm(b.start_time) : null; const et = partial ? ops.hhmm(b.end_time) : null;
-  if (partial && (!st || !et || et <= st)) return next(new HttpError(400, 'For part of a day, give a start and end time.'));
-  const hours = ops.num(b.hours, 2000);
+  if (partial && (!st || !et || et <= st)) return next(new HttpError(400, 'For part of the day, enter the times you need off (the end time must be after the start time).'));
+  // Part of the day: work out the hours from the times (per day, times the number of days)
+  const toMin = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  const hours = partial ? Math.round(((toMin(et) - toMin(st)) / 60) * ops.daysIn(start, end, 400).length * 100) / 100 : ops.num(b.hours, 2000);
   const prot = protectedSet(settings).has(category) ? 1 : 0;
   const now = nowIso();
   const id = Number(db.prepare(`INSERT INTO timeoff_requests (number, user_id, category, start_date, end_date, partial, start_time, end_time, hours, comment, protected, client_token, created_at, updated_at)

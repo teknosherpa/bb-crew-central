@@ -1,0 +1,30 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { startApp, as } = require('./helpers');
+
+let t;
+test.before(async () => { t = await startApp(); });
+test.after(async () => { await t.stop(); });
+const tokenOf = (text) => text.match(/name="client_token" value="([^"]+)"/)[1];
+
+test('time off: choose all day or part of the day with times', async () => {
+  const crew = await as(t.base, 'crew');
+  const form = (await crew.get('/time-off/new')).text;
+  assert.match(form, /type="radio" name="partial" value="0" required> All day/);
+  assert.match(form, /type="radio" name="partial" value="1" required> Part of the day/);
+  assert.match(form, /data-show-field="partial" data-show-value="1"/);
+  const row = (id) => t.db.prepare('SELECT * FROM timeoff_requests WHERE id = ?').get(id);
+  const idOf = (r) => Number(r.location.match(/time-off\/(\d+)/)[1]);
+  // All day
+  let r = await crew.post('/time-off', { client_token: tokenOf(form), category: 'Vacation', start_date: '2027-02-01', end_date: '2027-02-01', partial: '0', start_time: '09:00', end_time: '12:00' });
+  let q = row(idOf(r)); assert.equal(q.partial, 0); assert.equal(q.start_time, null);
+  assert.match((await crew.get(`/time-off/${q.id}`)).text, /all day/);
+  // Part of the day: 9 AM to 12 PM, hours worked out
+  r = await crew.post('/time-off', { client_token: tokenOf((await crew.get('/time-off/new')).text), category: 'Vacation', start_date: '2027-02-03', end_date: '2027-02-03', partial: '1', start_time: '09:00', end_time: '12:00' });
+  q = row(idOf(r)); assert.equal(q.partial, 1); assert.equal(q.start_time, '09:00'); assert.equal(q.end_time, '12:00'); assert.equal(q.hours, 3);
+  assert.match((await crew.get(`/time-off/${q.id}`)).text, /9:00 AM–12:00 PM/);
+  // Part of the day needs valid times
+  r = await crew.post('/time-off', { client_token: tokenOf((await crew.get('/time-off/new')).text), category: 'Vacation', start_date: '2027-02-04', end_date: '2027-02-04', partial: '1', start_time: '13:00', end_time: '12:00' });
+  assert.equal(r.status, 400);
+});
