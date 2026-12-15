@@ -530,3 +530,16 @@ a.task-due { text-decoration: none; background: var(--crit-bg); color: var(--cri
 .ach-grid > a { text-decoration: none; color: var(--text); display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .ach-grid > a span:last-child { font-size: .9rem; color: var(--muted); }
 .ach-grid > a:hover { border-color: var(--lime); }
+
+/* Fleet Battle (hidden Crew Game) */
+.fb-boards { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); margin-top: 10px; }
+.fb-wrap { max-width: 420px; }
+.fb-grid { display: grid; grid-template-columns: 18px repeat(10, 1fr); gap: 2px; }
+.fb-h { font-size: 11px; color: var(--muted); display: flex; align-items: center; justify-content: center; }
+.fb-c { aspect-ratio: 1; border-radius: 4px; background: var(--blue-l); border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px; padding: 0; color: var(--muted); }
+.fb-c.ship { background: #9aa3ad; }
+.fb-c.hit { background: var(--crit); color: #fff; }
+.fb-c.sunk { background: #6d1712; color: #fff; }
+.fb-c.miss { background: var(--surface-2); }
+button.fb-c.fire { cursor: pointer; }
+button.fb-c.fire:hover, button.fb-c.fire:focus-visible { background: var(--lime); outline: none; }

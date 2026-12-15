@@ -1991,6 +1991,17 @@ BEGIN SELECT RAISE(ABORT, 'status history is immutable'); END;`);
       db.exec(`CREATE TABLE IF NOT EXISTS gap_removals (gap_key TEXT PRIMARY KEY, record TEXT, requirement TEXT, removed_by INTEGER NOT NULL REFERENCES users(id), removed_at TEXT NOT NULL)`);
       db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (27, ?)').run(now);
     }
+    if (!db.prepare('SELECT 1 FROM schema_migrations WHERE version = 28').get()) {
+      // Crew Games: Fleet Battle, a two-player ship-hunting game (Kris, 2026-12-14).
+      db.exec(`CREATE TABLE IF NOT EXISTS fleet_battles (id INTEGER PRIMARY KEY, p1 INTEGER NOT NULL REFERENCES users(id), p2 INTEGER NOT NULL REFERENCES users(id),
+        status TEXT NOT NULL DEFAULT 'invited' CHECK (status IN ('invited','setup','active','done','declined','cancelled')),
+        p1_ships TEXT, p2_ships TEXT, p1_ready INTEGER NOT NULL DEFAULT 0, p2_ready INTEGER NOT NULL DEFAULT 0,
+        p1_shots TEXT NOT NULL DEFAULT '[]', p2_shots TEXT NOT NULL DEFAULT '[]', turn INTEGER, winner INTEGER, last_move TEXT,
+        created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+        CREATE INDEX IF NOT EXISTS idx_fleet_battles_p1 ON fleet_battles(p1, status); CREATE INDEX IF NOT EXISTS idx_fleet_battles_p2 ON fleet_battles(p2, status);`);
+      db.prepare("INSERT OR IGNORE INTO settings (key, value, updated_at) VALUES ('games_enabled', '1', ?)").run(now);
+      db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (28, ?)').run(now);
+    }
     const insInt = db.prepare('INSERT OR IGNORE INTO integrations (key, updated_at) VALUES (?, ?)');
     INTEGRATION_KEYS.forEach((k) => insInt.run(k, now));
     db.exec('CREATE INDEX IF NOT EXISTS idx_docs_vehicle ON documents(vehicle_id)');

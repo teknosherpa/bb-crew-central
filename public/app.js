@@ -300,4 +300,16 @@
     if (!name) return;
     document.querySelectorAll('input[type="checkbox"][name="' + name + '"]').forEach(function (b) { b.checked = e.target.checked; });
   });
+  // Easter egg: tap the logo 5 times quickly to open Crew Games.
+  document.addEventListener('click', function (e) {
+    const a = e.target.closest && e.target.closest('a.brand, a.brand-m');
+    if (!a) return;
+    let st = { n: 0, t: 0 };
+    try { st = JSON.parse(sessionStorage.getItem('egg') || '{"n":0,"t":0}'); } catch (x) { /* ignore */ }
+    const now = Date.now();
+    st.n = now - st.t < 1500 ? st.n + 1 : 1; st.t = now;
+    try { sessionStorage.setItem('egg', JSON.stringify(st)); } catch (x) { /* ignore */ }
+    if (st.n >= 5) { e.preventDefault(); try { sessionStorage.removeItem('egg'); } catch (x) { /* ignore */ } window.location.href = '/games'; return; }
+    if (window.location.pathname === '/') e.preventDefault();
+  });
 })();

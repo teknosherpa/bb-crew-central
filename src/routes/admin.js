@@ -446,6 +446,11 @@ r.get('/admin/settings', perm('settings.manage'), (req, res) => {
         <label class="check"><input type="checkbox" name="directory_phones_all" value="1" ${s.directory_phones_all !== '0' ? 'checked' : ''}> Show every employee's phone number in the Employee Directory</label>
         <p class="small muted">When this is off, a phone number is shown only if that employee chose to share it under My Profile. Email addresses always follow each employee's own choice.</p>
         <div><button class="btn">Save</button></div></form></section>` : ''}
+    ${req.user.isOwner ? html`<section class="card stack"><h2>Crew Games (Hidden)</h2>
+      <form method="post" action="/admin/settings/games" class="stack">${csrfField(req)}
+        <label class="check"><input type="checkbox" name="games_enabled" value="1" ${s.games_enabled !== '0' ? 'checked' : ''}> Allow the hidden Fleet Battle game</label>
+        <p class="small muted">It isn't in any menu. To open it, tap the logo at the top 5 times quickly. Turn this off to hide it completely.</p>
+        <div><button class="btn">Save</button></div></form></section>` : ''}
     ${req.user.isOwner ? html`<section class="card stack"><h2>Testing Phase</h2>
       <form method="post" action="/admin/settings/employee-delete" class="stack">${csrfField(req)}
         <label class="check"><input type="checkbox" name="allow_employee_delete" value="1" ${s.allow_employee_delete === '1' ? 'checked' : ''}> Let Owners permanently delete employees</label>

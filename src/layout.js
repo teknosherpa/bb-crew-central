@@ -45,6 +45,7 @@ const ICONS = {
   book: '<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M8 7h7"/>',
   idea: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>',
   link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/>',
   star: '<path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z"/>',
   heart: '<path d="M12 20s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 9c0 5.8-8 11-8 11z"/>',
   gift: '<rect x="3" y="8" width="18" height="5" rx="1"/><path d="M5 13v8h14v-8M12 8v13M12 8S10.5 3 8 3.5 7 8 12 8zM12 8s1.5-5 4-4.5S17 8 12 8z"/>',
@@ -140,7 +141,7 @@ function menuBody(req) {
   <form method="post" action="/logout" class="menu-out"><input type="hidden" name="_csrf" value="${req.session.csrf}"><button class="btn" type="submit">${icon('logout')} Sign out</button></form>`;
 }
 
-function page(req, { title, body, wide = false }) {
+function page(req, { title, body, wide = false, refresh = 0 }) {
   const user = req.user;
   const settings = req.app.locals.settings();
   const unread = user ? req.app.locals.unreadCount(user.id) : 0;
@@ -193,12 +194,12 @@ function page(req, { title, body, wide = false }) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0b5cab">
-<title>${title ? `${title} · ` : ''}Crew Central</title>
+${refresh ? raw(`<meta http-equiv="refresh" content="${Number(refresh) | 0}">`) : ''}<title>${title ? `${title} · ` : ''}Crew Central</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-192.png">
-<link rel="stylesheet" href="/app.css?v=31">
-<script src="/app.js?v=11" defer></script>
+<link rel="stylesheet" href="/app.css?v=32">
+<script src="/app.js?v=12" defer></script>
 </head>
 <body class="${user ? 'authed' : 'anon'}">
 ${shell}
