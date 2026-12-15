@@ -85,7 +85,8 @@ test('truck hop: single-player game, scores and crew high scores', async () => {
   assert.equal(JSON.parse((await crew.post('/games/truck-hop/score', { score: 80 })).text).best, 120, 'best is kept');
   await junk.post('/games/truck-hop/score', { score: 300 });
   const board = (await crew.get('/games/truck-hop')).text;
-  assert.ok(board.indexOf('300') < board.indexOf('120'), 'higher score listed first');
+  const scores = [...board.split('class="th-board"')[1].matchAll(/<b>(\d+)<\/b>/g)].map((m) => Number(m[1]));
+  assert.deepEqual(scores, [300, 120], 'higher score listed first');
   assert.match((await crew.get('/games')).text, /Your best: 120/);
   const js = await crew.get('/truck-hop.js?v=1'); assert.equal(js.status, 200);
 });
