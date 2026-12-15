@@ -45,20 +45,40 @@ const STATUS = { invited: ['Waiting for an answer', 'important'], setup: ['Placi
 
 function gate(req, res, next) { if (!enabled(req)) return next(new HttpError(404, 'Crew Games are turned off.')); next(); }
 
+// Fleet Battle's own games, in the shape every game in the registry below uses.
+function fleetGames(db, me) {
+  return db.prepare("SELECT * FROM fleet_battles WHERE (p1 = ? OR p2 = ?) AND status NOT IN ('declined','cancelled') ORDER BY (status = 'done'), updated_at DESC LIMIT 40").all(me, me)
+    .map((g) => ({ id: g.id, link: `/games/fleet/${g.id}`, opponent: g.p1 === me ? g.p2 : g.p1, status: g.status, winner: g.winner,
+      yourMove: (g.status === 'invited' && g.p2 === me) || (g.status === 'setup' && !g[`${side(g, me)}_ready`]) || (g.status === 'active' && g.turn === me), updated_at: g.updated_at }));
+}
+
+// The Crew Games list. To add a game: write its routes file (challenge at POST `challenge`, play at /games/<key>/:id),
+// export myGames(db, userId) returning {id, link, opponent, status, winner, yourMove, updated_at}, and add one entry here.
+const GAMES = [
+  { key: 'fleet', name: 'Fleet Battle', challenge: '/games/fleet', myGames: fleetGames,
+    blurb: "Hide your five trucks on a 10 × 10 lot, then take turns calling spots to find your coworker's trucks. First to find all five wins." },
+  { key: 'checkers', name: 'Checkers', challenge: '/games/checkers', myGames: (db, me) => require('./checkers').myGames(db, me),
+    blurb: 'The classic board game. Move diagonally, jump to capture, and reach the far side to get a king. Jumps are required. Take all their pieces or leave them stuck to win.' },
+];
+
 r.get('/games', login, gate, (req, res) => {
   const { db } = req.app.locals; const me = req.user.id;
-  const games = db.prepare("SELECT * FROM fleet_battles WHERE (p1 = ? OR p2 = ?) AND status NOT IN ('declined','cancelled') ORDER BY (status = 'done'), updated_at DESC LIMIT 40").all(me, me);
   const people = db.prepare("SELECT id, legal_name, preferred_name FROM users WHERE status = 'active' AND id <> ? AND email <> 'deleted-employee@invalid' ORDER BY legal_name").all(me);
-  const done = games.filter((g) => g.status === 'done'); const wins = done.filter((g) => g.winner === me).length;
-  const yourMove = (g) => (g.status === 'invited' && g.p2 === me) || (g.status === 'setup' && !g[`${side(g, me)}_ready`]) || (g.status === 'active' && g.turn === me);
+  const all = GAMES.flatMap((game) => game.myGames(db, me).map((g) => ({ ...g, game })));
+  all.sort((a, b) => (a.status === 'done') - (b.status === 'done') || (b.yourMove - a.yourMove) || String(b.updated_at).localeCompare(String(a.updated_at)));
+  const cards = GAMES.map((game) => {
+    const done = all.filter((g) => g.game === game && g.status === 'done'); const wins = done.filter((g) => g.winner === me).length;
+    return html`<section class="card game-card"><h2>${game.name}</h2><p>${game.blurb}</p>
+      <form method="post" action="${game.challenge}" class="row-form">${csrfField(req)}<select name="opponent" required aria-label="Coworker to challenge at ${game.name}">${options(people.map((u) => [u.id, displayName(u)]), null, { blank: 'Choose a coworker…' })}</select><button class="btn btn-primary">Challenge</button></form>
+      ${done.length ? html`<p class="small muted">Your record: ${wins} win${wins === 1 ? '' : 's'}, ${done.length - wins} loss${done.length - wins === 1 ? '' : 'es'}.</p>` : ''}</section>`;
+  });
   res.page({
     title: 'Crew Games',
     body: html`<div class="page-head"><div><div class="muted small">Just for fun</div><h1>Crew Games</h1></div></div>
-    <section class="card"><h2>Fleet Battle</h2><p>Hide your five trucks on a 10 × 10 lot, then take turns calling spots to find your coworker's trucks. First to find all five wins. Take your turn whenever you have a minute; the app tells the other player when it's their move.</p>
-      <form method="post" action="/games/fleet" class="row-form">${csrfField(req)}<select name="opponent" required aria-label="Coworker to challenge">${options(people.map((u) => [u.id, displayName(u)]), null, { blank: 'Choose a coworker…' })}</select><button class="btn btn-primary">Challenge</button></form>
-      ${done.length ? html`<p class="small muted">Your record: ${wins} win${wins === 1 ? '' : 's'}, ${done.length - wins} loss${done.length - wins === 1 ? '' : 'es'}.</p>` : ''}</section>
-    <section class="card"><h2>My Games</h2>${games.length ? html`<ul class="list">${games.map((g) => html`<li><a href="/games/fleet/${g.id}"><b>vs ${nameOf(db, g.p1 === me ? g.p2 : g.p1)}</b></a>
-      ${yourMove(g) ? pill('Your move', 'urgent') : pill(...STATUS[g.status])}${g.status === 'done' ? html` <span class="small muted">${g.winner === me ? 'You won' : 'You lost'}</span>` : ''}</li>`)}</ul>` : empty('No games yet. Challenge a coworker above.')}</section>
+    <p class="muted">Challenge a coworker and take your turn whenever you have a minute. The app tells the other player when it's their move.</p>
+    <section class="card"><h2>My Games</h2>${all.length ? html`<ul class="list">${all.slice(0, 60).map((g) => html`<li><a href="${g.link}"><b>${g.game.name}</b> vs ${nameOf(db, g.opponent)}</a>
+      ${g.yourMove ? pill('Your move', 'urgent') : pill(...(STATUS[g.status] || [g.status, 'muted']))}${g.status === 'done' ? html` <span class="small muted">${g.winner === me ? 'You won' : 'You lost'}</span>` : ''}</li>`)}</ul>` : empty('No games yet. Pick a game below and challenge a coworker.')}</section>
+    <div class="game-grid">${cards}</div>
     <p class="small muted">Please play on breaks, never while driving or on a job.</p>`,
   });
 });
@@ -197,4 +217,4 @@ r.post('/admin/settings/games', login, (req, res, next) => {
   res.redirect('/admin/settings');
 });
 
-module.exports = Object.assign(r, { randomFleet, SHIPS, N });
+module.exports = Object.assign(r, { randomFleet, SHIPS, N, GAMES });

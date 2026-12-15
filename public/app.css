@@ -543,3 +543,19 @@ a.task-due { text-decoration: none; background: var(--crit-bg); color: var(--cri
 .fb-c.miss { background: var(--surface-2); }
 button.fb-c.fire { cursor: pointer; }
 button.fb-c.fire:hover, button.fb-c.fire:focus-visible { background: var(--lime); outline: none; }
+
+/* Crew Games list + Checkers */
+.game-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+.ck-board { display: grid; grid-template-columns: repeat(8, 1fr); max-width: 420px; border: 3px solid #5b3a1e; border-radius: 6px; overflow: hidden; margin: 10px 0; }
+.ck-sq { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; background: #f1e3c6; border: 0; padding: 0; margin: 0; text-decoration: none; position: relative; }
+.ck-sq.dark { background: #8b5a2b; }
+.ck-sq.last { box-shadow: inset 0 0 0 3px rgba(255, 255, 255, .55); }
+.ck-sq.sel { background: #c9a227; }
+.ck-sq.target { background: #7fbf3f; cursor: pointer; box-shadow: inset 0 0 0 3px #4d8a1b; }
+.ck-sq.target:hover, .ck-sq.target:focus { background: #9bd65a; }
+a.ck-sq.movable { cursor: pointer; }
+a.ck-sq.movable .ck-p { box-shadow: 0 0 0 3px #c9e86b, 0 2px 3px rgba(0, 0, 0, .4); }
+.ck-p { width: 78%; height: 78%; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: #fff; font-size: clamp(14px, 4vw, 24px); line-height: 1; box-shadow: 0 2px 3px rgba(0, 0, 0, .4), inset 0 -3px 0 rgba(0, 0, 0, .25); }
+.ck-p.black { background: #23272b; }
+.ck-p.red { background: #b3261e; }
+.ck-p.mini { width: 12px; height: 12px; vertical-align: middle; box-shadow: none; }

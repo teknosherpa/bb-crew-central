@@ -2002,6 +2002,15 @@ BEGIN SELECT RAISE(ABORT, 'status history is immutable'); END;`);
       db.prepare("INSERT OR IGNORE INTO settings (key, value, updated_at) VALUES ('games_enabled', '1', ?)").run(now);
       db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (28, ?)').run(now);
     }
+    if (!db.prepare('SELECT 1 FROM schema_migrations WHERE version = 29').get()) {
+      // Crew Games: Checkers (Kris, 2026-12-14). Board is 64 characters: . empty, b/B black man/king, r/R red man/king.
+      db.exec(`CREATE TABLE IF NOT EXISTS checkers_games (id INTEGER PRIMARY KEY, p1 INTEGER NOT NULL REFERENCES users(id), p2 INTEGER NOT NULL REFERENCES users(id),
+        status TEXT NOT NULL DEFAULT 'invited' CHECK (status IN ('invited','active','done','declined','cancelled')),
+        board TEXT NOT NULL, turn INTEGER, jumping INTEGER, winner INTEGER, last_move TEXT, moves INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+        CREATE INDEX IF NOT EXISTS idx_checkers_p1 ON checkers_games(p1, status); CREATE INDEX IF NOT EXISTS idx_checkers_p2 ON checkers_games(p2, status);`);
+      db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (29, ?)').run(now);
+    }
     const insInt = db.prepare('INSERT OR IGNORE INTO integrations (key, updated_at) VALUES (?, ?)');
     INTEGRATION_KEYS.forEach((k) => insInt.run(k, now));
     db.exec('CREATE INDEX IF NOT EXISTS idx_docs_vehicle ON documents(vehicle_id)');
