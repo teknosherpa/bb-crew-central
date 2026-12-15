@@ -559,3 +559,8 @@ a.ck-sq.movable .ck-p { box-shadow: 0 0 0 3px #c9e86b, 0 2px 3px rgba(0, 0, 0, .
 .ck-p.black { background: #23272b; }
 .ck-p.red { background: #b3261e; }
 .ck-p.mini { width: 12px; height: 12px; vertical-align: middle; box-shadow: none; }
+/* Truck Hop */
+.th-wrap { width: 100%; max-width: 800px; }
+.th-canvas { width: 100%; height: auto; display: block; border-radius: 10px; touch-action: manipulation; user-select: none; -webkit-user-select: none; cursor: pointer; }
+.th-board { padding-left: 1.4em; margin: 0; } .th-board li { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.th-board li.me { font-weight: 700; color: #4d8a1b; }

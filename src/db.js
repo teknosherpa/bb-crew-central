@@ -2011,6 +2011,12 @@ BEGIN SELECT RAISE(ABORT, 'status history is immutable'); END;`);
         CREATE INDEX IF NOT EXISTS idx_checkers_p1 ON checkers_games(p1, status); CREATE INDEX IF NOT EXISTS idx_checkers_p2 ON checkers_games(p2, status);`);
       db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (29, ?)').run(now);
     }
+    if (!db.prepare('SELECT 1 FROM schema_migrations WHERE version = 30').get()) {
+      // Crew Games: Truck Hop, a single-player jumping game (Kris, 2026-12-14). One row per finished run.
+      db.exec(`CREATE TABLE IF NOT EXISTS truck_hop_scores (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), score INTEGER NOT NULL, created_at TEXT NOT NULL);
+        CREATE INDEX IF NOT EXISTS idx_truck_hop_user ON truck_hop_scores(user_id, score);`);
+      db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (30, ?)').run(now);
+    }
     const insInt = db.prepare('INSERT OR IGNORE INTO integrations (key, updated_at) VALUES (?, ?)');
     INTEGRATION_KEYS.forEach((k) => insInt.run(k, now));
     db.exec('CREATE INDEX IF NOT EXISTS idx_docs_vehicle ON documents(vehicle_id)');

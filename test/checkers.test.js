@@ -71,3 +71,21 @@ test('checkers games: challenge, play, multi-jump, win, shared games list', asyn
   await owner.post('/admin/settings/games', {});
   assert.equal((await crew.get(`/games/checkers/${id}`)).status, 404);
 });
+
+test('truck hop: single-player game, scores and crew high scores', async () => {
+  const crew = await as(t.base, 'crew'); const junk = await as(t.base, 'junk');
+  t.db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('games_enabled', '1')").run();
+  const list = await crew.get('/games');
+  assert.equal(list.status, 200); assert.match(list.text, /Truck Hop/); assert.match(list.text, /href="\/games\/truck-hop"/);
+  const pg = await crew.get('/games/truck-hop');
+  assert.match(pg.text, /<canvas id="truck-hop"/); assert.match(pg.text, /src="\/truck-hop.js/); assert.match(pg.text, /No scores yet/);
+  assert.equal((await crew.post('/games/truck-hop/score', { score: 'abc' })).status, 400);
+  assert.equal((await crew.post('/games/truck-hop/score', { score: 5000000 })).status, 400);
+  const s1 = await crew.post('/games/truck-hop/score', { score: 120 }); assert.equal(s1.status, 200); assert.equal(JSON.parse(s1.text).best, 120);
+  assert.equal(JSON.parse((await crew.post('/games/truck-hop/score', { score: 80 })).text).best, 120, 'best is kept');
+  await junk.post('/games/truck-hop/score', { score: 300 });
+  const board = (await crew.get('/games/truck-hop')).text;
+  assert.ok(board.indexOf('300') < board.indexOf('120'), 'higher score listed first');
+  assert.match((await crew.get('/games')).text, /Your best: 120/);
+  const js = await crew.get('/truck-hop.js?v=1'); assert.equal(js.status, 200);
+});
