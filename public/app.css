@@ -571,7 +571,7 @@ a.ck-sq.movable .ck-p { box-shadow: 0 0 0 3px #c9e86b, 0 2px 3px rgba(0, 0, 0, .
 @media (prefers-reduced-motion: reduce) { .egg-wiggle { animation: none; } }
 /* Load the Truck */
 .lt-wrap { display: flex; gap: 14px; align-items: flex-start; }
-.lt-canvas { height: min(calc(100dvh - 290px), 540px, calc(58vw * 1.8)); min-height: 300px; width: auto; flex: none; border: 6px solid #23272b; border-top: 10px solid #8cc63f; border-radius: 6px; touch-action: none; user-select: none; -webkit-user-select: none; background: #e9dcc3; }
+.lt-canvas { height: min(calc(100dvh - 270px), 690px, calc(58vw * 2.03)); min-height: 340px; width: auto; flex: none; touch-action: none; user-select: none; -webkit-user-select: none; }
 .lt-side { display: grid; gap: 6px; flex: 1; min-width: 0; max-width: 140px; }
 .lt-stat { background: var(--surface-2, #f3f4f6); border-radius: 8px; padding: 4px 8px; display: grid; overflow: hidden; } #lt-next { width: 72px; height: 54px; } .lt-stat span { font-size: 12px; color: var(--muted, #6b7280); } .lt-stat b { font-size: 1.15rem; }
 .lt-stat small { font-size: 11px; color: var(--muted, #6b7280); }

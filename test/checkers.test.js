@@ -106,5 +106,5 @@ test('load the truck: single-player packing game with crew high scores', async (
   const scores = [...board.split('class="th-board"')[1].matchAll(/<b>(\d+)<\/b>/g)].map((m) => Number(m[1]));
   assert.deepEqual(scores, [2200, 1500]);
   assert.match((await crew.get('/games')).text, /Your best: 1500/);
-  assert.equal((await crew.get('/load-the-truck.js?v=2')).status, 200);
+  assert.equal((await crew.get('/load-the-truck.js?v=3')).status, 200);
 });

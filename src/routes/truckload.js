@@ -24,7 +24,7 @@ r.get('/games/load-the-truck', login, gate, (req, res) => {
     <section class="card"><h1>Load the Truck</h1>
       <p class="small muted">Pack each load in tight. A full row gets strapped down and cleared. Don't let it reach the doors! Tap the truck to turn a load, swipe to slide it, or use the buttons. On a keyboard: arrows, and space to drop.</p>
       <div class="lt-wrap">
-        <canvas id="load-the-truck" class="lt-canvas" width="300" height="540" data-best="${best(db, me)}" data-csrf="${req.session ? req.session.csrf : ''}" aria-label="Load the Truck game"></canvas>
+        <canvas id="load-the-truck" class="lt-canvas" width="340" height="690" data-best="${best(db, me)}" data-csrf="${req.session ? req.session.csrf : ''}" aria-label="Load the Truck game"></canvas>
         <div class="lt-side"><div class="lt-stat"><span>Score</span><b id="lt-score">0</b></div><div class="lt-stat"><span>Rows</span><b id="lt-rows">0</b></div>
           <div class="lt-stat"><span>Level</span><b id="lt-level">1</b></div><div class="lt-stat"><span>Your best</span><b id="lt-best">${best(db, me)}</b></div>
           <div class="lt-stat"><span>Next load</span><canvas id="lt-next" width="96" height="72" aria-hidden="true"></canvas><small id="lt-next-name"></small></div></div>
@@ -33,7 +33,7 @@ r.get('/games/load-the-truck', login, gate, (req, res) => {
     </section>
     <section class="card"><h2>Crew High Scores</h2>${top.length ? html`<ol class="th-board">${top.map((u) => html`<li${u.id === me ? html` class="me"` : ''}><span>${displayName(u)}</span><b>${u.score}</b></li>`)}</ol>` : empty('No scores yet. Be the first!')}</section>
     <p class="small muted">Please play on breaks, never while driving or on a job.</p>
-    <script src="/load-the-truck.js?v=2" defer></script>`,
+    <script src="/load-the-truck.js?v=3" defer></script>`,
   });
 });
 
