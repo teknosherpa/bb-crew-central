@@ -33,7 +33,7 @@ r.get('/games/load-the-truck', login, gate, (req, res) => {
     </section>
     <section class="card"><h2>Crew High Scores</h2>${top.length ? html`<ol class="th-board">${top.map((u) => html`<li${u.id === me ? html` class="me"` : ''}><span>${displayName(u)}</span><b>${u.score}</b></li>`)}</ol>` : empty('No scores yet. Be the first!')}</section>
     <p class="small muted">Please play on breaks, never while driving or on a job.</p>
-    <script src="/load-the-truck.js?v=3" defer></script>`,
+    <script src="/load-the-truck.js?v=4" defer></script>`,
   });
 });
 
