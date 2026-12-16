@@ -7,6 +7,8 @@ const { html, nowIso, displayName, HttpError } = require('../util');
 const { empty } = require('../ui');
 
 const r = express.Router();
+// Green round icon in front of a Crew Games heading (Kris, 2026-12-16)
+const gi = (name) => html`<span class="game-ico">${require('../layout').icon(name)}</span>`;
 const GAME = 'load-the-truck';
 const login = (req, res, next) => req.app.locals.auth.requireLogin(req, res, next);
 const gate = (req, res, next) => (req.app.locals.settings().games_enabled !== '0' ? next() : next(new HttpError(404, 'Crew Games are turned off.')));
@@ -21,7 +23,7 @@ r.get('/games/load-the-truck', login, gate, (req, res) => {
   res.page({
     title: 'Load the Truck',
     body: html`<p><a href="/games">← Crew Games</a></p>
-    <section class="card"><h1>Load the Truck</h1>
+    <section class="card"><h1 class="game-h">${gi('box')}Load the Truck</h1>
       <p class="small muted">Pack each load in tight. A full row gets strapped down and cleared. Don't let it reach the doors! Tap the truck to turn a load, swipe to slide it, or use the buttons. On a keyboard: arrows, and space to drop.</p>
       <div class="lt-wrap">
         <canvas id="load-the-truck" class="lt-canvas" width="340" height="690" data-best="${best(db, me)}" data-csrf="${req.session ? req.session.csrf : ''}" aria-label="Load the Truck game"></canvas>
@@ -31,7 +33,7 @@ r.get('/games/load-the-truck', login, gate, (req, res) => {
       </div>
       <div class="lt-pad">${btn('left', 'Slide left', '◀')}${btn('rotate', 'Turn', '⟳')}${btn('right', 'Slide right', '▶')}${btn('down', 'Drop faster', '▼')}${btn('drop', 'Drop all the way', '⤓')}${btn('pause', 'Pause', 'Ⅱ')}</div>
     </section>
-    <section class="card"><h2>Crew High Scores</h2>${top.length ? html`<ol class="th-board">${top.map((u) => html`<li${u.id === me ? html` class="me"` : ''}><span>${displayName(u)}</span><b>${u.score}</b></li>`)}</ol>` : empty('No scores yet. Be the first!')}</section>
+    <section class="card"><h2 class="game-h">${gi('trophy')}Crew High Scores</h2>${top.length ? html`<ol class="th-board">${top.map((u) => html`<li${u.id === me ? html` class="me"` : ''}><span>${displayName(u)}</span><b>${u.score}</b></li>`)}</ol>` : empty('No scores yet. Be the first!')}</section>
     <p class="small muted">Please play on breaks, never while driving or on a job.</p>
     <script src="/load-the-truck.js?v=5" defer></script>`,
   });

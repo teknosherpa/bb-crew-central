@@ -7,6 +7,8 @@ const { html, nowIso, displayName, HttpError } = require('../util');
 const { csrfField, pill } = require('../ui');
 
 const r = express.Router();
+// Green round icon in front of a Crew Games heading (Kris, 2026-12-16)
+const gi = (name) => html`<span class="game-ico">${require('../layout').icon(name)}</span>`;
 const login = (req, res, next) => req.app.locals.auth.requireLogin(req, res, next);
 const START = (() => { let b = ''; for (let row = 0; row < 8; row++) for (let col = 0; col < 8; col++) b += (row + col) % 2 === 1 ? (row < 3 ? 'r' : row > 4 ? 'b' : '.') : '.'; return b; })();
 const colorOf = (p) => (p === '.' ? null : p.toLowerCase());
@@ -122,7 +124,7 @@ r.get('/games/checkers/:id', login, gate, (req, res, next) => {
         : html`<form method="post" action="/games/checkers" class="inline">${csrfField(req)}<input type="hidden" name="opponent" value="${oppId}"><button class="btn btn-primary">Rematch</button></form>`}`;
     refresh = g.status === 'active' && !myTurn ? 15 : 0;
   }
-  res.page({ title: `Checkers vs ${oppName}`, refresh, body: html`<p><a href="/games">← Crew Games</a></p><section class="card"><h1>Checkers vs ${oppName}</h1>${body}</section>` });
+  res.page({ title: `Checkers vs ${oppName}`, refresh, body: html`<p><a href="/games">← Crew Games</a></p><section class="card"><h1 class="game-h">${gi('checkers')}Checkers vs ${oppName}</h1>${body}</section>` });
 });
 
 function act(fn) {

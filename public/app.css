@@ -577,3 +577,8 @@ a.ck-sq.movable .ck-p { box-shadow: 0 0 0 3px #c9e86b, 0 2px 3px rgba(0, 0, 0, .
 .lt-stat small { font-size: 11px; color: var(--muted, #6b7280); }
 .lt-pad { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-top: 12px; max-width: 420px; }
 .lt-btn { font-size: 1.3rem; padding: 12px 0; min-height: 52px; touch-action: manipulation; }
+/* Crew Games headings: green round icons, like My Achievements */
+.game-h { display: flex; align-items: center; gap: 10px; }
+.game-ico { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 38px; height: 38px; border-radius: 50%; background: var(--lime); color: #fff; }
+h1.game-h .game-ico { width: 44px; height: 44px; }
+.game-ico .ico { width: 22px; height: 22px; stroke-width: 2.2; }

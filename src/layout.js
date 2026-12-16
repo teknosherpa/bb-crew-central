@@ -2,6 +2,10 @@
 const { html, raw } = require('./util');
 
 const ICONS = {
+  gamepad: '<path d="M7 8h10a5 5 0 0 1 4.9 6l-.7 3.4a2.5 2.5 0 0 1-4.3 1.2L14.5 16h-5l-2.4 2.6a2.5 2.5 0 0 1-4.3-1.2L2.1 14A5 5 0 0 1 7 8z"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r=".6"/><circle cx="18" cy="13.5" r=".6"/>',
+  checkers: '<rect x="3" y="3" width="18" height="18" rx="1"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/><circle cx="6" cy="6" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18" cy="18" r="1.4"/>',
+  jump: '<path d="M2 21h20"/><path d="M3 13h9v5H3zM12 15h3l3 3H12z"/><path d="M14 6c2-2 5-2 7 0M17 3v3"/>',
+  trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 21h8M9 17h6"/>',
   wheel: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M3.5 10.5l6.1 1M14.4 11.5l6.1-1M12 14.5V21"/>',
   home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
   megaphone: '<path d="M3 10v4a1 1 0 0 0 1 1h3l5 4V5L7 9H4a1 1 0 0 0-1 1z"/><path d="M16 8a5 5 0 0 1 0 8"/>',
@@ -216,7 +220,7 @@ ${refresh ? raw(`<meta http-equiv="refresh" content="${Number(refresh) | 0}">`) 
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-192.png">
-<link rel="stylesheet" href="/app.css?v=38">
+<link rel="stylesheet" href="/app.css?v=39">
 <script src="/app.js?v=13" defer></script>
 </head>
 <body class="${user ? 'authed' : 'anon'}">

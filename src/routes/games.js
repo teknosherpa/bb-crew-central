@@ -7,6 +7,8 @@ const { html, nowIso, fmtDateTime, displayName, HttpError } = require('../util')
 const { csrfField, options, field, empty, pill } = require('../ui');
 
 const r = express.Router();
+// Green round icon in front of a Crew Games heading (Kris, 2026-12-16)
+const gi = (name) => html`<span class="game-ico">${require('../layout').icon(name)}</span>`;
 const login = (req, res, next) => req.app.locals.auth.requireLogin(req, res, next);
 const N = 10;
 const ROWS = 'ABCDEFGHIJ';
@@ -56,13 +58,13 @@ function fleetGames(db, me) {
 // export myGames(db, userId) returning {id, link, opponent, status, winner, yourMove, updated_at}, and add one entry here.
 // A single-player game sets solo: true, play: its page, and best(db, userId) for the score shown on its card.
 const GAMES = [
-  { key: 'fleet', name: 'Fleet Battle', challenge: '/games/fleet', myGames: fleetGames,
+  { key: 'fleet', name: 'Fleet Battle', icon: 'target', challenge: '/games/fleet', myGames: fleetGames,
     blurb: "Hide your five trucks on a 10 × 10 lot, then take turns calling spots to find your coworker's trucks. First to find all five wins." },
-  { key: 'checkers', name: 'Checkers', challenge: '/games/checkers', myGames: (db, me) => require('./checkers').myGames(db, me),
+  { key: 'checkers', name: 'Checkers', icon: 'checkers', challenge: '/games/checkers', myGames: (db, me) => require('./checkers').myGames(db, me),
     blurb: 'The classic board game. Move diagonally, jump to capture, and reach the far side to get a king. Jumps are required. Take all their pieces or leave them stuck to win.' },
-  { key: 'load-the-truck', name: 'Load the Truck', solo: true, play: '/games/load-the-truck', best: (db, me) => require('./truckload').best(db, me),
+  { key: 'load-the-truck', name: 'Load the Truck', icon: 'box', solo: true, play: '/games/load-the-truck', best: (db, me) => require('./truckload').best(db, me),
     blurb: 'Just you. Boxes and furniture drop into the back of a BackBreakers truck. Turn and slide each load so it packs in tight. Fill a whole row wall to wall and it gets strapped down and cleared.' },
-  { key: 'truck-hop', name: 'Truck Hop', solo: true, play: '/games/truck-hop', best: (db, me) => require('./truckhop').best(db, me),
+  { key: 'truck-hop', name: 'Truck Hop', icon: 'truck', solo: true, play: '/games/truck-hop', best: (db, me) => require('./truckhop').best(db, me),
     blurb: 'Just you. Keep the moving truck rolling by jumping over boxes and cones. It gets faster the longer you go. Beat the crew high score.' },
 ];
 
@@ -76,19 +78,19 @@ r.get('/games', login, gate, (req, res) => {
   const cards = GAMES.map((game) => {
     if (game.solo) {
       const b = game.best(db, me);
-      return html`<section class="card game-card"><h2>${game.name}</h2><p>${game.blurb}</p>
+      return html`<section class="card game-card"><h2 class="game-h">${gi(game.icon || 'gamepad')}${game.name}</h2><p>${game.blurb}</p>
         <a class="btn btn-primary" href="${game.play}">Play</a>${b ? html` <span class="small muted">Your best: ${b}</span>` : ''}</section>`;
     }
     const done = all.filter((g) => g.game === game && g.status === 'done'); const wins = done.filter((g) => g.winner === me).length;
-    return html`<section class="card game-card"><h2>${game.name}</h2><p>${game.blurb}</p>
+    return html`<section class="card game-card"><h2 class="game-h">${gi(game.icon || 'gamepad')}${game.name}</h2><p>${game.blurb}</p>
       <form method="post" action="${game.challenge}" class="row-form">${csrfField(req)}<select name="opponent" required aria-label="Coworker to challenge at ${game.name}">${options(people.map((u) => [u.id, displayName(u)]), null, { blank: 'Choose a coworker…' })}</select><button class="btn btn-primary">Challenge</button></form>
       ${done.length ? html`<p class="small muted">Your record: ${wins} win${wins === 1 ? '' : 's'}, ${done.length - wins} loss${done.length - wins === 1 ? '' : 'es'}.</p>` : ''}</section>`;
   });
   res.page({
     title: 'Crew Games',
-    body: html`<div class="page-head"><div><div class="muted small">Just for fun</div><h1>Crew Games</h1></div></div>
+    body: html`<div class="page-head"><div><div class="muted small">Just for fun</div><h1 class="game-h">${gi('gamepad')}Crew Games</h1></div></div>
     <p class="muted">Challenge a coworker and take your turn whenever you have a minute. The app tells the other player when it's their move.</p>
-    <section class="card"><h2>My Games</h2>${all.length ? html`<ul class="list">${all.slice(0, 60).map((g) => html`<li><a href="${g.link}"><b>${g.game.name}</b> vs ${nameOf(db, g.opponent)}</a>
+    <section class="card"><h2 class="game-h">${gi('trophy')}My Games</h2>${all.length ? html`<ul class="list">${all.slice(0, 60).map((g) => html`<li><a href="${g.link}"><b>${g.game.name}</b> vs ${nameOf(db, g.opponent)}</a>
       ${g.yourMove ? pill('Your move', 'urgent') : pill(...(STATUS[g.status] || [g.status, 'muted']))}${g.status === 'done' ? html` <span class="small muted">${g.winner === me ? 'You won' : 'You lost'}</span>` : ''}</li>`)}</ul>` : empty('No games yet. Pick a game below.')}</section>
     <div class="game-grid">${cards}</div>
     <p class="small muted">You found the secret! ${finders === 1 ? 'You are the first one on the crew to find it.' : `${finders} crew members have found it so far.`} Keep it between us.</p>
@@ -157,7 +159,7 @@ r.get('/games/fleet/:id', login, gate, (req, res, next) => {
       ${g.status === 'active' ? html`<form method="post" action="/games/fleet/${g.id}/cancel">${csrfField(req)}<button class="btn btn-quiet btn-sm" data-confirm="Give up this game? ${oppName} wins.">Give up</button></form>` : html`<form method="post" action="/games/fleet" class="inline">${csrfField(req)}<input type="hidden" name="opponent" value="${g[op]}"><button class="btn btn-primary">Rematch</button></form>`}`;
     refresh = g.status === 'active' && !myTurn ? 15 : 0;
   }
-  res.page({ title: `Fleet Battle vs ${oppName}`, refresh, body: html`<p><a href="/games">← Crew Games</a></p><section class="card"><h1>Fleet Battle vs ${oppName}</h1>${body}</section>` });
+  res.page({ title: `Fleet Battle vs ${oppName}`, refresh, body: html`<p><a href="/games">← Crew Games</a></p><section class="card"><h1 class="game-h">${gi('target')}Fleet Battle vs ${oppName}</h1>${body}</section>` });
 });
 
 function act(fn) {
