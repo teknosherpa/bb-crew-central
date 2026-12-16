@@ -8,19 +8,19 @@
   var best = Number(cv.getAttribute('data-best')) || 0; var csrf = cv.getAttribute('data-csrf') || '';
   // The seven standard four-block shapes, each dressed as something we move.
   var LOADS = {
-    I: { name: 'Rolled rug', cells: [[0, 1], [1, 1], [2, 1], [3, 1]], size: 4, fill: '#8cc63f', edge: '#5e8f22', style: 'rug' },
-    O: { name: 'Big moving box', cells: [[0, 0], [1, 0], [0, 1], [1, 1]], size: 2, fill: '#f7f8f9', edge: '#23272b', style: 'box' },
-    T: { name: 'Kitchen table', cells: [[0, 1], [1, 1], [2, 1], [1, 0]], size: 3, fill: '#3a4046', edge: '#15181b', style: 'wood' },
-    S: { name: 'Sectional couch', cells: [[1, 0], [2, 0], [0, 1], [1, 1]], size: 3, fill: '#0b5cab', edge: '#073b70', style: 'couch' },
-    Z: { name: 'Loveseat', cells: [[0, 0], [1, 0], [1, 1], [2, 1]], size: 3, fill: '#5aa7e6', edge: '#2f73b0', style: 'couch' },
-    J: { name: 'Bookcase', cells: [[0, 0], [0, 1], [1, 1], [2, 1]], size: 3, fill: '#1f3b5c', edge: '#0f2238', style: 'wood' },
-    L: { name: 'Dresser', cells: [[2, 0], [0, 1], [1, 1], [2, 1]], size: 3, fill: '#a9b0b6', edge: '#5b636b', style: 'wood' },
+    I: { name: 'Mattress', cells: [[0, 1], [1, 1], [2, 1], [3, 1]], size: 4, fill: '#dceafb', type: 'mattress' },
+    O: { name: 'Moving boxes', cells: [[0, 0], [1, 0], [0, 1], [1, 1]], size: 2, fill: '#d89443', type: 'box' },
+    T: { name: 'Coffee table', cells: [[0, 1], [1, 1], [2, 1], [1, 0]], size: 3, fill: '#a87550', type: 'table' },
+    S: { name: 'Sofa', cells: [[1, 0], [2, 0], [0, 1], [1, 1]], size: 3, fill: '#388ec8', type: 'sofa', arms: [1, 2] },
+    Z: { name: 'Sectional', cells: [[0, 0], [1, 0], [1, 1], [2, 1]], size: 3, fill: '#0b5cab', type: 'sofa', arms: [0, 3] },
+    J: { name: 'Wardrobe', cells: [[0, 0], [0, 1], [1, 1], [2, 1]], size: 3, fill: '#6a9a3a', type: 'wardrobe' },
+    L: { name: 'Dresser', cells: [[2, 0], [0, 1], [1, 1], [2, 1]], size: 3, fill: '#bc6947', type: 'dresser' },
   };
   var KEYS = Object.keys(LOADS);
   var grid, cur, next, bag, score, rows, level, dropMs, acc, last, state, lockFlash, endedAt = 0;
   function newBag() { var b = KEYS.slice(); for (var i = b.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = b[i]; b[i] = b[j]; b[j] = t; } return b; }
   function take() { if (!bag.length) bag = newBag(); return bag.pop(); }
-  function piece(k) { var L = LOADS[k]; return { k: k, cells: L.cells.map(function (c) { return c.slice(); }), x: Math.floor((COLS - L.size) / 2), y: k === 'I' ? -1 : 0 }; }
+  function piece(k) { var L = LOADS[k]; return { k: k, r: 0, cells: L.cells.map(function (c) { return c.slice(); }), x: Math.floor((COLS - L.size) / 2), y: k === 'I' ? -1 : 0 }; }
   function reset() {
     grid = []; for (var r = 0; r < ROWS; r++) grid.push(new Array(COLS).fill(null));
     bag = newBag(); cur = piece(take()); next = take(); score = 0; rows = 0; level = 1; dropMs = 800; acc = 0; lockFlash = [];
@@ -33,10 +33,10 @@
   }
   function rotated(p) { var n = LOADS[p.k].size; if (p.k === 'O') return p.cells; return p.cells.map(function (c) { return [n - 1 - c[1], c[0]]; }); }
   function move(dx, dy) { if (fits(cur.cells, cur.x + dx, cur.y + dy)) { cur.x += dx; cur.y += dy; return true; } return false; }
-  function turn() { var c = rotated(cur); var kicks = [0, -1, 1, -2, 2]; for (var i = 0; i < kicks.length; i++) if (fits(c, cur.x + kicks[i], cur.y)) { cur.cells = c; cur.x += kicks[i]; return; } }
+  function turn() { var c = rotated(cur); var kicks = [0, -1, 1, -2, 2]; for (var i = 0; i < kicks.length; i++) if (fits(c, cur.x + kicks[i], cur.y)) { if (cur.k !== 'O') cur.r = (cur.r + 1) % 4; cur.cells = c; cur.x += kicks[i]; return; } }
   function lock() {
     var over = false;
-    cur.cells.forEach(function (c) { var y = cur.y + c[1]; if (y < 0) over = true; else grid[y][cur.x + c[0]] = cur.k; });
+    cur.cells.forEach(function (c, i) { var y = cur.y + c[1]; if (y < 0) over = true; else grid[y][cur.x + c[0]] = { k: cur.k, i: i, r: cur.r }; });
     if (over) return end();
     var full = []; for (var r = 0; r < ROWS; r++) if (grid[r].every(Boolean)) full.push(r);
     if (full.length) {
@@ -56,15 +56,45 @@
     nctx.clearRect(0, 0, 96, 72); var L = LOADS[next]; var s = 20; var w = L.size * s;
     var minY = Math.min.apply(null, L.cells.map(function (c) { return c[1]; })), maxY = Math.max.apply(null, L.cells.map(function (c) { return c[1]; }));
     var oy = (72 - (maxY - minY + 1) * s) / 2 - minY * s;
-    L.cells.forEach(function (c) { cell(nctx, (96 - w) / 2 + c[0] * s, oy + c[1] * s, s, L); });
+    L.cells.forEach(function (c, i) { item(nctx, next, i, 0, (96 - w) / 2 + c[0] * s, oy + c[1] * s, s); });
   }
-  function cell(g, x, y, s, L) {
-    g.fillStyle = L.fill; g.fillRect(x + 1, y + 1, s - 2, s - 2);
-    g.strokeStyle = L.edge; g.lineWidth = 2; g.strokeRect(x + 2, y + 2, s - 4, s - 4);
-    if (L.style === 'box') { g.fillStyle = '#8cc63f'; g.fillRect(x + s / 2 - 2, y + 2, 4, s - 4); }
-    else if (L.style === 'wood') { g.strokeStyle = 'rgba(0,0,0,.18)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x + 4, y + s / 3); g.lineTo(x + s - 4, y + s / 3); g.moveTo(x + 4, y + 2 * s / 3); g.lineTo(x + s - 4, y + 2 * s / 3); g.stroke(); }
-    else if (L.style === 'couch') { g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(x + 4, y + 4, s - 8, s / 2 - 4); }
-    else if (L.style === 'rug') { g.strokeStyle = 'rgba(255,255,255,.3)'; g.lineWidth = 1; g.beginPath(); g.arc(x + s / 2, y + s / 2, s / 4, 0, 7); g.stroke(); }
+  // Each square of a load is drawn on a 50 x 50 tile, turned with the load, with a raised 3D edge and its own details.
+  function rr(g, x, y, w, h, r, fill, stroke, lw) { roundRect(g, x, y, w, h, r); if (fill) { g.fillStyle = fill; g.fill(); } if (stroke) { g.strokeStyle = stroke; g.lineWidth = lw || 1; g.stroke(); } }
+  function ln(g, x, y, x2, y2, color, w) { g.strokeStyle = color; g.lineWidth = w || 2; g.beginPath(); g.moveTo(x, y); g.lineTo(x2, y2); g.stroke(); }
+  function dot(g, x, y, r, color) { g.fillStyle = color; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); }
+  function item(g, k, i, r, x, y, s) {
+    var L = LOADS[k]; var ab = L.cells[i]; var a = ab[0], b = ab[1]; var t = L.type;
+    g.save(); g.translate(x + s / 2, y + s / 2); g.rotate(r * Math.PI / 2); g.translate(-s / 2, -s / 2); g.scale(s / 50, s / 50);
+    rr(g, 1, 1, 48, 48, 5, L.fill, 'rgba(8,29,48,.55)', 2);
+    rr(g, 3, 3, 44, 42, 4, null, 'rgba(255,255,255,.22)', 2);
+    ln(g, 5, 45, 45, 45, 'rgba(0,0,0,.16)', 3);
+    if (t === 'box') {
+      g.fillStyle = '#f6d291'; g.fillRect(20, 2, 10, 19); g.fillRect(20, 37, 10, 10);
+      ln(g, 3, 12, 47, 12, '#865627', 1.5);
+      rr(g, 6, 25, 20, 13, 1, '#f9e4bc');
+      g.fillStyle = '#634123'; g.font = '900 10px Arial, sans-serif'; g.textAlign = 'center'; g.fillText('BB', 16, 35);
+      g.fillStyle = '#684221'; g.font = 'bold 12px Arial, sans-serif'; g.fillText('↑↑', 37, 36);
+    } else if (t === 'sofa') {
+      rr(g, 5, 5, 40, 38, 8, L.fill, 'rgba(255,255,255,.33)', 2);
+      rr(g, 8, 8, 34, 30, 7, 'rgba(255,255,255,.06)');
+      ln(g, 10, 37, 40, 37, 'rgba(0,0,0,.19)', 2);
+      dot(g, 25, 22, 3, 'rgba(0,0,0,.19)'); dot(g, 24, 21, 1.5, 'rgba(255,255,255,.46)');
+      if (L.arms.indexOf(i) === 0) rr(g, 3, 9, 9, 33, 4, 'rgba(255,255,255,.2)');
+      if (L.arms.indexOf(i) === 1) rr(g, 38, 9, 9, 33, 4, 'rgba(255,255,255,.2)');
+    } else if (t === 'dresser') {
+      for (var d = 0; d < 2; d++) { rr(g, 5, 4 + d * 21, 40, 19, 2, '#a95133', '#76371f', 1.5); rr(g, 17, 11 + d * 21, 16, 4, 2, '#f3c36b'); }
+    } else if (t === 'wardrobe') {
+      rr(g, 5, 4, 40, 40, 2, '#5a8a30', '#38552b', 2);
+      rr(g, 9, 8, 32, 32, 2, null, 'rgba(255,255,255,.15)', 2);
+      if (b === 1 && a <= 1) dot(g, a === 0 ? 37 : 13, 25, 3.5, '#f5cf7f');
+    } else if (t === 'table') {
+      if (b === 1) { rr(g, 3, 5, 44, 36, 3, '#bf8a61'); ln(g, 7, 14, 43, 14, '#815437', 2); ln(g, 7, 30, 43, 30, '#996947', 2); }
+      else { rr(g, 14, 3, 22, 43, 3, '#865534'); ln(g, 19, 5, 19, 43, '#cf9462', 2); }
+    } else if (t === 'mattress') {
+      rr(g, 4, 4, 42, 41, 7, '#dceafb', '#648eb3', 2);
+      for (var j = 0; j < 2; j++) for (var q = 0; q < 2; q++) dot(g, 15 + j * 20, 15 + q * 18, 2.7, '#89accd');
+    }
+    g.restore();
   }
   // Company colors: charcoal, lime green, white and grays.
   var C = { char: '#23272b', char2: '#3a4046', lime: '#8cc63f', limeD: '#5e8f22', white: '#f7f8f9', floor: '#d9dde1', line: '#c3c9ce', glass: '#2c3e4f', amber: '#f2b632' };
@@ -113,13 +143,13 @@
       ctx.fillStyle = 'rgba(70,40,15,.35)'; ctx.fillRect(x * S, 0, 1, BH);
       for (var y = (x % 3) * 2 + 1; y < ROWS; y += 6) ctx.fillRect(x * S, y * S, S, 1);
     }
-    for (var r = 0; r < ROWS; r++) for (var c = 0; c < COLS; c++) if (grid[r][c]) cell(ctx, c * S, r * S, S, LOADS[grid[r][c]]);
+    for (var r = 0; r < ROWS; r++) for (var c = 0; c < COLS; c++) { var it = grid[r][c]; if (it) item(ctx, it.k, it.i, it.r, c * S, r * S, S); }
     if (state === 'play' || state === 'pause') {
       var gy = cur.y; while (fits(cur.cells, cur.x, gy + 1)) gy++;
-      ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.setLineDash([4, 3]); ctx.lineWidth = 2;
+      ctx.strokeStyle = 'rgba(166,237,54,.95)'; ctx.setLineDash([4, 3]); ctx.lineWidth = 2;
       cur.cells.forEach(function (p) { if (gy + p[1] >= 0) ctx.strokeRect((cur.x + p[0]) * S + 3, (gy + p[1]) * S + 3, S - 6, S - 6); });
       ctx.setLineDash([]);
-      cur.cells.forEach(function (p) { if (cur.y + p[1] >= 0) cell(ctx, (cur.x + p[0]) * S, (cur.y + p[1]) * S, S, LOADS[cur.k]); });
+      cur.cells.forEach(function (p, i) { if (cur.y + p[1] >= 0) item(ctx, cur.k, i, cur.r, (cur.x + p[0]) * S, (cur.y + p[1]) * S, S); });
     }
     if (lockFlash.length) { ctx.fillStyle = 'rgba(140,198,63,.35)'; ctx.fillRect(0, 0, BW, BH); }
     ctx.restore();
