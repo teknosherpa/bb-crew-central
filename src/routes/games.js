@@ -60,6 +60,8 @@ const GAMES = [
     blurb: "Hide your five trucks on a 10 × 10 lot, then take turns calling spots to find your coworker's trucks. First to find all five wins." },
   { key: 'checkers', name: 'Checkers', challenge: '/games/checkers', myGames: (db, me) => require('./checkers').myGames(db, me),
     blurb: 'The classic board game. Move diagonally, jump to capture, and reach the far side to get a king. Jumps are required. Take all their pieces or leave them stuck to win.' },
+  { key: 'load-the-truck', name: 'Load the Truck', solo: true, play: '/games/load-the-truck', best: (db, me) => require('./truckload').best(db, me),
+    blurb: 'Just you. Boxes and furniture drop into the back of a BackBreakers truck. Turn and slide each load so it packs in tight. Fill a whole row wall to wall and it gets strapped down and cleared.' },
   { key: 'truck-hop', name: 'Truck Hop', solo: true, play: '/games/truck-hop', best: (db, me) => require('./truckhop').best(db, me),
     blurb: 'Just you. Keep the moving truck rolling by jumping over boxes and cones. It gets faster the longer you go. Beat the crew high score.' },
 ];

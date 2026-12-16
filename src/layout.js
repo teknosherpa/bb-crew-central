@@ -216,7 +216,7 @@ ${refresh ? raw(`<meta http-equiv="refresh" content="${Number(refresh) | 0}">`) 
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon-192.png">
-<link rel="stylesheet" href="/app.css?v=35">
+<link rel="stylesheet" href="/app.css?v=37">
 <script src="/app.js?v=13" defer></script>
 </head>
 <body class="${user ? 'authed' : 'anon'}">

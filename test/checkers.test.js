@@ -90,3 +90,21 @@ test('truck hop: single-player game, scores and crew high scores', async () => {
   assert.match((await crew.get('/games')).text, /Your best: 120/);
   const js = await crew.get('/truck-hop.js?v=1'); assert.equal(js.status, 200);
 });
+
+test('load the truck: single-player packing game with crew high scores', async () => {
+  const crew = await as(t.base, 'crew'); const junk = await as(t.base, 'junk');
+  t.db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('games_enabled', '1')").run();
+  const list = (await crew.get('/games')).text;
+  assert.match(list, /Load the Truck/); assert.match(list, /href="\/games\/load-the-truck"/);
+  const pg = await crew.get('/games/load-the-truck');
+  assert.equal(pg.status, 200); assert.match(pg.text, /<canvas id="load-the-truck"/); assert.match(pg.text, /src="\/load-the-truck.js/);
+  assert.equal((await crew.post('/games/load-the-truck/score', { score: -5 })).status, 400);
+  assert.equal(JSON.parse((await crew.post('/games/load-the-truck/score', { score: 1500, rows: 12 })).text).best, 1500);
+  assert.equal(JSON.parse((await crew.post('/games/load-the-truck/score', { score: 400, rows: 3 })).text).best, 1500);
+  await junk.post('/games/load-the-truck/score', { score: 2200, rows: 18 });
+  const board = (await crew.get('/games/load-the-truck')).text;
+  const scores = [...board.split('class="th-board"')[1].matchAll(/<b>(\d+)<\/b>/g)].map((m) => Number(m[1]));
+  assert.deepEqual(scores, [2200, 1500]);
+  assert.match((await crew.get('/games')).text, /Your best: 1500/);
+  assert.equal((await crew.get('/load-the-truck.js?v=2')).status, 200);
+});

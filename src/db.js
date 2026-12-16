@@ -2022,6 +2022,13 @@ BEGIN SELECT RAISE(ABORT, 'status history is immutable'); END;`);
       db.exec('CREATE TABLE IF NOT EXISTS egg_found (user_id INTEGER PRIMARY KEY REFERENCES users(id), found_at TEXT NOT NULL)');
       db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (31, ?)').run(now);
     }
+    if (!db.prepare('SELECT 1 FROM schema_migrations WHERE version = 32').get()) {
+      // Scores for single-player Crew Games added from now on, starting with Load the Truck (Kris, 2026-12-16).
+      db.exec(`CREATE TABLE IF NOT EXISTS game_scores (id INTEGER PRIMARY KEY, game TEXT NOT NULL, user_id INTEGER NOT NULL REFERENCES users(id),
+        score INTEGER NOT NULL, detail TEXT, created_at TEXT NOT NULL);
+        CREATE INDEX IF NOT EXISTS idx_game_scores ON game_scores(game, user_id, score);`);
+      db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (32, ?)').run(now);
+    }
     const insInt = db.prepare('INSERT OR IGNORE INTO integrations (key, updated_at) VALUES (?, ?)');
     INTEGRATION_KEYS.forEach((k) => insInt.run(k, now));
     db.exec('CREATE INDEX IF NOT EXISTS idx_docs_vehicle ON documents(vehicle_id)');

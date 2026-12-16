@@ -569,3 +569,11 @@ a.ck-sq.movable .ck-p { box-shadow: 0 0 0 3px #c9e86b, 0 2px 3px rgba(0, 0, 0, .
 @keyframes egg-wiggle { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-4deg) scale(1.03); } 75% { transform: rotate(4deg) scale(1.03); } }
 .egg-wiggle { display: inline-block; animation: egg-wiggle .35s ease-in-out; }
 @media (prefers-reduced-motion: reduce) { .egg-wiggle { animation: none; } }
+/* Load the Truck */
+.lt-wrap { display: flex; gap: 14px; align-items: flex-start; }
+.lt-canvas { height: min(calc(100dvh - 290px), 540px, calc(58vw * 1.8)); min-height: 300px; width: auto; flex: none; border: 6px solid #23272b; border-top: 10px solid #8cc63f; border-radius: 6px; touch-action: none; user-select: none; -webkit-user-select: none; background: #e9dcc3; }
+.lt-side { display: grid; gap: 6px; flex: 1; min-width: 0; max-width: 140px; }
+.lt-stat { background: var(--surface-2, #f3f4f6); border-radius: 8px; padding: 4px 8px; display: grid; overflow: hidden; } #lt-next { width: 72px; height: 54px; } .lt-stat span { font-size: 12px; color: var(--muted, #6b7280); } .lt-stat b { font-size: 1.15rem; }
+.lt-stat small { font-size: 11px; color: var(--muted, #6b7280); }
+.lt-pad { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-top: 12px; max-width: 420px; }
+.lt-btn { font-size: 1.3rem; padding: 12px 0; min-height: 52px; touch-action: manipulation; }
