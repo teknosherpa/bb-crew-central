@@ -18,12 +18,24 @@ const CATEGORIES = [
   'Company Policies', 'UTC and Regulatory Documentation', 'Operating Authority', 'Insurance Documentation', 'Vehicle Registration',
   'Driver Qualification Documentation', 'Regulatory Correspondence', 'Compliance Records', 'Corrective Action Documentation',
   // Regulatory document library categories (spec §32)
-  'USDOT and Federal Registration', 'Vehicle Inspection Documentation', 'Driver Training Documentation', 'Driver Duty Documentation',
+  'USDOT and Federal Registration', 'Vehicle Inspection Documentation', 'Annual Vehicle Inspection', 'Driver Training Documentation', 'Driver Duty Documentation',
   'Vehicle Maintenance Documentation', 'Accident and Incident Documentation', 'Household Goods Tariffs', 'Customer Information and Disclosure Documents',
   'Estimate Documentation', 'Revised Estimate Documentation', 'Bills of Lading', 'Customer Authorization Documentation', 'Customer Complaint Records',
   'Claim Documentation', 'Prior Audit Reports', 'Corrective Action Plans', 'Proof of Corrective Action Completion', 'Other Regulatory Documents',
 ];
 const REGULATORY = new Set(CATEGORIES.slice(CATEGORIES.indexOf('UTC and Regulatory Documentation')));
+// Annual inspection reports also set the truck's "Annual inspection expires" date (Kris, 2026-12-22).
+const ANNUAL = 'Annual Vehicle Inspection';
+function syncAnnualInspection(req, doc) {
+  if (doc.category !== ANNUAL || !doc.vehicle_id || !doc.expiration_date) return null;
+  const { db, audit } = req.app.locals;
+  const v = db.prepare('SELECT id, unit_number, annual_inspection_exp FROM vehicles WHERE id = ?').get(doc.vehicle_id);
+  if (!v || (v.annual_inspection_exp && v.annual_inspection_exp >= doc.expiration_date)) return null; // never move the date backward
+  db.prepare('UPDATE vehicles SET annual_inspection_exp = ?, updated_at = ? WHERE id = ?').run(doc.expiration_date, nowIso(), v.id);
+  require('../compliance').noteRenewal(db, { entity_type: 'vehicle', entity_id: v.id, kind: 'annual_inspection', label: `Unit ${v.unit_number} annual inspection`, old_due: v.annual_inspection_exp, new_due: doc.expiration_date, by: req.user.id, note: `From document ${doc.number || ''} ${doc.title || ''}`.trim() });
+  audit.log(req, 'vehicle.annual_inspection_from_document', { entityType: 'vehicle', entityId: v.id, before: { annual_inspection_exp: v.annual_inspection_exp }, after: { annual_inspection_exp: doc.expiration_date, document: doc.number || null } });
+  return ` Unit ${v.unit_number}'s annual inspection now expires ${fmtDate(doc.expiration_date)}.`;
+}
 const VERIFY = [['pending', 'Pending Verification'], ['verified', 'Verified'], ['not_applicable', 'Not Applicable']];
 
 // ---------- Status helpers shared with reports ----------
@@ -211,7 +223,8 @@ function docForm(req, d, aud) {
   const v = (k) => (d ? d[k] ?? '' : '');
   return html`<form method="post" enctype="multipart/form-data" action="${d ? `/admin/documents/${d.id}/edit` : '/admin/documents'}" class="card stack">${csrfField(req)}
     ${field('Title', html`<input name="title" required maxlength="200" value="${v('title')}">`)}
-    <div class="grid-2">${field('Category', html`<select name="category" required>${options(cats, v('category') || null, { blank: 'Choose…' })}</select>`, 'Regulatory categories are restricted to people with regulatory-library access.')}
+    <div class="grid-2">${field('Category', html`<select name="category" required>${options(cats, v('category') || (!d && cats.includes(req.query.category) ? req.query.category : null), { blank: 'Choose…' })}</select>`, 'Regulatory categories are restricted to people with regulatory-library access.')}
+      <p class="small notice info" data-show-field="category" data-show-value="${ANNUAL}">For an annual inspection, choose the truck under "Applies to vehicle" and enter the expiration date. Saving it updates that truck's "Annual inspection expires" date.</p>
       ${field('Effective date', html`<input type="date" name="effective_date" value="${v('effective_date')}">`)}</div>
     ${field('Short description (optional)', html`<input name="description" maxlength="400" value="${v('description')}">`)}
     ${d ? '' : html`<fieldset class="box"><legend>Content</legend>
@@ -252,6 +265,7 @@ function readDoc(req) {
   };
   if (!f.title) throw new HttpError(400, 'Title is required.');
   if (!visibleCats(req.user).includes(f.category)) throw new HttpError(403, 'Choose a category you are authorized to manage.');
+  if (f.category === ANNUAL && (!f.vehicle_id || !f.expiration_date)) throw new HttpError(400, 'For an annual vehicle inspection, choose the truck it applies to and enter the expiration date.');
   for (const k of ['effective_date', 'review_date', 'expiration_date']) if (f[k] && !isYmd(f[k])) throw new HttpError(400, `${k.replace('_', ' ')} is not a valid date.`);
   const aud = readAudience(b, { allowNone: true });
   if (aud.type !== 'none' && aud.type !== 'all' && !aud.refs.length) throw new HttpError(400, 'Choose at least one recipient group.');
@@ -282,7 +296,8 @@ r.post('/admin/documents', manage, (req, res, next) => {
   const added = syncRecipients(req.app, id);
   audit.log(req, 'document.created', { entityType: 'document', entityId: id, after: { title: f.title, category: f.category, audience: f.audience_type, requires_ack: f.requires_ack } });
   if (added.length) svc.notify(added, { kind: 'document', title: `New document: ${f.title}`, body: f.requires_ack ? 'Please read and acknowledge it.' : null, link: `/documents/${id}` });
-  res.flash('ok', `Document saved${added.length ? ` and assigned to ${added.length} ${added.length === 1 ? 'person' : 'people'}` : ''}.`);
+  const annual = syncAnnualInspection(req, { ...f, number: db.prepare('SELECT number FROM documents WHERE id = ?').get(id).number });
+  res.flash('ok', `Document saved${added.length ? ` and assigned to ${added.length} ${added.length === 1 ? 'person' : 'people'}` : ''}.${annual || ''}`);
   res.redirect(`/admin/documents/${id}`);
 });
 
@@ -380,7 +395,8 @@ r.post('/admin/documents/:id/edit', manage, (req, res, next) => {
   const added = syncRecipients(req.app, d.id);
   if (added.length) svc.notify(added, { kind: 'document', title: `New document: ${f.title}`, body: f.requires_ack ? 'Please read and acknowledge it.' : null, link: `/documents/${d.id}` });
   audit.log(req, 'document.updated', { entityType: 'document', entityId: d.id, before: ch.before, after: { ...ch.after, recipients_added: added.length }, reason: str(req.body.reason, 300) || null });
-  res.flash('ok', 'Details saved.');
+  const annual = syncAnnualInspection(req, { ...f, number: d.number });
+  res.flash('ok', `Details saved.${annual || ''}`);
   res.redirect(`/admin/documents/${d.id}`);
 });
 
@@ -409,7 +425,8 @@ r.post('/admin/documents/:id/version', manage, (req, res, next) => {
   audit.log(req, 'document.revised', { entityType: 'document', entityId: d.id, before: { version: d.current_version, expiration_date: d.expiration_date }, after: { version: v, reack: !!reack, expiration_date: exp || d.expiration_date }, reason: note });
   const ids = db.prepare('SELECT user_id FROM document_recipients WHERE document_id = ?').all(d.id).map((x) => x.user_id);
   if (ids.length) svc.notify(ids, { kind: 'document', title: `Updated: ${d.title}`, body: reack ? 'Please review and acknowledge the new version.' : note, link: `/documents/${d.id}` });
-  res.flash('ok', `Version ${v} published. Version ${d.current_version} is preserved.`);
+  const annual = syncAnnualInspection(req, { category: d.category, vehicle_id: d.vehicle_id, expiration_date: exp || d.expiration_date, number: d.number, title: d.title });
+  res.flash('ok', `Version ${v} published. Version ${d.current_version} is preserved.${annual || ''}`);
   res.redirect(`/admin/documents/${d.id}`);
 });
 

@@ -33,7 +33,7 @@ const CATEGORIES = [
   { key: 'driver_auth', folder: '03', label: 'Driver authorization records', reports: [['Driver authorization history', 'driver-status-history']] },
   { key: 'vehicles', folder: '04', label: 'Vehicle inventories', reports: [['Fleet inventory', 'fleet-inventory'], ['Vehicle profiles', 'vehicle-profile'], ['Vehicle mileage history', 'vehicle-mileage']] },
   { key: 'vehicle_reg', folder: '04', label: 'Vehicle registration and insurance', reports: [['Vehicle compliance summary', 'vehicle-compliance']], docs: ['Vehicle Registration'], files: 'vehicle_docs' },
-  { key: 'inspections', folder: '05', label: 'Vehicle inspection records', reports: [['Inspection compliance', 'inspection-compliance'], ['Missing inspections', 'missing-inspections']], docs: ['Vehicle Inspection Documentation'] },
+  { key: 'inspections', folder: '05', label: 'Vehicle inspection records', reports: [['Inspection compliance', 'inspection-compliance'], ['Missing inspections', 'missing-inspections']], docs: ['Vehicle Inspection Documentation', 'Annual Vehicle Inspection'] },
   { key: 'pretrip', folder: '05', label: 'Pre-trip and post-trip inspections', reports: [['Inspection log', 'inspection-log']], files: 'inspections' },
   { key: 'maintenance', folder: '06', label: 'Maintenance and repair records', reports: [['Maintenance history', 'maintenance-history'], ['Maintenance requests', 'maintenance-requests'], ['Preventative maintenance schedule', 'pm-schedule']], docs: ['Vehicle Maintenance Documentation'], files: 'maintenance' },
   { key: 'defects', folder: '06', label: 'Vehicle defect correction records', reports: [['Inspection defects and corrections', 'inspection-defects']] },

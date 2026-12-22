@@ -267,7 +267,7 @@ r.get('/admin/fleet/:id', perm('fleet.view'), (req, res, next) => {
       <section class="card"><h2>Compliance</h2><dl class="kv"><dt>Registration expires</dt><dd>${dateCell(v.registration_exp)}</dd><dt>Annual inspection expires</dt><dd>${dateCell(v.annual_inspection_exp)}</dd>
         <dt>Insurance</dt><dd class="pre">${rich(v.insurance_info || 'Not entered')}</dd></dl>
         <h3>Documents</h3>${docs.length ? html`<ul class="plain">${docs.map((d) => html`<li><a href="${require('./documents').canManageDoc(req.user, d) ? `/admin/documents/${d.id}` : `/fleet/${v.id}#documents`}">${d.title}</a> <span class="muted small">${d.category} · v${d.current_version}${d.expiration_date ? ` · expires ${fmtDate(d.expiration_date)}` : ''}</span>${d.status === 'archived' ? html` <span class="pill muted">Archived</span>` : ''}</li>`)}</ul>` : empty('No registration, insurance or inspection paperwork uploaded yet.')}
-        ${has('documents.regulatory') ? html`<a class="btn btn-sm" href="/admin/documents/new?vehicle=${v.id}">Upload a vehicle document</a>` : ''}
+        ${has('documents.regulatory') ? html`<a class="btn btn-sm" href="/admin/documents/new?vehicle=${v.id}">Upload a vehicle document</a> <a class="btn btn-sm" href="/admin/documents/new?vehicle=${v.id}&category=Annual%20Vehicle%20Inspection">Upload annual inspection</a>` : ''}
       </section>
     </div>
     ${notesOn ? html`<section class="card" id="notes"><h2>Notes</h2><p class="small muted">Only Owners and Admins can see and add these notes.</p>
