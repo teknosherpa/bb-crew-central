@@ -2029,6 +2029,28 @@ BEGIN SELECT RAISE(ABORT, 'status history is immutable'); END;`);
         CREATE INDEX IF NOT EXISTS idx_game_scores ON game_scores(game, user_id, score);`);
       db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (32, ?)').run(now);
     }
+    if (!db.prepare('SELECT 1 FROM schema_migrations WHERE version = 33').get()) {
+      // Windshield washer fluid is checked on every pre-trip, not weekly (Kris, 2026-12-22). New checklist version for each pre-trip list.
+      const WASHER = /washer/i;
+      for (const c of db.prepare("SELECT * FROM inspection_checklists WHERE kind = 'pre'").all()) {
+        const row = db.prepare('SELECT items_json FROM inspection_checklist_versions WHERE checklist_id = ? AND version = ?').get(c.id, c.current_version);
+        if (!row) continue;
+        const items = JSON.parse(row.items_json);
+        let next;
+        const have = items.find((it) => WASHER.test(it.name));
+        if (have) {
+          if (!have.weekly) continue;
+          next = items.map((it) => (WASHER.test(it.name) ? { ...it, weekly: false } : it));
+        } else {
+          let at = items.findIndex((it) => /wiper/i.test(it.name));
+          if (at < 0) at = items.findIndex((it) => /windshield/i.test(it.name));
+          next = items.slice(); next.splice(at < 0 ? next.length : at + 1, 0, { name: 'Windshield washer fluid', critical: false });
+        }
+        db.prepare('INSERT INTO inspection_checklist_versions (checklist_id, version, items_json, change_note, created_at) VALUES (?,?,?,?,?)').run(c.id, c.current_version + 1, JSON.stringify(next), 'Added windshield washer fluid, checked on every pre-trip.', now);
+        db.prepare('UPDATE inspection_checklists SET current_version = ?, updated_at = ? WHERE id = ?').run(c.current_version + 1, now, c.id);
+      }
+      db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (33, ?)').run(now);
+    }
     const insInt = db.prepare('INSERT OR IGNORE INTO integrations (key, updated_at) VALUES (?, ?)');
     INTEGRATION_KEYS.forEach((k) => insInt.run(k, now));
     db.exec('CREATE INDEX IF NOT EXISTS idx_docs_vehicle ON documents(vehicle_id)');
