@@ -17,7 +17,9 @@ const PENDING = ['Submitted', 'Awaiting Information'];
 const TONE = { Submitted: 'important', 'Awaiting Information': 'info', Approved: 'ok', Denied: 'muted', Cancelled: 'muted' };
 const tpill = (s) => pill(s, TONE[s] || '');
 const protectedSet = (settings) => new Set(String(settings().protected_leave_categories || '').split(',').map((x) => x.trim()).filter(Boolean));
-const span = (q) => `${fmtDate(q.start_date)}${q.end_date !== q.start_date ? ` – ${fmtDate(q.end_date)}` : ''}${q.partial ? ` (${ops.fmtTime(q.start_time)}–${ops.fmtTime(q.end_time)})` : ' (all day)'}`;
+const span = (q) => (q.request_type === 'hours' ? `${q.hours} hours on the paycheck for the pay period with ${fmtDate(q.start_date)} (no time off)` : `${fmtDate(q.start_date)}${q.end_date !== q.start_date ? ` – ${fmtDate(q.end_date)}` : ''}${q.partial ? ` (${ops.fmtTime(q.start_time)}–${ops.fmtTime(q.end_time)})` : ' (all day)'}`);
+// Paid categories that can be used as hours on a paycheck without taking days off
+const HOUR_CATEGORIES = ['Vacation', 'Sick leave', 'Personal time', 'Other approved leave'];
 
 function event(db, id, actor, kind, { from = null, to = null, comment = null, priv = 0 } = {}) {
   db.prepare('INSERT INTO timeoff_events (request_id, actor_id, at, kind, from_status, to_status, comment, private) VALUES (?,?,?,?,?,?,?,?)').run(id, actor, nowIso(), kind, from, to, comment, priv ? 1 : 0);
@@ -31,7 +33,7 @@ function load(req, id) {
 // Approved and pending absences overlapping a range, with names only (no reasons) unless the viewer may review.
 function absences(db, from, to, { statuses = ['Approved'], scope = null } = {}) {
   return db.prepare(`SELECT t.*, u.legal_name, u.preferred_name, u.primary_location_id FROM timeoff_requests t JOIN users u ON u.id = t.user_id
-    WHERE t.status IN (${statuses.map(() => '?').join(',')}) AND t.start_date <= ? AND t.end_date >= ? ORDER BY t.start_date`).all(...statuses, to, from)
+    WHERE t.request_type = 'days' AND t.status IN (${statuses.map(() => '?').join(',')}) AND t.start_date <= ? AND t.end_date >= ? ORDER BY t.start_date`).all(...statuses, to, from)
     .filter((t) => scope === null || ops.userLocs(db, t.user_id).some((l) => scope.includes(l)));
 }
 // Jobs a person is assigned to in a range (scheduling conflicts for reviewers).
@@ -94,6 +96,12 @@ r.get('/time-off/new', login, (req, res) => {
     title: 'Request Time Off',
     body: html`<p><a href="/time-off">← Time off</a></p><h1>Request Time Off</h1>
     <form method="post" action="/time-off" class="card stack form-fill" data-autosave="timeoff-new">${csrfField(req)}<input type="hidden" name="client_token" value="${randomToken(18)}">
+      <fieldset class="box"><legend>What are you requesting?</legend>
+        <div class="radio-row"><label class="check"><input type="radio" name="request_type" value="days" required> Days off</label>
+        <label class="check"><input type="radio" name="request_type" value="hours" required> Use hours on my paycheck (no time off)</label></div>
+        <p class="small muted" data-show-field="request_type" data-show-value="hours">Use some of your paid leave hours to add to a paycheck, for example when work is light. You keep working your normal schedule.</p>
+      </fieldset>
+      <div data-show-field="request_type" data-show-value="days" class="stack">
       ${field('Type of leave', html`<select name="category" required>${options(CATEGORIES, null, { blank: 'Choose…' })}</select>`)}
       <div class="grid-2">${field('First day', html`<input type="date" name="start_date" required>`)}${field('Last day', html`<input type="date" name="end_date" required>`, 'Same as the first day for a single day.')}</div>
       <fieldset class="box"><legend>How much of the day?</legend>
@@ -101,7 +109,11 @@ r.get('/time-off/new', login, (req, res) => {
         <label class="check"><input type="radio" name="partial" value="1" required> Part of the day</label></div>
         <div data-show-field="partial" data-show-value="1"><p class="small muted">Enter the times you need off, for example 9:00 AM to 12:00 PM.</p>
         <div class="grid-2">${field('Off from', html`<input type="time" name="start_time" required>`)}${field('Back at', html`<input type="time" name="end_time" required>`)}</div></div>
-      </fieldset>
+      </fieldset></div>
+      <div data-show-field="request_type" data-show-value="hours" class="stack">
+      ${field('Which leave hours to use', html`<select name="category" required>${options(HOUR_CATEGORIES, null, { blank: 'Choose…' })}</select>`)}
+      <div class="grid-2">${field('How many hours', html`<input name="hours" inputmode="decimal" maxlength="6" required placeholder="e.g. 8">`)}${field('Add to the paycheck for the pay period that includes', html`<input type="date" name="pay_date" required value="${pacificToday()}">`)}</div>
+      </div>
       ${field('Comments (optional)', html`<textarea data-rich name="comment" rows="3" maxlength="1000"></textarea>`, 'You do not need to give medical or personal details.')}
       ${prot.size ? html`<p class="small muted">${[...prot].join(', ')} may be protected leave under Washington law. These requests are never turned down because of staffing or short notice.</p>` : ''}
       <button class="btn btn-primary btn-lg" data-once>Submit request</button></form>`,
@@ -114,6 +126,23 @@ r.post('/time-off', login, (req, res, next) => {
   const token = str(b.client_token, 40) || null;
   const dup = token && db.prepare('SELECT id FROM timeoff_requests WHERE client_token = ?').get(token);
   if (dup) return res.redirect(`/time-off/${dup.id}?done=1`);
+  if (String(b.request_type) === 'hours') {
+    // Use leave hours on a paycheck: no days off, so nothing goes on the calendar or blocks scheduling
+    const cat = [].concat(b.category).find((c) => HOUR_CATEGORIES.includes(c));
+    const hrs = ops.num(b.hours, 200); const pay = isYmd(b.pay_date) ? b.pay_date : null;
+    if (!cat || !hrs || hrs <= 0 || !pay) return next(new HttpError(400, 'Choose which leave hours to use, how many hours, and the pay period.'));
+    const now = nowIso();
+    const id = Number(db.prepare(`INSERT INTO timeoff_requests (number, user_id, category, start_date, end_date, partial, hours, comment, protected, client_token, request_type, created_at, updated_at)
+      VALUES (?,?,?,?,?,0,?,?,0,?,'hours',?,?)`).run(svc.nextNumber('timeoff_requests', 'TO-', 5), req.user.id, cat, pay, pay, hrs, str(b.comment, 1000) || null, token, now, now).lastInsertRowid);
+    event(db, id, req.user.id, 'submitted', { to: 'Submitted' });
+    audit.log(req, 'timeoff.submitted', { entityType: 'timeoff_request', entityId: id, after: { category: cat, request_type: 'hours', hours: hrs, pay_period_date: pay } });
+    const reviewers = new Set(); for (const l of ops.userLocs(db, req.user.id)) ops.usersFor(db, 'timeoff.review', l, req.user.id).forEach((x) => reviewers.add(x));
+    if (!reviewers.size) ops.usersFor(db, 'timeoff.review', 0, req.user.id).forEach((x) => reviewers.add(x));
+    svc.notify([...reviewers], { kind: 'timeoff', title: `Leave hours request from ${displayName(req.user)}`, body: `${cat} · ${hrs} hours on the paycheck (no time off)`, link: `/time-off/${id}` });
+    res.flash('ok', 'Request sent. You will be notified of the decision.');
+    return res.redirect(`/time-off/${id}?done=1`);
+  }
+  b.category = [].concat(b.category).find((c) => CATEGORIES.includes(c));
   const category = CATEGORIES.includes(b.category) ? b.category : null;
   const start = isYmd(b.start_date) ? b.start_date : null; const end = isYmd(b.end_date) ? b.end_date : start;
   if (!category || !start || end < start) return next(new HttpError(400, 'Choose the type of leave and valid dates (the last day can’t be before the first).'));
@@ -144,7 +173,7 @@ r.get('/time-off/:id', login, (req, res, next) => {
   const reviewer = canReview(req, q); const own = q.user_id === req.user.id;
   const events = db.prepare('SELECT e.*, u.legal_name, u.preferred_name FROM timeoff_events e LEFT JOIN users u ON u.id = e.actor_id WHERE e.request_id = ? ORDER BY e.id').all(q.id).filter((e) => reviewer || !e.private);
   const overlaps = reviewer ? absences(db, q.start_date, q.end_date, { statuses: ['Approved', 'Submitted', 'Awaiting Information'], scope: ops.scopeOf(db, req.user) }).filter((t) => t.id !== q.id) : [];
-  const jobs = reviewer ? jobsFor(db, q.user_id, q.start_date, q.end_date) : [];
+  const jobs = reviewer && q.request_type !== 'hours' ? jobsFor(db, q.user_id, q.start_date, q.end_date) : [];
   const bal = reviewer ? latestBalances(db, q.user_id) : [];
   const canCancel = own && (PENDING.includes(q.status) || (q.status === 'Approved' && q.start_date > pacificToday()));
   res.page({
@@ -157,7 +186,8 @@ r.get('/time-off/:id', login, (req, res, next) => {
         ${q.decided_at ? html`<dt>Decision</dt><dd>${q.status} · ${fmtDateTime(q.decided_at)}${q.decision_note ? html`<div class="pre">${rich(q.decision_note)}</div>` : ''}</dd>` : ''}</dl>
       ${q.protected && reviewer ? html`<div class="notice warn"><b>This may be protected leave</b> (for example Washington paid sick leave). Do not deny it because of staffing shortages, scheduling conflicts or advance-notice rules. Do not ask for medical details beyond what the law allows.</div>` : ''}
     </article>
-    ${reviewer ? html`<div class="cols"><section class="card"><h2>Scheduling Conflicts</h2>${jobs.length ? html`<ul class="plain">${jobs.map((j) => html`<li><a href="/jobs/${j.id}">${j.number}</a> · ${fmtDate(j.job_date)} · ${j.job_type}</li>`)}</ul>` : empty('Not assigned to any jobs on these dates.')}</section>
+    ${reviewer && q.request_type === 'hours' ? html`<div class="notice info">This is a request to use leave hours on a paycheck. No days off are involved, so it doesn't affect the schedule. Check the employee's balance with payroll before approving.</div>${bal.length ? html`<section class="card"><h2>Leave Balances (Manual)</h2>${balanceTable(bal)}</section>` : ''}` : ''}
+    ${reviewer && q.request_type !== 'hours' ? html`<div class="cols"><section class="card"><h2>Scheduling Conflicts</h2>${jobs.length ? html`<ul class="plain">${jobs.map((j) => html`<li><a href="/jobs/${j.id}">${j.number}</a> · ${fmtDate(j.job_date)} · ${j.job_type}</li>`)}</ul>` : empty('Not assigned to any jobs on these dates.')}</section>
       <section class="card"><h2>Others Off on These Dates</h2>${overlaps.length ? html`<ul class="plain">${overlaps.map((t) => html`<li>${displayName(t)} · ${span(t)} ${tpill(t.status)}</li>`)}</ul>` : empty('Nobody else.')}</section></div>
       ${bal.length ? html`<section class="card"><h2>Leave Balances (Manual)</h2>${balanceTable(bal)}</section>` : ''}` : ''}
     ${reviewer && PENDING.includes(q.status) ? html`<section class="card"><h2>Decision</h2>

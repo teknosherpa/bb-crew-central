@@ -14,7 +14,7 @@ function range(f, col) { const w = []; const p = []; if (f.from) { w.push(`${col
 function dateRange(f, col) { const w = []; const p = []; if (f.from) { w.push(`${col} >= ?`); p.push(f.from); } if (f.to) { w.push(`${col} <= ?`); p.push(f.to); } return { w, p }; }
 const money = (c) => (c === null || c === undefined ? '' : `$${(c / 100).toFixed(2)}`);
 const ROLE = { lead: 'Crew lead', driver: 'Driver', crew: 'Crew member' };
-const span = (q) => `${fmtDate(q.start_date)}${q.end_date !== q.start_date ? ` – ${fmtDate(q.end_date)}` : ''}${q.partial ? ` (${q.start_time}–${q.end_time})` : ''}`;
+const span = (q) => (q.request_type === 'hours' ? `Hours on paycheck, pay period with ${fmtDate(q.start_date)} (no time off)` : `${fmtDate(q.start_date)}${q.end_date !== q.start_date ? ` – ${fmtDate(q.end_date)}` : ''}${q.partial ? ` (${q.start_time}–${q.end_time})` : ''}`);
 // Employees a reviewer may see.
 const empOk = (db, user) => { const s = ops.scopeOf(db, user); return (uid) => s === null || ops.userLocs(db, uid).some((l) => s.includes(l)); };
 const locOk = (db, user) => { const s = ops.scopeOf(db, user); return (lid) => ops.inLocs(s, lid); };
@@ -72,7 +72,7 @@ const REPORTS = [
       const rows = db.prepare("SELECT t.*, u.legal_name, u.preferred_name, u.employee_number FROM timeoff_requests t JOIN users u ON u.id = t.user_id WHERE t.status = 'Approved' AND t.start_date <= ? AND t.end_date >= ?").all(to, from)
         .filter((t) => ok(t.user_id) && (!f.employee || t.user_id === f.employee) && (!f.location || ops.userLocs(db, t.user_id).includes(f.location)));
       const agg = new Map();
-      for (const t of rows) { const k = `${t.user_id}|${t.category}`; const a = agg.get(k) || { employee: emp(t), category: t.category, requests: 0, days: 0, hours: 0 }; a.requests++; a.days += t.partial ? 0 : days(t, from, to); a.hours += t.hours || 0; agg.set(k, a); }
+      for (const t of rows) { const k = `${t.user_id}|${t.category}`; const a = agg.get(k) || { employee: emp(t), category: t.category, requests: 0, days: 0, hours: 0 }; a.requests++; a.days += t.partial || t.request_type === 'hours' ? 0 : days(t, from, to); a.hours += t.hours || 0; agg.set(k, a); }
       return { columns: [{ key: 'employee', label: 'Employee', w: 1.5 }, { key: 'category', label: 'Type', w: 1 }, { key: 'requests', label: 'Requests', w: 0.5 }, { key: 'days', label: 'Full days', w: 0.5 }, { key: 'hours', label: 'Hours recorded', w: 0.6 }],
         rows: [...agg.values()].sort((a, b) => a.employee.localeCompare(b.employee)), summary: [['Period', `${fmtDate(from)} – ${fmtDate(to)}`]] };
     },

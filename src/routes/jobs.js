@@ -46,7 +46,7 @@ function conflicts(db, j) {
   for (const c of crewOf(db, j.id)) {
     const other = db.prepare(`SELECT j.number FROM jobs j JOIN job_crew c ON c.job_id = j.id AND c.removed_at IS NULL WHERE c.user_id = ? AND j.job_date = ? AND j.id <> ? AND j.status = 'scheduled'`).all(c.user_id, j.job_date, j.id);
     if (other.length) out.push({ level: 'attention', text: `${displayName(c)} is also on ${other.map((x) => x.number).join(', ')} that day` });
-    const off = db.prepare("SELECT status, partial FROM timeoff_requests WHERE user_id = ? AND status IN ('Approved','Submitted','Awaiting Information') AND start_date <= ? AND end_date >= ?").get(c.user_id, j.job_date, j.job_date);
+    const off = db.prepare("SELECT status, partial FROM timeoff_requests WHERE request_type = 'days' AND user_id = ? AND status IN ('Approved','Submitted','Awaiting Information') AND start_date <= ? AND end_date >= ?").get(c.user_id, j.job_date, j.job_date);
     if (off) out.push({ level: off.status === 'Approved' ? 'critical' : 'attention', text: `${displayName(c)} has ${off.status === 'Approved' ? 'approved' : 'requested'} time off that day${off.partial ? ' (part day)' : ''}` });
     const st = db.prepare('SELECT status FROM users WHERE id = ?').get(c.user_id).status;
     if (st !== 'active') out.push({ level: 'critical', text: `${displayName(c)} is not an active employee` });

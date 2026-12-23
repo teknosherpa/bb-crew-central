@@ -2051,6 +2051,14 @@ BEGIN SELECT RAISE(ABORT, 'status history is immutable'); END;`);
       }
       db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (33, ?)').run(now);
     }
+    if (!db.prepare('SELECT 1 FROM schema_migrations WHERE version = 34').get()) {
+      // Time-off requests can be "days off" or "use hours on my paycheck" with no days off (Kris, 2026-12-22).
+      db.exec(`ALTER TABLE timeoff_requests ADD COLUMN request_type TEXT NOT NULL DEFAULT 'days';
+        DROP TRIGGER IF EXISTS timeoff_core_no_update;
+        CREATE TRIGGER timeoff_core_no_update BEFORE UPDATE OF user_id, category, start_date, end_date, partial, start_time, end_time, hours, created_at, request_type ON timeoff_requests
+          BEGIN SELECT RAISE(ABORT, 'time-off requests are preserved as submitted'); END;`);
+      db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (34, ?)').run(now);
+    }
     const insInt = db.prepare('INSERT OR IGNORE INTO integrations (key, updated_at) VALUES (?, ?)');
     INTEGRATION_KEYS.forEach((k) => insInt.run(k, now));
     db.exec('CREATE INDEX IF NOT EXISTS idx_docs_vehicle ON documents(vehicle_id)');

@@ -28,3 +28,26 @@ test('time off: choose all day or part of the day with times', async () => {
   r = await crew.post('/time-off', { client_token: tokenOf((await crew.get('/time-off/new')).text), category: 'Vacation', start_date: '2027-02-04', end_date: '2027-02-04', partial: '1', start_time: '13:00', end_time: '12:00' });
   assert.equal(r.status, 400);
 });
+
+test('time off: use leave hours on a paycheck without taking days off', async () => {
+  const crew = await as(t.base, 'crew'); const admin = await as(t.base, 'admin');
+  const form = (await crew.get('/time-off/new')).text;
+  assert.match(form, /name="request_type" value="hours"/); assert.match(form, /Use hours on my paycheck/);
+  const tok = tokenOf(form);
+  assert.equal((await crew.post('/time-off', { client_token: tok, request_type: 'hours', category: 'Sick leave', hours: '0', pay_date: '2026-12-26' })).status, 400);
+  const r = await crew.post('/time-off', { client_token: tokenOf((await crew.get('/time-off/new')).text), request_type: 'hours', category: 'Sick leave', hours: '12', pay_date: '2026-12-26', comment: 'TEST light week' });
+  assert.equal(r.status, 302);
+  const q = t.db.prepare("SELECT * FROM timeoff_requests WHERE request_type = 'hours'").get();
+  assert.equal(q.category, 'Sick leave'); assert.equal(q.hours, 12); assert.equal(q.partial, 0); assert.equal(q.protected, 0);
+  const page = (await crew.get(`/time-off/${q.id}`)).text;
+  assert.match(page, /12 hours on the paycheck/); assert.match(page, /no time off/);
+  // Not on the who's-off calendar, even once approved
+  const rev = (await admin.get(`/time-off/${q.id}`)).text;
+  assert.match(rev, /doesn&#39;t affect the schedule|doesn't affect the schedule/);
+  await admin.post(`/time-off/${q.id}/decide`, { action: 'approve', note: '' });
+  assert.equal(t.db.prepare('SELECT status FROM timeoff_requests WHERE id = ?').get(q.id).status, 'Approved');
+  const cal = (await admin.get('/admin/time-off?month=2026-12')).text;
+  assert.doesNotMatch(cal, new RegExp(`href="/time-off/${q.id}"`));
+  // Unpaid time can't be used as paycheck hours
+  assert.equal((await crew.post('/time-off', { client_token: tokenOf((await crew.get('/time-off/new')).text), request_type: 'hours', category: 'Unpaid time off', hours: '4', pay_date: '2026-12-26' })).status, 400);
+});

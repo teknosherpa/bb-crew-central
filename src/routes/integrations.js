@@ -409,7 +409,7 @@ function buildIcs(db, user, includeTimeoff, base) {
       `STATUS:${j.status === 'cancelled' ? 'CANCELLED' : 'CONFIRMED'}`, 'TRANSP:OPAQUE', 'END:VEVENT');
   }
   if (includeTimeoff) {
-    const off = db.prepare("SELECT id, number, category, start_date, end_date, updated_at FROM timeoff_requests WHERE user_id = ? AND status = 'Approved' AND end_date >= ? AND start_date <= ?").all(user.id, from, to);
+    const off = db.prepare("SELECT id, number, category, start_date, end_date, updated_at FROM timeoff_requests WHERE request_type = 'days' AND user_id = ? AND status = 'Approved' AND end_date >= ? AND start_date <= ?").all(user.id, from, to);
     for (const t of off) L.push('BEGIN:VEVENT', `UID:timeoff-${t.id}@crew-central`, `DTSTAMP:${stamp}`, `LAST-MODIFIED:${icsTime(t.updated_at)}`, `DTSTART;VALUE=DATE:${t.start_date.replace(/-/g, '')}`, `DTEND;VALUE=DATE:${ops.addDays(t.end_date, 1).replace(/-/g, '')}`,
       `SUMMARY:${icsEsc(`Time off (${t.category})`)}`, `DESCRIPTION:${icsEsc(`${t.number}, approved in Crew Central.`)}`, 'TRANSP:TRANSPARENT', 'END:VEVENT');
   }
