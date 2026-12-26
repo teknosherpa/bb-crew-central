@@ -387,7 +387,7 @@ r.post('/admin/employees/:id/edit', perm('employees.manage'), (req, res, next) =
   if (beforeD !== afterD) { d.before.extra_departments = beforeD; d.after.extra_departments = afterD; d.changed = true; }
   if (d.changed) audit.log(req, 'employee.updated', { entityType: 'user', entityId: t.id, before: d.before, after: d.after, reason: str(req.body.reason, 300) || null });
   savePhoto(req, t.id);
-  if (d.before.email !== undefined) req.app.locals.auth.revokeAllForUser(t.id);
+  if (d.before.email !== undefined) { req.app.locals.auth.revokeAllForUser(t.id); req.app.locals.auth.forgetDevices(t.id); }
   res.flash('ok', d.changed ? 'Profile updated. The change is recorded in the audit log.' : 'No changes.');
   res.redirect(`/admin/employees/${t.id}`);
 });
@@ -410,7 +410,7 @@ r.post('/admin/employees/:id/status', perm('employees.manage'), (req, res, next)
       .run(to, to === 'deactivated' ? (sep || pacificToday()) : to === 'invited' ? null : t.separation_date, now, t.id);
     db.prepare('INSERT INTO employee_status_history (user_id, from_status, to_status, reason, changed_by, changed_at) VALUES (?,?,?,?,?,?)').run(t.id, t.status, to, reason, req.user.id, now);
   })();
-  if (to !== 'active') auth.revokeAllForUser(t.id);
+  if (to !== 'active') { auth.revokeAllForUser(t.id); auth.forgetDevices(t.id); }
   audit.log(req, to === 'deactivated' ? 'employee.deactivated' : to === 'suspended' ? 'employee.suspended' : 'employee.reactivated',
     { entityType: 'user', entityId: t.id, before: { status: t.status }, after: { status: to, separation_date: to === 'deactivated' ? (sep || pacificToday()) : null }, reason });
   if (to === 'invited') {
@@ -457,7 +457,7 @@ r.post('/admin/employees/:id/invite', perm('employees.manage'), (req, res, next)
 // instead, so their history survives. The deletion itself is recorded in the audit log.
 const deletableInvite = (t) => t.status === 'invited' && !t.password_hash && !t.last_login_at;
 // Rows created automatically for a new invitation that go with it.
-const INVITE_ROWS = ['sessions', 'auth_tokens', 'user_locations', 'user_departments', 'employee_status_history', 'role_history', 'notifications', 'email_outbox', 'announcement_recipients', 'calendar_feeds', 'company_calendar_feeds'];
+const INVITE_ROWS = ['sessions', 'trusted_devices', 'auth_tokens', 'user_locations', 'user_departments', 'employee_status_history', 'role_history', 'notifications', 'email_outbox', 'announcement_recipients', 'calendar_feeds', 'company_calendar_feeds'];
 r.post('/admin/employees/:id/delete-invitation', perm('employees.manage'), (req, res, next) => {
   const { db, audit } = req.app.locals;
   if (!req.user.isOwner) return next(new HttpError(403, 'Only an Owner can delete an invitation.'));
@@ -507,6 +507,7 @@ r.post('/admin/employees/:id/reset-mfa', perm('employees.manage'), (req, res, ne
   if (u.id === req.user.id) return next(new HttpError(400, 'Another Owner must reset your own two-step sign-in.'));
   db.prepare('UPDATE users SET mfa_enabled = 0, mfa_secret = NULL WHERE id = ?').run(u.id);
   db.prepare('DELETE FROM sessions WHERE user_id = ?').run(u.id);
+  db.prepare('DELETE FROM trusted_devices WHERE user_id = ?').run(u.id);
   audit.log(req, 'auth.mfa_reset', { entityType: 'user', entityId: u.id, reason: str(req.body.reason, 300) || 'Lost or replaced phone' });
   res.flash('ok', 'Two-step sign-in was reset. They will be asked to set it up again when they sign in.');
   res.redirect(`/admin/employees/${u.id}`);
@@ -538,6 +539,7 @@ r.post('/admin/employees/:id/signout', perm('employees.manage'), (req, res, next
   const { audit, auth } = req.app.locals;
   let t; try { t = loadTarget(req, req.params.id); assertCanManage(req, t); } catch (e) { return next(e); }
   auth.revokeAllForUser(t.id);
+  auth.forgetDevices(t.id);
   audit.log(req, 'auth.sessions_revoked', { entityType: 'user', entityId: t.id });
   res.flash('ok', 'Signed out of all devices.');
   res.redirect(`/admin/employees/${t.id}`);

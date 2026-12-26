@@ -5,7 +5,7 @@ const { empNo } = require('../util');
 const { csrfField, options, field, priorityPill, statusPill, empty, avatar, pill } = require('../ui');
 const { icon } = require('../layout');
 const { PRIORITY_RANK } = require('../services');
-const { newTotpSecret, verifyTotp } = require('../auth');
+const { newTotpSecret, verifyTotp, TRUST_DAYS } = require('../auth');
 
 const r = express.Router();
 const login = (req, res, next) => req.app.locals.auth.requireLogin(req, res, next);
@@ -247,9 +247,17 @@ const CORRECTABLE = [
   ['job_title', 'Job title'], ['hire_date', 'Hire date'], ['other', 'Something else'],
 ];
 
+// A plain name for a remembered device, such as "Chrome on Windows"
+function deviceName(ua) {
+  const s = String(ua || '');
+  const app = /Edg\//.test(s) ? 'Edge' : /OPR\//.test(s) ? 'Opera' : /Firefox\/|FxiOS/.test(s) ? 'Firefox' : /Chrome\/|CriOS/.test(s) ? 'Chrome' : /Safari\//.test(s) ? 'Safari' : 'Browser';
+  const os = /iPhone/.test(s) ? 'iPhone' : /iPad/.test(s) ? 'iPad' : /Android/.test(s) ? 'Android' : /Windows/.test(s) ? 'Windows' : /Mac OS X|Macintosh/.test(s) ? 'Mac' : /Linux/.test(s) ? 'Linux' : 'unknown device';
+  return `${app} on ${os}`;
+}
 r.get('/profile', login, (req, res) => {
   const { db } = req.app.locals;
   const u = req.user;
+  const devices = u.mfa_enabled ? req.app.locals.auth.rememberedDevices(u) : [];
   const loc = db.prepare('SELECT name FROM locations WHERE id = ?').get(u.primary_location_id);
   const dept = db.prepare('SELECT name FROM departments WHERE id = ?').get(u.primary_department_id);
   const extraLocs = db.prepare('SELECT l.name FROM user_locations ul JOIN locations l ON l.id = ul.location_id WHERE ul.user_id = ?').all(u.id).map((x) => x.name);
@@ -341,6 +349,9 @@ ${(() => { const D = require('./discipline'); const recs = D.myRecords(req.app.l
   <h3 id="two-step">Two-Step Sign-In</h3>
   ${!u.mfa_enabled && ['owner', 'admin'].includes(u.role.key) ? html`<p class="flash flash-info">Required for Owners and Admins. You'll need an authenticator app on your phone, such as Google Authenticator or Microsoft Authenticator (free in the App Store or Google Play). Then tap “Set up two-step sign-in”, scan the code and type the 6 digits it shows.</p>` : ''}
   ${u.mfa_enabled ? html`<p>${statusPill('active')} Two-step sign-in is on.</p>
+    ${devices.length ? html`<p class="small"><b>Remembered devices.</b> These don't ask for a code until the date shown. The password is still required.</p>
+      <ul class="plain small">${devices.map((d) => html`<li>${deviceName(d.user_agent)} · last sign-in ${fmtDateTime(d.last_used_at)} · code needed again ${fmtDateTime(d.expires_at)}</li>`)}</ul>
+      <form method="post" action="/profile/mfa/forget-devices">${csrfField(req)}<button class="btn btn-sm">Forget all remembered devices</button></form>` : html`<p class="small muted">No remembered devices. When you enter a code, you can have that device remembered for ${TRUST_DAYS} days.</p>`}
     ${['owner', 'admin'].includes(u.role.key) && !u.is_demo ? html`<p class="small muted">Required for Owners and Admins. If you get a new phone, ask another Owner to reset your two-step sign-in from your employee record.</p>` : html`<form method="post" action="/profile/mfa/disable" class="stack">${csrfField(req)}${field('Enter a current code to turn it off', html`<input name="code" inputmode="numeric" required>`)}<button class="btn">Turn off</button></form>`}`
     : u.mfa_secret ? html`<p class="small">Scan this with an authenticator app (Google Authenticator, Microsoft Authenticator, 1Password…), then enter the 6-digit code.</p>
       <img src="/profile/mfa/qr.svg" alt="QR code for authenticator app" class="qr">
@@ -463,6 +474,7 @@ r.post('/profile/password', login, (req, res) => {
   if (problem) { res.flash('error', problem); return res.redirect('/profile'); }
   db.prepare('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?').run(auth.hashPassword(req.body.password), nowIso(), req.user.id);
   auth.revokeAllForUser(req.user.id);
+  auth.forgetDevices(req.user.id);
   auth.createSession(res, req, req.user.id, false);
   audit.log(req, 'auth.password_changed', { entityType: 'user', entityId: req.user.id });
   res.flash('ok', 'Password changed. Other devices have been signed out.');
@@ -481,11 +493,19 @@ r.post('/profile/mfa/enable', login, (req, res) => {
   res.flash('ok', 'Two-step sign-in is on.');
   res.redirect('/profile');
 });
+r.post('/profile/mfa/forget-devices', login, (req, res) => {
+  const { auth, audit } = req.app.locals;
+  auth.forgetDevices(req.user.id);
+  audit.log(req, 'auth.devices_forgotten', { entityType: 'user', entityId: req.user.id });
+  res.flash('ok', 'Done. Every device will ask for a code the next time you sign in.');
+  res.redirect('/profile#two-step');
+});
 r.post('/profile/mfa/disable', login, (req, res) => {
   const { db, audit } = req.app.locals;
   if (['owner', 'admin'].includes(req.user.role.key) && !req.user.is_demo && req.app.locals.settings().require_mfa_admins !== '0') { res.flash('error', 'Two-step sign-in is required for Owners and Admins, so it cannot be turned off.'); return res.redirect('/profile'); }
   if (!verifyTotp(req.user.mfa_secret, req.body.code)) { res.flash('error', 'That code did not match.'); return res.redirect('/profile'); }
   db.prepare('UPDATE users SET mfa_enabled = 0, mfa_secret = NULL WHERE id = ?').run(req.user.id);
+  req.app.locals.auth.forgetDevices(req.user.id);
   audit.log(req, 'auth.mfa_disabled', { entityType: 'user', entityId: req.user.id });
   res.flash('ok', 'Two-step sign-in is off.');
   res.redirect('/profile');

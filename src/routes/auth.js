@@ -3,7 +3,7 @@ const express = require('express');
 const QRCode = require('qrcode');
 const { html, raw, str, isEmail, nowIso, HttpError, displayName } = require('../util');
 const { field } = require('../ui');
-const { verifyTotp, MIN_PASSWORD } = require('../auth');
+const { verifyTotp, MIN_PASSWORD, TRUST_DAYS } = require('../auth');
 
 const r = express.Router();
 
@@ -83,9 +83,11 @@ r.post('/login', (req, res) => {
   }
   const u = result.user;
   db.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').run(nowIso(), u.id);
-  auth.createSession(res, req, u.id, !!u.mfa_enabled);
-  if (u.mfa_enabled) return res.redirect(`/login/mfa?next=${encodeURIComponent(safeNext(req.body.next))}`);
-  audit.log({ user: auth.loadUser(u.id), ip: req.ip }, 'auth.signed_in', { entityType: 'user', entityId: u.id });
+  const remembered = !!u.mfa_enabled && auth.isRememberedDevice(req, u);
+  const needsCode = !!u.mfa_enabled && !remembered;
+  auth.createSession(res, req, u.id, needsCode);
+  if (needsCode) return res.redirect(`/login/mfa?next=${encodeURIComponent(safeNext(req.body.next))}`);
+  audit.log({ user: auth.loadUser(u.id), ip: req.ip }, 'auth.signed_in', { entityType: 'user', entityId: u.id, ...(remembered ? { after: { mfa: 'remembered device' } } : {}) });
   res.redirect(safeNext(req.body.next));
 });
 
@@ -97,6 +99,7 @@ r.get('/login/mfa', (req, res) => {
       <input type="hidden" name="_csrf" value="${req.session.csrf}">
       <input type="hidden" name="next" value="${safeNext(req.query.next)}">
       ${field('Code', html`<input name="code" inputmode="numeric" pattern="[0-9 ]{6,7}" required autocomplete="one-time-code" autofocus>`)}
+      <label class="check"><input type="checkbox" name="remember" value="1" checked> <span>Remember this device for ${TRUST_DAYS} days. Uncheck this on a shared or public computer.</span></label>
       <button class="btn btn-primary btn-lg" type="submit">Verify</button>
     </form>`);
 });
@@ -109,7 +112,9 @@ r.post('/login/mfa', (req, res) => {
     return res.redirect('/login/mfa');
   }
   auth.completeMfa(req.session.id);
-  audit.log({ user: u, ip: req.ip }, 'auth.signed_in', { entityType: 'user', entityId: u.id, after: { mfa: true } });
+  const remember = req.body.remember === '1';
+  if (remember) auth.rememberDevice(res, req, u);
+  audit.log({ user: u, ip: req.ip }, 'auth.signed_in', { entityType: 'user', entityId: u.id, after: { mfa: true, device_remembered: remember } });
   res.redirect(safeNext(req.body.next));
 });
 
@@ -160,6 +165,7 @@ function tokenSubmit(kind) {
       }
     })();
     auth.revokeAllForUser(u.id);
+    auth.forgetDevices(u.id);
     const loaded = auth.loadUser(u.id);
     audit.log({ user: loaded, ip: req.ip }, kind === 'invite' ? 'auth.invitation_accepted' : 'auth.password_reset_completed', { entityType: 'user', entityId: u.id });
     auth.createSession(res, req, u.id, !!u.mfa_enabled);

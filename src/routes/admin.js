@@ -641,7 +641,7 @@ r.post('/admin/retention', perm('retention.manage'), (req, res, next) => {
 });
 
 // Full data portability export (Owner): DB snapshot + uploads + JSON/CSV of every table, secrets stripped.
-const SECRET_COLUMNS = { users: ['password_hash', 'mfa_secret'], sessions: '*', auth_tokens: '*', login_attempts: '*' };
+const SECRET_COLUMNS = { users: ['password_hash', 'mfa_secret'], sessions: '*', trusted_devices: '*', auth_tokens: '*', login_attempts: '*' };
 r.post('/admin/data-export', perm('data.export'), async (req, res, next) => {
   const { db, audit, dataDir, uploadDir, svc } = req.app.locals;
   if (!req.user.isOwner) return next(new HttpError(403, 'Owner only.'));
@@ -652,7 +652,7 @@ r.post('/admin/data-export', perm('data.export'), async (req, res, next) => {
     // Strip secrets from the snapshot copy itself
     const Database = require('better-sqlite3');
     const snap = new Database(tmp);
-    snap.exec("UPDATE users SET password_hash = NULL, mfa_secret = NULL; DELETE FROM sessions; DELETE FROM auth_tokens; DELETE FROM login_attempts;");
+    snap.exec("UPDATE users SET password_hash = NULL, mfa_secret = NULL; DELETE FROM sessions; DELETE FROM trusted_devices; DELETE FROM auth_tokens; DELETE FROM login_attempts;");
     snap.exec('VACUUM');
     snap.close();
   } catch (e) { return next(e); }

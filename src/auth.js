@@ -9,6 +9,7 @@ const IDLE_HOURS = 12;
 const MAX_FAILS = 5;
 const LOCK_MINUTES = 15;
 const MIN_PASSWORD = 10;
+const TRUST_DAYS = 90; // how long a browser is remembered after a two-step code
 
 function makeAuth(db) {
   const q = {
@@ -27,6 +28,13 @@ function makeAuth(db) {
     insToken: db.prepare('INSERT INTO auth_tokens (token_hash, user_id, kind, created_by, created_at, expires_at) VALUES (?,?,?,?,?,?)'),
     token: db.prepare('SELECT * FROM auth_tokens WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?'),
     useToken: db.prepare('UPDATE auth_tokens SET used_at = ? WHERE token_hash = ?'),
+    insDevice: db.prepare('INSERT INTO trusted_devices (token_hash, user_id, secret_hash, user_agent, created_at, last_used_at, expires_at) VALUES (?,?,?,?,?,?,?)'),
+    device: db.prepare('SELECT * FROM trusted_devices WHERE token_hash = ? AND user_id = ? AND secret_hash = ? AND expires_at > ?'),
+    touchDevice: db.prepare('UPDATE trusted_devices SET last_used_at = ? WHERE id = ?'),
+    dropDevice: db.prepare('DELETE FROM trusted_devices WHERE token_hash = ?'),
+    dropExpiredDevices: db.prepare('DELETE FROM trusted_devices WHERE expires_at <= ?'),
+    dropDevices: db.prepare('DELETE FROM trusted_devices WHERE user_id = ?'),
+    devices: db.prepare('SELECT * FROM trusted_devices WHERE user_id = ? AND secret_hash = ? AND expires_at > ? ORDER BY last_used_at DESC'),
     voidTokens: db.prepare('UPDATE auth_tokens SET used_at = ? WHERE user_id = ? AND kind = ? AND used_at IS NULL'),
   };
 
@@ -53,6 +61,27 @@ function makeAuth(db) {
   function destroySession(req, res) {
     if (req.session) q.revoke.run(nowIso(), req.session.id);
     res.clearCookie(SESSION_COOKIE, { path: '/' });
+  }
+
+  // Remembered devices: skip the two-step code (never the password) for TRUST_DAYS after a code was entered in this browser.
+  // One cookie per person, so people sharing a computer each keep their own.
+  const deviceCookie = (userId) => `cc_device_${userId}`;
+  function rememberDevice(res, req, user) {
+    const old = req.cookies && req.cookies[deviceCookie(user.id)];
+    if (old) q.dropDevice.run(sha256(old));
+    const token = randomToken(); const now = new Date();
+    q.dropExpiredDevices.run(now.toISOString());
+    const expires = new Date(now.getTime() + TRUST_DAYS * 864e5);
+    q.insDevice.run(sha256(token), user.id, sha256(user.mfa_secret), String(req.get('user-agent') || '').slice(0, 300), now.toISOString(), now.toISOString(), expires.toISOString());
+    res.cookie(deviceCookie(user.id), token, { httpOnly: true, sameSite: 'lax', secure: req.secure, expires, path: '/' });
+  }
+  function isRememberedDevice(req, user) {
+    const token = req.cookies && req.cookies[deviceCookie(user.id)];
+    if (!token || !user.mfa_secret) return false;
+    const d = q.device.get(sha256(token), user.id, sha256(user.mfa_secret), nowIso());
+    if (!d) return false;
+    q.touchDevice.run(nowIso(), d.id);
+    return true;
   }
 
   // Middleware: attach req.user / req.session if a valid session cookie exists
@@ -151,6 +180,9 @@ function makeAuth(db) {
     loadUser, createSession, destroySession, sessionMiddleware, checkLogin, hashPassword, passwordProblem,
     issueToken, peekToken, consumeToken, requireLogin, requirePerm, can, csrfCheck, sameOrigin,
     revokeAllForUser: (userId) => q.revokeUser.run(nowIso(), userId),
+    rememberDevice, isRememberedDevice,
+    rememberedDevices: (user) => (user.mfa_secret ? q.devices.all(user.id, sha256(user.mfa_secret), nowIso()) : []),
+    forgetDevices: (userId) => q.dropDevices.run(userId),
     completeMfa: (sessionId) => q.clearMfa.run(sessionId),
   };
 }
@@ -191,4 +223,4 @@ function verifyTotp(secret, code) {
 }
 const newTotpSecret = () => base32Encode(crypto.randomBytes(20));
 
-module.exports = { makeAuth, totp, verifyTotp, newTotpSecret, MIN_PASSWORD };
+module.exports = { makeAuth, totp, verifyTotp, newTotpSecret, MIN_PASSWORD, TRUST_DAYS };

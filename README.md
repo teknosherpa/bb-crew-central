@@ -25,7 +25,7 @@ The full master specification is in [`docs/SPEC.md`](docs/SPEC.md). Build status
 |---|---|
 | App | Node.js 22 + Express, server-rendered pages (fast on weak phone signal, works without JavaScript) |
 | Database | SQLite in one file in the data folder (`DATA_DIR`), WAL mode. Simple to back up and plenty for a company this size. |
-| Sign-in | Individual accounts, bcrypt passwords, server-side sessions (14-day max, 12-hour idle), lockout after 5 failures, optional authenticator-app two-step sign-in, one-time invitation and reset links |
+| Sign-in | Individual accounts, bcrypt passwords, server-side sessions (14-day max, 12-hour idle), lockout after 5 failures, authenticator-app two-step sign-in (required for Owners and Admins; a device can be remembered for 90 days), one-time invitation and reset links |
 | Permissions | Owner / Administrator / Manager & Crew Lead / Crew Member plus Owner-defined custom levels. **Checked on the server for every page and action.** Administrators can't raise their own access, manage Owners, or hold Owner-only permissions. |
 | Audit trail | Append-only, hash-chained `audit_log`. The database itself rejects edits and deletes, and there's an integrity check in the UI. |
 | Record integrity | Employees are never deleted (deactivated instead, with history). Announcement versions and acknowledgments, inspections, vehicle status history, equipment movements, time-off decisions, job change history, submitted incident reports, scope change history, published course versions, training completions and verifications, messages, and the rewards points ledger are immutable at the database level. Corrections go through documented requests. |

@@ -10,5 +10,6 @@ const u = db.prepare('SELECT id FROM users WHERE lower(email) = ?').get(email);
 if (!u) { console.error('No account with that email.'); process.exit(1); }
 db.prepare('UPDATE users SET mfa_enabled = 0, mfa_secret = NULL WHERE id = ?').run(u.id);
 db.prepare('DELETE FROM sessions WHERE user_id = ?').run(u.id);
+db.prepare('DELETE FROM trusted_devices WHERE user_id = ?').run(u.id);
 require('../src/audit').makeAudit(db).log(null, 'auth.mfa_reset', { entityType: 'user', entityId: u.id, reason: 'Reset from the server console' });
 console.log('Two-step sign-in reset. Sign in with your password and set it up again.');

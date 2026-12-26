@@ -2059,6 +2059,14 @@ BEGIN SELECT RAISE(ABORT, 'status history is immutable'); END;`);
           BEGIN SELECT RAISE(ABORT, 'time-off requests are preserved as submitted'); END;`);
       db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (34, ?)').run(now);
     }
+    if (!db.prepare('SELECT 1 FROM schema_migrations WHERE version = 35').get()) {
+      // Browsers that passed two-step sign-in and are remembered for 90 days (Kris, 2026-12-26). Only hashes are stored;
+      // secret_hash ties the row to the current authenticator setup, so resetting two-step sign-in ends every remembered device.
+      db.exec(`CREATE TABLE IF NOT EXISTS trusted_devices (id INTEGER PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, user_id INTEGER NOT NULL REFERENCES users(id),
+        secret_hash TEXT NOT NULL, user_agent TEXT, created_at TEXT NOT NULL, last_used_at TEXT NOT NULL, expires_at TEXT NOT NULL);
+        CREATE INDEX IF NOT EXISTS idx_trusted_devices_user ON trusted_devices(user_id);`);
+      db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (35, ?)').run(now);
+    }
     const insInt = db.prepare('INSERT OR IGNORE INTO integrations (key, updated_at) VALUES (?, ?)');
     INTEGRATION_KEYS.forEach((k) => insInt.run(k, now));
     db.exec('CREATE INDEX IF NOT EXISTS idx_docs_vehicle ON documents(vehicle_id)');
