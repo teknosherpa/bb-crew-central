@@ -178,6 +178,10 @@ article.announcement { border-left: 6px solid var(--border); }
 /* Notifications */
 .notif-list { list-style: none; padding: 0; margin: 0; } .notif-list li a { display: block; padding: 12px; border-bottom: 1px solid var(--border); text-decoration: none; color: var(--text); }
 .notif-list li.unread a { background: var(--blue-l); } .notif-list li.urgent a { border-left: 4px solid var(--crit); }
+.notif-list .notif-line { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 6px 12px; border-bottom: 1px solid var(--border); cursor: pointer; list-style: none; color: var(--text); font-size: 1rem; }
+details[open] > .notif-line { border-bottom: 0; } details[open] > .notif-line .notif-title { white-space: normal; font-weight: 700; }
+.notif-line::-webkit-details-marker { display: none; } .notif-line .notif-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .notif-line .small { flex: none; }
+.notif-full { padding: 0 12px 10px; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
 
 /* Emergency */
 .emergency-card { border: 2px solid var(--crit); } .emergency-lead { font-size: 1.15rem; font-weight: 700; color: var(--crit); }

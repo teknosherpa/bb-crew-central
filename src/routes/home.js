@@ -180,15 +180,28 @@ ${bdays.length || annivs.length ? html`<section class="card">
 });
 
 // ---------------- Notifications ----------------
+// Unread ones come first in full; read ones shrink to a single line (Kris, 2026-12-27).
+const unreadItem = (n) => html`<li class="unread ${n.priority === 'urgent' ? 'urgent' : ''}">
+  <a href="/notifications/${n.id}"><b>${n.title}</b>${n.body ? html`<div class="small">${n.body}</div>` : ''}<div class="muted small">${fmtDateTime(n.created_at)}</div></a></li>`;
+function readItem(n) {
+  const line = html`<span class="notif-title">${n.title}</span><span class="muted small">${fmtDate(n.created_at)}</span>`;
+  // With no page to open, tapping the line shows the full message again.
+  return html`<li class="read">${n.link && n.link.startsWith('/')
+    ? html`<a class="notif-line" href="/notifications/${n.id}" title="${n.title}">${line}</a>`
+    : html`<details><summary class="notif-line" title="${n.title}">${line}</summary><div class="notif-full small">${n.body ? html`<div>${n.body}</div>` : ''}<div class="muted">${fmtDateTime(n.created_at)}</div></div></details>`}</li>`;
+}
 r.get('/notifications', login, (req, res) => {
   const { db } = req.app.locals;
-  const list = db.prepare('SELECT * FROM notifications WHERE user_id = ? ORDER BY id DESC LIMIT 100').all(req.user.id);
+  const list = db.prepare('SELECT * FROM notifications WHERE user_id = ? ORDER BY (read_at IS NOT NULL), id DESC LIMIT 100').all(req.user.id);
+  res.set('Cache-Control', 'private, no-store'); // going Back must show what was just read
+  const unread = list.filter((n) => !n.read_at); const read = list.filter((n) => n.read_at);
   res.page({
     title: 'Notifications',
     body: html`<div class="page-head"><h1>Notifications</h1>
-      ${list.some((n) => !n.read_at) ? html`<form method="post" action="/notifications/read-all">${csrfField(req)}<button class="btn">Mark all read</button></form>` : ''}</div>
-      <section class="card">${list.length ? html`<ul class="notif-list">${list.map((n) => html`<li class="${n.read_at ? '' : 'unread'} ${n.priority === 'urgent' ? 'urgent' : ''}">
-        <a href="/notifications/${n.id}"><b>${n.title}</b>${n.body ? html`<div class="small">${n.body}</div>` : ''}<div class="muted small">${fmtDateTime(n.created_at)}</div></a></li>`)}</ul>` : empty('No notifications yet.')}</section>`,
+      ${unread.length ? html`<form method="post" action="/notifications/read-all">${csrfField(req)}<button class="btn">Mark all read</button></form>` : ''}</div>
+      ${list.length ? '' : html`<section class="card">${empty('No notifications yet.')}</section>`}
+      ${unread.length ? html`<section class="card"><h2>Unread</h2><ul class="notif-list">${unread.map(unreadItem)}</ul></section>` : ''}
+      ${read.length ? html`<section class="card"><h2>Read</h2><ul class="notif-list">${read.map(readItem)}</ul></section>` : ''}`,
   });
 });
 r.get('/notifications/:id', login, (req, res, next) => {

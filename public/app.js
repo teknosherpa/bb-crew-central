@@ -14,6 +14,8 @@
       setTimeout(function () { once.disabled = true; once.textContent = 'Saving…'; }, 0);
     }
   });
+  // Some browsers bring back a saved copy of the page on Back; the notifications list must be current.
+  window.addEventListener('pageshow', function (e) { if (e.persisted && location.pathname === '/notifications') location.reload(); });
   document.addEventListener('click', function (e) {
     const ex = e.target.closest('[data-expand-all], [data-collapse-all]');
     if (ex) { const open = ex.hasAttribute('data-expand-all'); document.querySelectorAll('details.cat-group').forEach(function (d) { d.open = open; }); return; }
