@@ -587,3 +587,7 @@ a.ck-sq.movable .ck-p { box-shadow: 0 0 0 3px #c9e86b, 0 2px 3px rgba(0, 0, 0, .
 h1.game-h .game-ico { width: 44px; height: 44px; }
 .game-ico .ico { width: 22px; height: 22px; stroke-width: 2.2; }
 [data-show-field][hidden] { display: none !important; }
+
+/* Unfinished pre-trip reminder */
+.pretrip-note .btn-row { margin-top: 10px; } .pretrip-note.nudge { outline: 3px solid var(--crit); outline-offset: 2px; }
+.pretrip-note[hidden], details[data-pretrip-cancel][hidden] { display: none !important; }

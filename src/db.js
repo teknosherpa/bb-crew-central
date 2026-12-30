@@ -2067,6 +2067,14 @@ BEGIN SELECT RAISE(ABORT, 'status history is immutable'); END;`);
         CREATE INDEX IF NOT EXISTS idx_trusted_devices_user ON trusted_devices(user_id);`);
       db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (35, ?)').run(now);
     }
+    if (!db.prepare('SELECT 1 FROM schema_migrations WHERE version = 36').get()) {
+      // Pre-trips that were started and not submitted (Kris, 2026-12-29): one open per person. Submitted ones are removed.
+      db.exec(`CREATE TABLE IF NOT EXISTS pretrip_drafts (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), vehicle_id INTEGER NOT NULL REFERENCES vehicles(id),
+        checklist_version_id INTEGER NOT NULL REFERENCES inspection_checklist_versions(id), answers_json TEXT NOT NULL, rev INTEGER NOT NULL DEFAULT 1,
+        status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','cancelled','not_finished')), cancel_reason TEXT, started_at TEXT NOT NULL, updated_at TEXT NOT NULL, closed_at TEXT);
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_pretrip_open ON pretrip_drafts(user_id) WHERE status = 'open';`);
+      db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (36, ?)').run(now);
+    }
     const insInt = db.prepare('INSERT OR IGNORE INTO integrations (key, updated_at) VALUES (?, ?)');
     INTEGRATION_KEYS.forEach((k) => insInt.run(k, now));
     db.exec('CREATE INDEX IF NOT EXISTS idx_docs_vehicle ON documents(vehicle_id)');

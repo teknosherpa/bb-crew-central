@@ -111,6 +111,7 @@ function createApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..'
     res.flash('error', 'Owners and Admins must turn on two-step sign-in before using Crew Central. It takes about two minutes: follow the steps under Two-Step Sign-In below.');
     res.redirect('/profile#two-step');
   });
+  app.use(require('./pretrip').guard); // a pre-trip that was started has to be finished first
   app.use(require('./routes/auth'));
   app.use(require('./routes/files'));
   app.use(require('./routes/home'));

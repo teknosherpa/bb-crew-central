@@ -5,6 +5,7 @@ const { rich, html, str, nowIso, fmtDate, fmtDateTime, isYmd, pacificToday, disp
 const { empNo } = require('../util');
 const { csrfField, options, field, empty, pill, seesArchived } = require('../ui');
 const { STATUS, intOr } = require('../fleet');
+const pretrip = require('../pretrip');
 
 const r = express.Router();
 const login = (req, res, next) => req.app.locals.auth.requireLogin(req, res, next);
@@ -55,6 +56,8 @@ r.get('/inspections/new', login, (req, res) => {
   const { db, fleet } = req.app.locals;
   const kind = KIND[req.query.kind] ? req.query.kind : 'pre';
   const v = req.query.vehicle && fleet.get(req.query.vehicle);
+  const draft = pretrip.openFor(db, req.user.id);
+  if (draft && (!v || v.id !== draft.vehicle_id || kind !== 'pre')) return res.redirect(pretrip.formUrl(draft.vehicle_id));
   if (!v || v.status === 'retired') {
     const vs = db.prepare("SELECT v.*, l.name location_name FROM vehicles v LEFT JOIN locations l ON l.id = v.location_id WHERE v.status <> 'retired' ORDER BY (v.location_id = ?) DESC, v.unit_number").all(req.user.primary_location_id || 0);
     return res.page({
@@ -68,10 +71,23 @@ r.get('/inspections/new', login, (req, res) => {
   const name = `insp-${v.id}-${kind}-v${version.id}`;
   const done = kind === 'pre' ? weeklyDone(db, v.id, items.filter((it) => it.weekly).map((it) => it.name)) : new Map();
   const prior = (it) => it.weekly && done.get(it.name.toLowerCase());
+  let saved = null;
+  if (draft) {
+    const oldItems = JSON.parse(db.prepare('SELECT items_json FROM inspection_checklist_versions WHERE id = ?').get(draft.checklist_version_id).items_json);
+    saved = JSON.parse(draft.answers_json);
+    if (draft.checklist_version_id !== version.id) saved = pretrip.remap(saved, oldItems, items);
+  }
+  res.set('Cache-Control', 'private, no-store'); // going Back after submitting must not show the old answers
+  // Post-trips keep an unfinished copy on the device only; pre-trips are saved once started and must be finished.
+  const keep = kind === 'pre'
+    ? html`autocomplete="off" data-pretrip="${v.id}" data-version="${version.id}" data-allow="${pretrip.ALLOWED.join(',')}" ${draft ? html`data-draft="${draft.id}" data-rev="${draft.rev}" data-answers="${JSON.stringify(saved)}"` : ''}`
+    : html`data-autosave="${name}"`;
   res.page({
     title: `${KIND[kind]}: Unit ${v.unit_number}`,
     body: html`<p><a href="/fleet/${v.id}">← Unit ${v.unit_number}</a></p>${require('./fleet').banner(v)}
-    <form method="post" enctype="multipart/form-data" action="/inspections" class="card stack form-fill" data-autosave="${name}">${csrfField(req)}
+    ${kind === 'pre' ? html`<div class="notice warn pretrip-note" data-pretrip-note role="status" ${draft ? '' : 'hidden'}><b>Finish this pre-trip.</b> ${draft ? `You started it ${pretrip.startedText(draft)}. ` : ''}Once a pre-trip is started, it has to be submitted before you can use other pages. Your answers are saved as you go; add photos last.
+      <div class="btn-row"><button type="button" class="btn btn-sm" data-pretrip-next>Show what's left</button><a class="btn btn-sm" href="/contact-management">Call management</a><a class="btn btn-sm" href="/emergency">Emergency</a></div></div>` : ''}
+    <form method="post" enctype="multipart/form-data" action="/inspections" class="card stack form-fill" ${keep}>${csrfField(req)}
       <input type="hidden" name="vehicle_id" value="${v.id}"><input type="hidden" name="kind" value="${kind}"><input type="hidden" name="checklist_version_id" value="${version.id}"><input type="hidden" name="client_token" value="${randomToken(18)}">
       <div class="muted small">${displayName(req.user)} · ${fmtDate(pacificToday())}</div><h1>${KIND[kind]} Inspection: Unit ${v.unit_number}</h1>
       ${field(kind === 'pre' ? 'Starting mileage (odometer)' : 'Ending mileage (odometer)', html`<input name="mileage" inputmode="numeric" maxlength="8" required>`, v.mileage !== null ? `Last recorded: ${v.mileage.toLocaleString()}` : null)}
@@ -87,8 +103,45 @@ r.get('/inspections/new', login, (req, res) => {
       ${field('Photos of damage or concerns (optional)', html`<input type="file" name="files" accept="image/*,video/mp4,video/quicktime" multiple>`)}
       <label class="check big danger-check"><input type="checkbox" name="unsafe" value="1"> This vehicle is NOT safe to drive</label>
       <label class="check big"><input type="checkbox" name="ack" value="1" required> ${ACK}</label>
-      <button class="btn btn-primary btn-lg" data-once>Submit inspection</button></form>`,
+      <button class="btn btn-primary btn-lg" data-once>Submit inspection</button></form>
+    ${kind === 'pre' ? html`<details class="card" data-pretrip-cancel ${draft ? '' : 'hidden'}><summary>Wrong truck, or can't finish?</summary>
+      <form method="post" action="/inspections/draft/cancel" class="stack">${csrfField(req)}<p class="small">Management can see that this pre-trip was started and cancelled, and why.</p>
+        ${field('Why are you cancelling?', html`<input name="reason" required maxlength="300" placeholder="Example: I picked the wrong truck">`)}<div><button class="btn btn-danger">Cancel this pre-trip</button></div></form></details><script src="/pretrip.js?v=1" defer></script>` : ''}`,
   });
+});
+
+// Saves a pre-trip as it is filled in. The first answer starts it; clearing every answer means it was never started.
+r.post('/inspections/draft', login, (req, res) => {
+  const { db, fleet, audit } = req.app.locals;
+  const v = fleet.get(req.body.vehicle_id);
+  const cv = db.prepare('SELECT * FROM inspection_checklist_versions WHERE id = ?').get(Number(req.body.checklist_version_id));
+  if (!v || v.status === 'retired' || !cv) return res.status(400).json({ error: 'Choose a vehicle in use.' });
+  const token = str(req.body.client_token, 40);
+  const sent = token && db.prepare('SELECT id FROM inspections WHERE client_token = ? AND user_id = ?').get(token, req.user.id);
+  if (sent) return res.json({ done: `/inspections/${sent.id}?done=1` });
+  const d = pretrip.openFor(db, req.user.id);
+  if (d && d.vehicle_id !== v.id) return res.json({ other: pretrip.formUrl(d.vehicle_id) });
+  const answers = pretrip.cleanAnswers(req.body.answers, JSON.parse(cv.items_json), PRE_SECTIONS.map(([k]) => k));
+  if (!answers) { if (d) db.prepare('DELETE FROM pretrip_drafts WHERE id = ?').run(d.id); return res.json({ id: null, rev: 0 }); }
+  const now = nowIso();
+  if (d) {
+    db.prepare('UPDATE pretrip_drafts SET answers_json = ?, checklist_version_id = ?, rev = rev + 1, updated_at = ? WHERE id = ?').run(JSON.stringify(answers), cv.id, now, d.id);
+    return res.json({ id: d.id, rev: d.rev + 1 });
+  }
+  const id = Number(db.prepare('INSERT INTO pretrip_drafts (user_id, vehicle_id, checklist_version_id, answers_json, started_at, updated_at) VALUES (?,?,?,?,?,?)').run(req.user.id, v.id, cv.id, JSON.stringify(answers), now, now).lastInsertRowid);
+  audit.log(req, 'inspection.pretrip_started', { entityType: 'vehicle', entityId: v.id, after: { vehicle: v.unit_number } });
+  res.json({ id, rev: 1 });
+});
+r.post('/inspections/draft/cancel', login, (req, res, next) => {
+  const { db, audit } = req.app.locals;
+  const d = pretrip.openFor(db, req.user.id);
+  if (!d) { res.flash('ok', 'There is no unfinished pre-trip to cancel.'); return res.redirect('/'); }
+  const reason = str(req.body.reason, 300);
+  if (!reason) return next(new HttpError(400, 'Say why you are cancelling.'));
+  db.prepare("UPDATE pretrip_drafts SET status = 'cancelled', cancel_reason = ?, closed_at = ? WHERE id = ?").run(reason, nowIso(), d.id);
+  audit.log(req, 'inspection.pretrip_cancelled', { entityType: 'vehicle', entityId: d.vehicle_id, after: { vehicle: d.unit_number }, reason });
+  res.flash('ok', `Pre-trip for Unit ${d.unit_number} cancelled. The truck still needs a pre-trip before it is driven.`);
+  res.redirect('/');
 });
 
 r.post('/inspections', login, (req, res, next) => {
@@ -98,7 +151,8 @@ r.post('/inspections', login, (req, res, next) => {
   if (!v || !kind || v.status === 'retired') return next(new HttpError(400, 'Choose a vehicle in use.'));
   const token = str(req.body.client_token, 40) || null;
   const dup = token && db.prepare('SELECT id FROM inspections WHERE client_token = ?').get(token);
-  if (dup) return res.redirect(`/inspections/${dup.id}?done=1`);
+  const finishDraft = () => { if (kind === 'pre') db.prepare("DELETE FROM pretrip_drafts WHERE user_id = ? AND vehicle_id = ? AND status = 'open'").run(req.user.id, v.id); };
+  if (dup) { finishDraft(); return res.redirect(`/inspections/${dup.id}?done=1`); }
   const cv = db.prepare('SELECT * FROM inspection_checklist_versions WHERE id = ?').get(Number(req.body.checklist_version_id));
   if (!cv || cv.id !== checklistFor(db, kind, v.classification).version.id) { res.flash('error', 'The checklist was updated while you were filling it in. Please check the items and submit again.'); return res.redirect(`/inspections/new?vehicle=${v.id}&kind=${kind}`); }
   const items = JSON.parse(cv.items_json);
@@ -139,6 +193,7 @@ r.post('/inspections', login, (req, res, next) => {
       const newId = Number(db.prepare(`INSERT INTO inspections (number, vehicle_id, user_id, location_id, kind, checklist_version_id, mileage, results_json, extra_json, defect_count, critical, vehicle_status_at, ack_statement, client_token, inspection_date, submitted_at)
         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(svc.nextNumber('inspections', 'INSP-', 6), v.id, req.user.id, v.location_id, kind, cv.id, miles, JSON.stringify(results.map(({ idx, ...x }) => x)),
         JSON.stringify(extra), defects.length + (unsafe && !defects.length ? 1 : 0), critical ? 1 : 0, statusBefore, ACK, token, pacificToday(), now).lastInsertRowid);
+      finishDraft();
       fleet.recordMileage(req, v, miles, `${KIND[kind]} inspection`, newId);
       const insD = db.prepare('INSERT INTO inspection_defects (inspection_id, vehicle_id, item, description, critical, created_at) VALUES (?,?,?,?,?,?)');
       for (const d of defects) insD.run(newId, v.id, d.item, d.note, d.critical ? 1 : 0, now);
@@ -200,7 +255,7 @@ r.get('/inspections/:id', login, (req, res, next) => {
   res.page({
     title: i.number,
     body: html`<p class="no-print"><a href="/fleet/${i.vehicle_id}">← Unit ${i.unit_number}</a>${req.user.permissions.has('fleet.view') ? html` · <a href="/admin/inspections">All inspections</a>` : ''}</p>
-    ${req.query.done ? html`<div data-clear-draft="insp-${i.vehicle_id}-${i.kind}-v${i.checklist_version_id}"></div>` : ''}
+    ${req.query.done ? html`<div data-clear-draft="insp-${i.vehicle_id}-${i.kind}-v${i.checklist_version_id}" ${i.kind === 'pre' ? html`data-clear-pretrip="${i.vehicle_id}"` : ''}></div>` : ''}
     <article class="card"><div class="muted small">${i.number} · checklist version ${i.checklist_version}</div><h1>${KIND[i.kind]} Inspection: Unit ${i.unit_number}</h1>
       <div class="btn-row no-print"><button class="btn btn-sm" type="button" data-print>Print</button><a class="btn btn-sm" href="/inspections/${i.id}/pdf">Download PDF</a>${seesArchived(req) ? html`<a class="btn btn-sm" href="/inspections/${i.id}/edit">Edit</a>` : ''}</div>
       ${amends.length ? html`<div class="notice info">Edited by management ${amends.length === 1 ? 'once' : `${amends.length} times`}. The driver's original answers are kept in the edit history below.</div>` : ''}
@@ -379,10 +434,17 @@ r.get('/admin/inspections', perm('fleet.view'), (req, res) => {
   const rows = db.prepare(`SELECT i.*, v.unit_number, u.legal_name, u.preferred_name FROM inspections i JOIN vehicles v ON v.id = i.vehicle_id JOIN users u ON u.id = i.user_id
     ${w.length ? `WHERE ${w.join(' AND ')}` : ''} ORDER BY i.id DESC LIMIT 300`).all(...p);
   const vs = db.prepare('SELECT id, unit_number, name FROM vehicles ORDER BY unit_number').all();
+  pretrip.closeOld(db);
+  const since = new Date(Date.now() - 14 * 864e5).toISOString();
+  const unfinished = db.prepare(`SELECT d.*, v.unit_number, v.location_id, u.legal_name, u.preferred_name FROM pretrip_drafts d JOIN vehicles v ON v.id = d.vehicle_id JOIN users u ON u.id = d.user_id
+    WHERE d.status = 'open' OR d.closed_at >= ? ORDER BY d.status = 'open' DESC, d.id DESC`).all(since).filter((d) => (!sc || sc.includes(d.location_id)) && (!veh || d.vehicle_id === veh));
   res.page({
     title: 'Inspections', wide: true,
     body: html`<p><a href="/admin/fleet">← Fleet</a></p><div class="page-head"><h1>Inspections</h1><div class="btn-row"><a class="btn" href="/reports/missing-inspections">Missing inspections</a><a class="btn" href="/reports/inspection-log">Reports</a>
       ${req.user.permissions.has('fleet.manage') ? html`<a class="btn" href="/admin/inspection-checklists">Checklist items</a>` : ''}</div></div>
+    ${unfinished.length ? html`<section class="card"><h2>Pre-Trips Started but Not Submitted</h2><p class="small muted">Open now, or closed in the last 14 days. A pre-trip left for ${pretrip.HOURS} hours is closed as not finished.</p>
+      <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Vehicle</th><th>Employee</th><th>Started</th><th>Status</th><th>Reason</th></tr></thead><tbody>
+      ${unfinished.map((d) => html`<tr><td>Unit ${d.unit_number}</td><td>${displayName(d)}</td><td>${fmtDateTime(d.started_at)}</td><td>${d.status === 'open' ? pill('In progress', 'info') : d.status === 'cancelled' ? pill('Cancelled', 'muted') : pill('Not finished', 'important')}</td><td>${d.cancel_reason || ''}</td></tr>`)}</tbody></table></div></section>` : ''}
     <form class="filters" method="get"><select name="vehicle" aria-label="Vehicle">${options(vs.map((x) => [x.id, `Unit ${x.unit_number} · ${x.name}`]), veh, { blank: 'All vehicles' })}</select>
       <select name="kind" aria-label="Type">${options(Object.entries(KIND), kind, { blank: 'Pre and post' })}</select>
       <label class="check"><input type="checkbox" name="defects" value="1" ${req.query.defects === '1' ? 'checked' : ''}> With defects</label>

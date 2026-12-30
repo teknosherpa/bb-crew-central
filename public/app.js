@@ -64,7 +64,7 @@
   // Forms: keep a draft on this device (not files) in case signal drops; cleared after a successful submit
   const store = (function () { try { const k = '__t'; localStorage.setItem(k, k); localStorage.removeItem(k); return localStorage; } catch (e) { return null; } })();
   const clear = document.querySelector('[data-clear-draft]');
-  if (clear && store) store.removeItem('draft:' + clear.dataset.clearDraft);
+  if (clear && store) { store.removeItem('draft:' + clear.dataset.clearDraft); if (clear.dataset.clearPretrip) store.removeItem('pretrip:' + clear.dataset.clearPretrip); }
   const auto = document.querySelector('form[data-autosave]');
   if (auto && store) {
     const key = 'draft:' + auto.dataset.autosave;
