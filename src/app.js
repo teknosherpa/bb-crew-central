@@ -160,8 +160,11 @@ function createApp({ dataDir = process.env.DATA_DIR || path.join(__dirname, '..'
     }
     res.status(status);
     if (req.get('accept') && req.get('accept').includes('application/json')) return res.json({ error: err.message });
+    // Return to the page the person came from; with no earlier page (for example a link opened from a text) offer Home.
+    let back = null;
+    try { const u = new URL(req.get('referer')); if (u.host === req.get('host') && (req.method !== 'GET' || u.pathname + u.search !== req.originalUrl)) back = u.pathname + u.search; } catch { /* no referer */ }
     const message = status >= 500 ? 'Something went wrong on our end. Nothing was saved from this last step. Please try again.' : err.message;
-    res.send(String(page(req, { title: 'Problem', body: html`<section class="card narrow"><h1>${status === 403 ? 'Not allowed' : status === 404 ? 'Not found' : 'Something went wrong'}</h1><p>${message}</p>${status === 404 && req.user && req.app.locals.settings().games_enabled !== '0' ? html`<p class="egg-hint">Looking for something hidden? It isn't here, but the logo might know.</p>` : ''}<p><a class="btn" href="/">Back to home</a></p></section>` })));
+    res.send(String(page(req, { title: 'Problem', body: html`<section class="card narrow"><h1>${status === 403 ? 'Not allowed' : status === 404 ? 'Not found' : 'Something went wrong'}</h1><p>${message}</p>${status === 404 && req.user && req.app.locals.settings().games_enabled !== '0' ? html`<p class="egg-hint">Looking for something hidden? It isn't here, but the logo might know.</p>` : ''}<p>${back ? html`<a class="btn btn-primary" href="${back}" data-go-back="${message}" data-status="${status}">${status === 400 ? 'Go back and fix it' : 'Go back'}</a>` : html`<a class="btn" href="/">Back to home</a>`}</p></section>` })));
   });
 
   // Every minute: publish scheduled announcements and send queued email.

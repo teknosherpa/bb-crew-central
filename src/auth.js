@@ -162,7 +162,7 @@ function makeAuth(db) {
     const expected = req.session && req.session.csrf;
     if (!expected) return next(); // unauthenticated forms (login/setup/token pages) rely on same-origin check below
     if (!token || token.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(token), Buffer.from(expected))) {
-      return next(new HttpError(403, 'Your form expired. Please go back, refresh the page and try again.'));
+      return next(new HttpError(403, 'Your form expired before it was sent. Go back and send it again.'));
     }
     next();
   }

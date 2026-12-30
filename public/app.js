@@ -11,8 +11,65 @@
     if (once) {
       if (e.target.dataset.submitted) { e.preventDefault(); return; }
       e.target.dataset.submitted = '1';
+      once.dataset.label = once.textContent;
       setTimeout(function () { once.disabled = true; once.textContent = 'Saving…'; }, 0);
     }
+    remember(e.target);
+  });
+
+  // When something was entered wrong, "Go back and fix it" returns to the form with everything still filled in (Kris, 2026-12-30).
+  // The entries stay in this tab only, never include passwords, and are dropped as soon as any other page opens.
+  const LAST = 'lastForm';
+  const here = function () { return location.pathname + location.search; };
+  const readLast = function () { try { return JSON.parse(sessionStorage.getItem(LAST) || 'null'); } catch (e) { return null; } };
+  const writeLast = function (v) { try { if (v) sessionStorage.setItem(LAST, JSON.stringify(v)); else sessionStorage.removeItem(LAST); } catch (e) { /* storage off or full */ } };
+  const editable = function (form) { return Array.prototype.filter.call(form.elements, function (i) { return i.name && ['hidden', 'file', 'password', 'submit', 'button'].indexOf(i.type) < 0; }); };
+  const formsHere = function () { return Array.prototype.slice.call(document.forms); };
+  function remember(form) {
+    if (String(form.getAttribute('method')).toLowerCase() !== 'post' || form.matches('[data-pretrip]')) return;
+    writeLast({ page: here(), form: formsHere().indexOf(form), action: form.getAttribute('action'),
+      files: !!Array.prototype.find.call(form.elements, function (i) { return i.type === 'file' && i.files.length; }),
+      v: editable(form).map(function (i) { return [i.name, i.value, i.type === 'radio' || i.type === 'checkbox' ? i.checked : null]; }) });
+  }
+  // Fills the form again. "kept" means the browser brought back the page as it was, so only the message is needed.
+  const giveBack = function (kept) {
+    const last = readLast();
+    if (!last || !last.err) return;
+    writeLast(null);
+    if (last.page !== here()) return;
+    const form = formsHere()[last.form];
+    if (!form || form.getAttribute('action') !== last.action) return;
+    if (!kept) {
+      const left = last.v.slice();
+      editable(form).forEach(function (i) {
+        const box = i.type === 'radio' || i.type === 'checkbox';
+        const n = left.findIndex(function (x) { return x[0] === i.name && (box ? x[1] === i.value : x[2] === null); });
+        if (n < 0) return;
+        const x = left.splice(n, 1)[0];
+        if (box) i.checked = x[2]; else i.value = x[1];
+      });
+      form.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    for (let d = form.closest('details'); d; d = d.parentElement.closest('details')) d.open = true;
+    const old = form.querySelector('[data-fix-note]'); if (old) old.remove();
+    const note = document.createElement('div'); note.className = 'flash flash-error'; note.setAttribute('data-fix-note', ''); note.setAttribute('role', 'alert');
+    note.textContent = last.err + (last.files && !kept ? ' Please choose your photos or files again.' : '');
+    form.insertBefore(note, form.firstChild);
+    note.scrollIntoView({ block: 'center' });
+  };
+  const problem = document.querySelector('[data-go-back]');
+  if (problem) {
+    const last = readLast();
+    if (last) { last.err = problem.dataset.goBack; last.reload = problem.dataset.status !== '400'; writeLast(last); }
+    problem.addEventListener('click', function (e) { if (history.length > 1) { e.preventDefault(); history.back(); } });
+  } else window.addEventListener('load', function () { const last = readLast(); if (last && last.err) giveBack(false); else writeLast(null); });
+  window.addEventListener('pageshow', function (e) {
+    if (!e.persisted) return;
+    document.querySelectorAll('[data-once]').forEach(function (b) { if (b.dataset.label) { b.disabled = false; b.textContent = b.dataset.label; } });
+    formsHere().forEach(function (f) { delete f.dataset.submitted; });
+    const last = readLast();
+    if (last && last.err && last.reload) { location.reload(); return; } // for example an expired form: it needs a fresh page
+    giveBack(true);
   });
   // Some browsers bring back a saved copy of the page on Back; the notifications list must be current.
   window.addEventListener('pageshow', function (e) { if (e.persisted && location.pathname === '/notifications') location.reload(); });
