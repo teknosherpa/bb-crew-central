@@ -2075,6 +2075,15 @@ BEGIN SELECT RAISE(ABORT, 'status history is immutable'); END;`);
         CREATE UNIQUE INDEX IF NOT EXISTS idx_pretrip_open ON pretrip_drafts(user_id) WHERE status = 'open';`);
       db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (36, ?)').run(now);
     }
+    if (!db.prepare('SELECT 1 FROM schema_migrations WHERE version = 37').get()) {
+      // Owners and Admins can complete or close an unfinished pre-trip (Kris, 2026-12-31). The driver's own answers stay in answers_json.
+      db.exec(`ALTER TABLE pretrip_drafts ADD COLUMN resolution TEXT CHECK (resolution IN ('completed','closed'));
+        ALTER TABLE pretrip_drafts ADD COLUMN resolved_by INTEGER REFERENCES users(id);
+        ALTER TABLE pretrip_drafts ADD COLUMN resolved_at TEXT;
+        ALTER TABLE pretrip_drafts ADD COLUMN resolve_reason TEXT;
+        ALTER TABLE pretrip_drafts ADD COLUMN inspection_id INTEGER REFERENCES inspections(id);`);
+      db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (37, ?)').run(now);
+    }
     const insInt = db.prepare('INSERT OR IGNORE INTO integrations (key, updated_at) VALUES (?, ?)');
     INTEGRATION_KEYS.forEach((k) => insInt.run(k, now));
     db.exec('CREATE INDEX IF NOT EXISTS idx_docs_vehicle ON documents(vehicle_id)');

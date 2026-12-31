@@ -34,7 +34,7 @@
   const send = function (last) {
     if (sending || (busy && !last)) return;
     busy = true; dirty = false;
-    const body = new URLSearchParams({ vehicle_id: form.elements.vehicle_id.value, checklist_version_id: form.dataset.version, client_token: form.elements.client_token.value, answers: JSON.stringify(snap()) });
+    const body = new URLSearchParams({ vehicle_id: form.elements.vehicle_id.value, checklist_version_id: form.dataset.version, client_token: form.elements.client_token.value, draft_id: id === null ? '' : id, answers: JSON.stringify(snap()) });
     fetch('/inspections/draft', { method: 'POST', credentials: 'same-origin', keepalive: true, headers: { 'x-csrf-token': token, 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' }, body: body.toString() })
       .then(function (r) { if (!r.ok) throw new Error(); return r.json(); })
       .then(function (d) {

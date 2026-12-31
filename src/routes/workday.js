@@ -22,7 +22,7 @@ function workday(req) {
     j.crew = J.crewOf(db, j.id);
     j.lead = j.crew.find((c) => c.role === 'lead');
     if (j.job_date === today && j.vehicle_id && ['lead', 'driver'].includes(j.my_role)) {
-      j.preDone = !!db.prepare("SELECT 1 FROM inspections WHERE vehicle_id = ? AND kind = 'pre' AND inspection_date = ?").get(j.vehicle_id, today);
+      j.preDone = !!db.prepare(`SELECT 1 FROM inspections WHERE vehicle_id = ? AND kind = 'pre' AND inspection_date = ? AND ${require('../pretrip').ALL_CHECKED}`).get(j.vehicle_id, today);
       j.equipDone = !!db.prepare('SELECT 1 FROM equipment_checks WHERE vehicle_id = ? AND submitted_at >= ?').get(j.vehicle_id, require('../util').pacificDayStartUtc(today));
     }
   }

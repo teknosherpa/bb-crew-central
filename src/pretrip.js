@@ -54,5 +54,8 @@ function guard(req, res, next) {
   res.redirect(formUrl(d.vehicle_id));
 }
 
+// Items nobody checked on an inspection that management completed. Such an inspection doesn't count as done for the day.
+const NOT_CHECKED = 'Not Checked';
+const ALL_CHECKED = `results_json NOT LIKE '%"result":"${NOT_CHECKED}"%'`;
 const startedText = (d) => fmtDateTime(d.started_at);
-module.exports = { ALLOWED, HOURS, formUrl, closeOld, openFor, cleanAnswers, remap, guard, startedText };
+module.exports = { NOT_CHECKED, ALL_CHECKED, ALLOWED, HOURS, formUrl, closeOld, openFor, cleanAnswers, remap, guard, startedText };

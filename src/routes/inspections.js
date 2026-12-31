@@ -1,9 +1,9 @@
 'use strict';
 // Pre-trip and post-trip vehicle inspections, defects, corrections and management review.
 const express = require('express');
-const { rich, html, str, nowIso, fmtDate, fmtDateTime, isYmd, pacificToday, displayName, randomToken, HttpError } = require('../util');
+const { utcToPacificLocal, rich, html, str, nowIso, fmtDate, fmtDateTime, isYmd, pacificToday, displayName, randomToken, HttpError } = require('../util');
 const { empNo } = require('../util');
-const { csrfField, options, field, empty, pill, seesArchived } = require('../ui');
+const { csrfField, options, field, empty, pill, seesArchived, archivedSection, confirmAttr } = require('../ui');
 const { STATUS, intOr } = require('../fleet');
 const pretrip = require('../pretrip');
 
@@ -25,10 +25,10 @@ function weekStart(db, today = pacificToday()) {
   return require('../ops').addDays(today, -((dow - fluidDay(db) + 7) % 7));
 }
 // For each weekly item name, the pre-trip this week (for this vehicle) that already checked it, if any.
-function weeklyDone(db, vehicleId, names) {
+function weeklyDone(db, vehicleId, names, day = pacificToday()) {
   const out = new Map(); if (!names.length) return out;
   const want = new Set(names.map((n) => n.toLowerCase()));
-  const rows = db.prepare("SELECT i.id, i.number, i.inspection_date, i.results_json, u.legal_name, u.preferred_name FROM inspections i JOIN users u ON u.id = i.user_id WHERE i.vehicle_id = ? AND i.kind = 'pre' AND i.inspection_date >= ? ORDER BY i.id DESC").all(vehicleId, weekStart(db));
+  const rows = db.prepare("SELECT i.id, i.number, i.inspection_date, i.results_json, u.legal_name, u.preferred_name FROM inspections i JOIN users u ON u.id = i.user_id WHERE i.vehicle_id = ? AND i.kind = 'pre' AND i.inspection_date BETWEEN ? AND ? ORDER BY i.id DESC").all(vehicleId, weekStart(db, day), day);
   for (const row of rows) {
     for (const x of JSON.parse(row.results_json)) {
       const k = String(x.item).toLowerCase();
@@ -106,7 +106,7 @@ r.get('/inspections/new', login, (req, res) => {
       <button class="btn btn-primary btn-lg" data-once>Submit inspection</button></form>
     ${kind === 'pre' ? html`<details class="card" data-pretrip-cancel ${draft ? '' : 'hidden'}><summary>Wrong truck, or can't finish?</summary>
       <form method="post" action="/inspections/draft/cancel" class="stack">${csrfField(req)}<p class="small">Management can see that this pre-trip was started and cancelled, and why.</p>
-        ${field('Why are you cancelling?', html`<input name="reason" required maxlength="300" placeholder="Example: I picked the wrong truck">`)}<div><button class="btn btn-danger">Cancel this pre-trip</button></div></form></details><script src="/pretrip.js?v=1" defer></script>` : ''}`,
+        ${field('Why are you cancelling?', html`<input name="reason" required maxlength="300" placeholder="Example: I picked the wrong truck">`)}<div><button class="btn btn-danger">Cancel this pre-trip</button></div></form></details><script src="/pretrip.js?v=2" defer></script>` : ''}`,
   });
 });
 
@@ -120,6 +120,8 @@ r.post('/inspections/draft', login, (req, res) => {
   const sent = token && db.prepare('SELECT id FROM inspections WHERE client_token = ? AND user_id = ?').get(token, req.user.id);
   if (sent) return res.json({ done: `/inspections/${sent.id}?done=1` });
   const d = pretrip.openFor(db, req.user.id);
+  const gone = !d && Number(req.body.draft_id) && db.prepare('SELECT * FROM pretrip_drafts WHERE id = ? AND user_id = ? AND resolved_at IS NOT NULL').get(Number(req.body.draft_id), req.user.id);
+  if (gone) { res.flash('info', gone.resolution === 'completed' ? 'Management completed this pre-trip.' : 'Management closed this pre-trip.'); return res.json({ done: gone.inspection_id ? `/inspections/${gone.inspection_id}?done=1` : '/' }); }
   if (d && d.vehicle_id !== v.id) return res.json({ other: pretrip.formUrl(d.vehicle_id) });
   const answers = pretrip.cleanAnswers(req.body.answers, JSON.parse(cv.items_json), PRE_SECTIONS.map(([k]) => k));
   if (!answers) { if (d) db.prepare('DELETE FROM pretrip_drafts WHERE id = ?').run(d.id); return res.json({ id: null, rev: 0 }); }
@@ -143,6 +145,28 @@ r.post('/inspections/draft/cancel', login, (req, res, next) => {
   res.flash('ok', `Pre-trip for Unit ${d.unit_number} cancelled. The truck still needs a pre-trip before it is driven.`);
   res.redirect('/');
 });
+
+// Defects open a maintenance request, change the truck's status and alert fleet managers.
+function reportDefects(req, v, insp, { defects, unsafe, critical }) {
+  const { db, fleet, svc } = req.app.locals;
+  if (defects.length || unsafe) {
+    const ids = db.prepare('SELECT id FROM inspection_defects WHERE inspection_id = ?').all(insp.id).map((x) => x.id);
+    const mr = require('./maintenance').createMaintenance(req, {
+      subjectType: 'vehicle', vehicleId: v.id, locationId: v.location_id, category: 'Inspection defect',
+      description: db.prepare('SELECT item, description FROM inspection_defects WHERE inspection_id = ?').all(insp.id).map((d) => `${d.item}: ${d.description}`).join('\n'),
+      safety: critical, priority: critical ? 'Critical Safety Issue' : 'Moderate', sourceType: 'inspection', sourceId: insp.id, notify: false,
+    });
+    db.prepare(`UPDATE inspection_defects SET maintenance_request_id = ? WHERE id IN (${ids.map(() => '?').join(',')})`).run(mr, ...ids);
+    if (critical && !['out_of_service', 'retired'].includes(v.status)) fleet.setStatus(req, v, 'out_of_service', { kind: 'out_of_service', reason: `Critical defect reported on ${insp.number}`, sourceType: 'inspection', sourceId: insp.id });
+    else if (!critical && ['available', 'assigned', 'in_service'].includes(v.status)) fleet.setStatus(req, v, 'maintenance_required', { reason: `Defect reported on ${insp.number}`, sourceType: 'inspection', sourceId: insp.id });
+    const managers = [...new Set([...svc.usersWithPermission('fleet.manage'), ...(v.maint_owner_id ? [v.maint_owner_id] : [])])].filter((x) => x !== req.user.id);
+    svc.notify(managers, {
+      kind: 'fleet', priority: critical ? 'urgent' : 'normal',
+      title: critical ? `CRITICAL defect: Unit ${v.unit_number} placed OUT OF SERVICE` : `Defect reported on Unit ${v.unit_number}`,
+      body: `${insp.number} by ${displayName(req.user)}: ${defects.map((d) => d.item).join(', ') || 'unsafe to drive'}`, link: `/inspections/${insp.id}`,
+    });
+  }
+}
 
 r.post('/inspections', login, (req, res, next) => {
   const { db, fleet, svc, audit, saveUploads } = req.app.locals;
@@ -211,28 +235,14 @@ r.post('/inspections', login, (req, res, next) => {
   req.files = files;
   const insp = db.prepare('SELECT * FROM inspections WHERE id = ?').get(id);
   audit.log(req, 'inspection.submitted', { entityType: 'inspection', entityId: id, after: { number: insp.number, vehicle: v.unit_number, kind, mileage: miles, defects: insp.defect_count, critical } });
-  if (defects.length || unsafe) {
-    const ids = db.prepare('SELECT id FROM inspection_defects WHERE inspection_id = ?').all(id).map((x) => x.id);
-    const mr = require('./maintenance').createMaintenance(req, {
-      subjectType: 'vehicle', vehicleId: v.id, locationId: v.location_id, category: 'Inspection defect',
-      description: db.prepare('SELECT item, description FROM inspection_defects WHERE inspection_id = ?').all(id).map((d) => `${d.item}: ${d.description}`).join('\n'),
-      safety: critical, priority: critical ? 'Critical Safety Issue' : 'Moderate', sourceType: 'inspection', sourceId: id, notify: false,
-    });
-    db.prepare(`UPDATE inspection_defects SET maintenance_request_id = ? WHERE id IN (${ids.map(() => '?').join(',')})`).run(mr, ...ids);
-    if (critical && v.status !== 'out_of_service') fleet.setStatus(req, v, 'out_of_service', { kind: 'out_of_service', reason: `Critical defect reported on ${insp.number}`, sourceType: 'inspection', sourceId: id });
-    else if (!critical && ['available', 'assigned', 'in_service'].includes(v.status)) fleet.setStatus(req, v, 'maintenance_required', { reason: `Defect reported on ${insp.number}`, sourceType: 'inspection', sourceId: id });
-    const managers = [...new Set([...svc.usersWithPermission('fleet.manage'), ...(v.maint_owner_id ? [v.maint_owner_id] : [])])].filter((x) => x !== req.user.id);
-    svc.notify(managers, {
-      kind: 'fleet', priority: critical ? 'urgent' : 'normal',
-      title: critical ? `CRITICAL defect: Unit ${v.unit_number} placed OUT OF SERVICE` : `Defect reported on Unit ${v.unit_number}`,
-      body: `${insp.number} by ${displayName(req.user)}: ${defects.map((d) => d.item).join(', ') || 'unsafe to drive'}`, link: `/inspections/${id}`,
-    });
-  }
+  reportDefects(req, v, insp, { defects, unsafe, critical });
   res.flash(critical ? 'error' : 'ok', critical ? 'Inspection saved. A critical defect was reported, so this vehicle is now OUT OF SERVICE. Do not drive it. Management has been notified.' : defects.length ? 'Inspection saved. Management has been notified of the defects.' : 'Inspection saved. Thank you.');
   res.redirect(`/inspections/${id}?done=1`);
 });
 
 // ---------- View, correct defects, review ----------
+// Says which answers management entered when it completed an unfinished inspection, and what the driver had put.
+const mgmtNote = (x) => (x.mgmt ? `Entered by management${x.was ? ` (driver had marked ${x.was === 'Defect Identified' ? 'Defect' : x.was}${x.was_note ? `: ${x.was_note}` : ''})` : ''}` : '');
 function loadInspection(req, id) {
   const { db } = req.app.locals;
   const i = db.prepare(`SELECT i.*, v.unit_number, v.name vehicle_name, v.status vehicle_status, u.legal_name, u.preferred_name, u.employee_number, l.name location_name, cv.version checklist_version,
@@ -259,12 +269,13 @@ r.get('/inspections/:id', login, (req, res, next) => {
     <article class="card"><div class="muted small">${i.number} · checklist version ${i.checklist_version}</div><h1>${KIND[i.kind]} Inspection: Unit ${i.unit_number}</h1>
       <div class="btn-row no-print"><button class="btn btn-sm" type="button" data-print>Print</button><a class="btn btn-sm" href="/inspections/${i.id}/pdf">Download PDF</a>${seesArchived(req) ? html`<a class="btn btn-sm" href="/inspections/${i.id}/edit">Edit</a>` : ''}</div>
       ${amends.length ? html`<div class="notice info">Edited by management ${amends.length === 1 ? 'once' : `${amends.length} times`}. The driver's original answers are kept in the edit history below.</div>` : ''}
-      <dl class="kv"><dt>Driver</dt><dd>${displayName(i)}${empNo(i.employee_number, ' (', ')')}</dd><dt>Date and time</dt><dd>${fmtDateTime(i.submitted_at)}</dd><dt>Location</dt><dd>${i.location_name || ''}</dd>
+      ${extra.management ? html`<div class="notice warn"><b>Completed by management.</b> ${displayName(i)} started this inspection but didn't submit it.${results.some((x) => x.result === pretrip.NOT_CHECKED) ? ' Some items were not checked, so it does not count as a finished pre-trip for that day.' : ''}</div>` : ''}
+      <dl class="kv"><dt>${extra.management ? 'Started by' : 'Driver'}</dt><dd>${displayName(i)}${empNo(i.employee_number, ' (', ')')}</dd><dt>Date and time</dt><dd>${fmtDateTime(i.submitted_at)}</dd><dt>Location</dt><dd>${i.location_name || ''}</dd>
         <dt>${i.kind === 'pre' ? 'Starting' : 'Ending'} mileage</dt><dd>${i.mileage !== null ? i.mileage.toLocaleString() : ''}</dd>${extra.fuel ? html`<dt>Fuel level</dt><dd>${extra.fuel}</dd>` : ''}
-        <dt>Result</dt><dd>${i.critical ? pill('Critical defect', 'critical') : i.defect_count ? pill(`${i.defect_count} defect${i.defect_count > 1 ? 's' : ''}`, 'important') : pill('No defects', 'ok')}${extra.unsafe ? html` ${pill('Driver marked unsafe to drive', 'critical')}` : ''}</dd>
-        <dt>Driver statement</dt><dd>${i.ack_statement}</dd></dl>
+        <dt>Result</dt><dd>${i.critical ? pill('Critical defect', 'critical') : i.defect_count ? pill(`${i.defect_count} defect${i.defect_count > 1 ? 's' : ''}`, 'important') : results.some((x) => x.result === pretrip.NOT_CHECKED) ? pill('Some items not checked', 'important') : pill('No defects', 'ok')}${extra.unsafe ? html` ${pill('Driver marked unsafe to drive', 'critical')}` : ''}</dd>
+        <dt>${extra.management ? 'Statement' : 'Driver statement'}</dt><dd>${i.ack_statement}</dd></dl>
       <div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Item</th><th>Result</th><th>Details</th></tr></thead><tbody>
-        ${results.map((x) => html`<tr><td>${x.item}${x.critical ? ' *' : ''}</td><td>${x.result === 'Defect Identified' ? pill('Defect', x.critical ? 'critical' : 'important') : x.result}</td><td>${x.note || ''}</td></tr>`)}</tbody></table></div>
+        ${results.map((x) => html`<tr><td>${x.item}${x.critical ? ' *' : ''}</td><td>${x.result === 'Defect Identified' ? pill('Defect', x.critical ? 'critical' : 'important') : x.result === pretrip.NOT_CHECKED ? pill('Not Checked', 'important') : x.result}</td><td>${x.note || ''}${mgmtNote(x) ? html`<div class="small muted">${mgmtNote(x)}</div>` : ''}</td></tr>`)}</tbody></table></div>
       <p class="small muted">* Critical item</p>
       ${Object.entries(extra).filter(([k]) => labels[k]).map(([k, t]) => html`<h3>${labels[k]}</h3><div class="pre">${rich(t)}</div>`)}
       ${photos.length ? html`<h3>Photos</h3><div class="attach-row">${photos.map((p) => html`<a href="/files/${p.id}" target="_blank" rel="noopener"><img src="/files/${p.id}" alt="${p.original_name}" class="attach-img"></a>`)}</div>` : ''}
@@ -282,6 +293,110 @@ r.get('/inspections/:id', login, (req, res, next) => {
     <section class="card"><h2>Management Review</h2>${i.reviewed_at ? html`<p>Reviewed by ${i.reviewer} on ${fmtDateTime(i.reviewed_at)}${i.review_note ? html`: ${i.review_note}` : ''}</p>`
       : req.user.permissions.has('fleet.manage') ? html`<form method="post" action="/inspections/${i.id}/review" class="row-form">${csrfField(req)}<input name="note" maxlength="500" placeholder="Review note (optional)" aria-label="Review note"><button class="btn">Mark reviewed</button></form>` : html`<p class="muted">Not reviewed yet.</p>`}</section>`,
   });
+});
+
+// ---------- Unfinished pre-trips: Owners and Admins complete or close them (Kris, 2026-12-31) ----------
+const draftPill = (d) => (d.status === 'open' ? pill('In progress', 'info') : d.status === 'cancelled' ? pill('Cancelled', 'muted') : pill('Not finished', 'important'));
+function loadDraft(req, id) {
+  const { db, fleet } = req.app.locals;
+  if (!seesArchived(req)) throw new HttpError(403, 'Only Owners and Admins can correct unfinished inspections.');
+  pretrip.closeOld(db);
+  const d = db.prepare('SELECT d.*, u.legal_name, u.preferred_name, u.status user_status, cv.items_json FROM pretrip_drafts d JOIN users u ON u.id = d.user_id JOIN inspection_checklist_versions cv ON cv.id = d.checklist_version_id WHERE d.id = ?').get(Number(id));
+  if (!d) throw new HttpError(404, 'That pre-trip is no longer unfinished. The employee may have just submitted it.');
+  if (d.resolved_at) throw new HttpError(400, 'This one was already corrected.');
+  const day = utcToPacificLocal(d.started_at).slice(0, 10); const items = JSON.parse(d.items_json);
+  return { d, v: fleet.get(d.vehicle_id), day, items, answers: JSON.parse(d.answers_json), done: weeklyDone(db, d.vehicle_id, items.filter((it) => it.weekly).map((it) => it.name), day) };
+}
+r.get('/inspections/unfinished/:id', login, (req, res, next) => {
+  const { db } = req.app.locals;
+  let x; try { x = loadDraft(req, req.params.id); } catch (e) { return next(e); }
+  const { d, v, day, items, answers, done } = x;
+  const other = db.prepare(`SELECT i.id, i.number, i.submitted_at, u.legal_name, u.preferred_name FROM inspections i JOIN users u ON u.id = i.user_id WHERE i.vehicle_id = ? AND i.kind = 'pre' AND i.inspection_date = ? AND ${pretrip.ALL_CHECKED} ORDER BY i.id DESC`).get(v.id, day);
+  res.set('Cache-Control', 'private, no-store');
+  res.page({
+    title: `Correct Pre-Trip: Unit ${v.unit_number}`,
+    body: html`<p><a href="/admin/inspections">← Inspections</a></p><h1>Correct Unfinished Pre-Trip: Unit ${v.unit_number}</h1>
+    <p>${displayName(d)} started this ${fmtDateTime(d.started_at)}. Last answer saved ${fmtDateTime(d.updated_at)}. ${draftPill(d)}${d.cancel_reason ? html` <span class="muted">“${d.cancel_reason}”</span>` : ''}</p>
+    ${d.status === 'open' ? html`<div class="notice warn">${displayName(d)} may still be working on this. Check with them first; saving or closing it here ends it on their phone.</div>` : ''}
+    ${other ? html`<div class="notice info">Unit ${v.unit_number} already has a pre-trip for ${fmtDate(day)}: <a href="/inspections/${other.id}">${other.number}</a> by ${displayName(other)}, ${fmtDateTime(other.submitted_at)}. You probably only need to close this one.</div>` : ''}
+    <form method="post" action="/inspections/unfinished/${d.id}/complete" class="card stack">${csrfField(req)}<h2>Complete It</h2>
+      <p class="small">The record will say that you completed it, and which answers you entered. ${displayName(d)}'s own answers are kept, and they are not shown as having signed it. Leave anything nobody checked as “Not checked.”</p>
+      ${field('Starting mileage', html`<input name="mileage" inputmode="numeric" maxlength="8" value="${answers.mileage || ''}">`, `${answers.mileage ? `Entered by ${displayName(d)}. ` : 'Not entered by the employee. '}Leave blank if you don't know it.`)}
+      <div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Item</th><th>Result</th><th>Details</th></tr></thead><tbody>
+      ${items.map((it, k) => { const a = answers[`r_${k}`]; const p = it.weekly && done.get(it.name.toLowerCase()); return html`<tr class="${a || p ? '' : 'row-warn'}"><td>${it.name}${it.critical ? ' *' : ''}${a ? '' : html`<div class="small muted">${p ? 'Checked earlier that week' : 'Not answered'}</div>`}</td>
+        <td><select name="r_${k}" aria-label="${it.name} result">${options([['', p ? WEEKLY_DONE : 'Not checked'], ...RESULTS.map((o) => [o, o === 'Defect Identified' ? 'Defect' : o])], a || '')}</select></td>
+        <td><input name="d_${k}" maxlength="1000" value="${answers[`d_${k}`] || ''}" aria-label="${it.name} details"></td></tr>`; })}</tbody></table></div>
+      ${PRE_SECTIONS.map(([k, l]) => field(l, html`<textarea name="x_${k}" rows="2" maxlength="2000">${answers[`x_${k}`] || ''}</textarea>`))}
+      <label class="check"><input type="checkbox" name="unsafe" value="1" ${answers.unsafe ? 'checked' : ''}> This vehicle is NOT safe to drive</label>
+      ${field('Reason, and how you confirmed the answers (required)', html`<input name="reason" required maxlength="500" placeholder="e.g. Phone died; went over each item with the driver by phone">`)}
+      <p class="small muted">* Critical item. A defect on a critical item puts the vehicle out of service now. If any item is left “Not checked,” that day still shows as missing a finished pre-trip.</p>
+      <div><button class="btn btn-primary" data-once>Save as completed by management</button></div></form>
+    <form method="post" action="/inspections/unfinished/${d.id}/close" class="card stack">${csrfField(req)}<h2>Or Close It Without Completing</h2>
+      <p class="small">For a wrong truck, a duplicate, or a truck that wasn't driven. No inspection is recorded.</p>
+      ${field('Reason (required)', html`<input name="reason" required maxlength="500" placeholder="e.g. Picked the wrong truck">`)}
+      <div><button class="btn" ${confirmAttr('Close this pre-trip without recording an inspection?')}>Close it</button></div></form>`,
+  });
+});
+r.post('/inspections/unfinished/:id/complete', login, (req, res, next) => {
+  const { db, svc, audit, fleet } = req.app.locals;
+  try {
+    const { d, v, day, items, answers, done } = loadDraft(req, req.params.id); const b = req.body;
+    const reason = str(b.reason, 500);
+    if (!reason) throw new HttpError(400, 'Give the reason, and how you confirmed the answers.');
+    const errs = [];
+    const results = items.map((it, k) => {
+      const base = { item: it.name, critical: !!it.critical, ...(it.weekly ? { weekly: true } : {}) };
+      const had = RESULTS.includes(answers[`r_${k}`]) ? answers[`r_${k}`] : null; const hadNote = str(answers[`d_${k}`], 1000) || null;
+      const p = it.weekly && done.get(it.name.toLowerCase());
+      const result = RESULTS.includes(b[`r_${k}`]) ? b[`r_${k}`] : p ? WEEKLY_DONE : pretrip.NOT_CHECKED;
+      const note = result === WEEKLY_DONE ? `${p.number} on ${fmtDate(p.date)} by ${p.by}` : str(b[`d_${k}`], 1000) || null;
+      if (result === 'Defect Identified' && !note) errs.push(`Describe the defect for “${it.name}”.`);
+      const same = had === result && (had !== 'Defect Identified' || hadNote === note);
+      const entered = !same && (had || RESULTS.includes(result));
+      return { ...base, result, note, ...(entered ? { mgmt: true, ...(had ? { was: had, ...(hadNote ? { was_note: hadNote } : {}) } : {}) } : {}) };
+    });
+    const raw = String(b.mileage ?? '').trim(); const miles = raw === '' ? null : intOr(raw);
+    if (raw !== '' && (miles === null || miles > 3000000)) errs.push('Enter a valid mileage, or leave it blank.');
+    if (!results.some((x) => RESULTS.includes(x.result))) errs.push('Nothing on the checklist was checked. Close it instead of completing it.');
+    if (errs.length) throw new HttpError(400, errs.slice(0, 3).join(' '));
+    const extra = { management: true };
+    for (const [k] of PRE_SECTIONS) { const t = str(b[`x_${k}`], 2000); if (t) extra[k] = t; }
+    const unsafe = !!b.unsafe; if (unsafe) extra.unsafe = true;
+    const defects = results.filter((x) => x.result === 'Defect Identified'); const critical = unsafe || defects.some((x) => x.critical);
+    const now = nowIso();
+    const statement = `Completed by management. ${displayName(d)} started this inspection ${fmtDateTime(d.started_at)} but did not submit it or sign the driver statement. ${displayName(req.user)} completed it ${fmtDateTime(now)}. Reason: ${reason}`;
+    const id = db.transaction(() => {
+      const newId = Number(db.prepare(`INSERT INTO inspections (number, vehicle_id, user_id, location_id, kind, checklist_version_id, mileage, results_json, extra_json, defect_count, critical, vehicle_status_at, ack_statement, inspection_date, submitted_at)
+        VALUES (?,?,?,?,'pre',?,?,?,?,?,?,?,?,?,?)`).run(svc.nextNumber('inspections', 'INSP-', 6), v.id, d.user_id, v.location_id, d.checklist_version_id, miles, JSON.stringify(results), JSON.stringify(extra),
+        defects.length + (unsafe && !defects.length ? 1 : 0), critical ? 1 : 0, fleet.statusOn(v.id, day, v.status), statement, day, now).lastInsertRowid);
+      // The truck's mileage only moves forward; later readings stay in charge.
+      if (miles !== null && (v.mileage === null || miles > v.mileage)) fleet.recordMileage(req, v, miles, 'Pre-trip inspection', newId);
+      const insD = db.prepare('INSERT INTO inspection_defects (inspection_id, vehicle_id, item, description, critical, created_at) VALUES (?,?,?,?,?,?)');
+      for (const x of defects) insD.run(newId, v.id, x.item, x.note, x.critical ? 1 : 0, now);
+      if (unsafe) insD.run(newId, v.id, 'Vehicle reported unsafe to drive', extra.safety || extra.mechanical || extra.comments || 'Marked unsafe to drive.', 1, now);
+      db.prepare("UPDATE pretrip_drafts SET status = CASE status WHEN 'open' THEN 'not_finished' ELSE status END, closed_at = COALESCE(closed_at, ?), resolution = 'completed', resolved_by = ?, resolved_at = ?, resolve_reason = ?, inspection_id = ? WHERE id = ?").run(now, req.user.id, now, reason, newId, d.id);
+      return newId;
+    })();
+    const insp = db.prepare('SELECT * FROM inspections WHERE id = ?').get(id);
+    audit.log(req, 'inspection.completed_by_management', { entityType: 'inspection', entityId: id, before: { started_by: d.user_id, answers }, after: { number: insp.number, vehicle: v.unit_number, mileage: miles, results, defects: insp.defect_count, critical }, reason });
+    reportDefects(req, v, insp, { defects, unsafe, critical });
+    if (d.user_id !== req.user.id && d.user_status === 'active') svc.notify([d.user_id], { kind: 'fleet', title: `Management completed your unfinished pre-trip for Unit ${v.unit_number}`, body: 'Tap to see what was recorded.', link: `/inspections/${id}` });
+    res.flash(critical ? 'error' : 'ok', critical ? `Saved. A critical defect was recorded, so Unit ${v.unit_number} is now OUT OF SERVICE.` : `Saved as ${insp.number}.`);
+    res.redirect(`/inspections/${id}`);
+  } catch (e) { next(e); }
+});
+r.post('/inspections/unfinished/:id/close', login, (req, res, next) => {
+  const { db, audit } = req.app.locals;
+  try {
+    const { d, v } = loadDraft(req, req.params.id);
+    const reason = str(req.body.reason, 500);
+    if (!reason) throw new HttpError(400, 'Give a reason for closing it.');
+    const now = nowIso();
+    db.prepare("UPDATE pretrip_drafts SET status = CASE status WHEN 'open' THEN 'not_finished' ELSE status END, closed_at = COALESCE(closed_at, ?), resolution = 'closed', resolved_by = ?, resolved_at = ?, resolve_reason = ? WHERE id = ?").run(now, req.user.id, now, reason, d.id);
+    audit.log(req, 'inspection.pretrip_closed', { entityType: 'vehicle', entityId: v.id, before: { started_by: d.user_id, status: d.status, answers: JSON.parse(d.answers_json) }, after: { vehicle: v.unit_number }, reason });
+    res.flash('ok', `Closed. No inspection was recorded for Unit ${v.unit_number}.`);
+    res.redirect('/admin/inspections');
+  } catch (e) { next(e); }
 });
 
 // ---------- Owner/Admin edits (Kris, 2026-12-11). Every edit keeps the earlier values and a reason. ----------
@@ -316,7 +431,7 @@ r.get('/inspections/:id/edit', login, (req, res, next) => {
   let i; try { i = editable(req, req.params.id); } catch (e) { return next(e); }
   const results = JSON.parse(i.results_json); const extra = JSON.parse(i.extra_json);
   const sections = i.kind === 'pre' ? PRE_SECTIONS : POST_SECTIONS;
-  const opts = (x) => [...RESULTS, ...(x.result === WEEKLY_DONE ? [WEEKLY_DONE] : [])];
+  const opts = (x) => [...RESULTS, ...([WEEKLY_DONE, pretrip.NOT_CHECKED].includes(x.result) ? [x.result] : [])];
   res.page({
     title: `Edit ${i.number}`,
     body: html`<p><a href="/inspections/${i.id}">← ${i.number}</a></p>
@@ -342,7 +457,7 @@ r.post('/inspections/:id/edit', login, (req, res, next) => {
   const before = JSON.parse(i.results_json); const extraB = JSON.parse(i.extra_json);
   const errs = [];
   const after = before.map((x, k) => {
-    const allowed = [...RESULTS, ...(x.result === WEEKLY_DONE ? [WEEKLY_DONE] : [])];
+    const allowed = [...RESULTS, ...([WEEKLY_DONE, pretrip.NOT_CHECKED].includes(x.result) ? [x.result] : [])];
     const result = allowed.includes(req.body[`r_${k}`]) ? req.body[`r_${k}`] : x.result;
     const note = str(req.body[`d_${k}`], 1000) || null;
     if (result === 'Defect Identified' && !note) errs.push(`Describe the defect for “${x.item}”.`);
@@ -403,7 +518,7 @@ r.get('/inspections/:id/pdf', login, async (req, res, next) => {
   let i; try { i = loadInspection(req, req.params.id); } catch (e) { return next(e); }
   const extra = JSON.parse(i.extra_json); const s = settings();
   const labels = Object.fromEntries([...PRE_SECTIONS, ...POST_SECTIONS]);
-  const rows = JSON.parse(i.results_json).map((x) => ({ item: x.item + (x.critical ? ' *' : ''), result: x.result, note: x.note || '' }));
+  const rows = JSON.parse(i.results_json).map((x) => ({ item: x.item + (x.critical ? ' *' : ''), result: x.result, note: [x.note, mgmtNote(x)].filter(Boolean).join(' · ') }));
   for (const [k, t] of Object.entries(extra)) if (labels[k]) rows.push({ item: labels[k], result: '', note: t });
   for (const d of db.prepare('SELECT d.*, u.legal_name FROM inspection_defects d LEFT JOIN users u ON u.id = d.resolved_by WHERE inspection_id = ?').all(i.id)) {
     rows.push({ item: `Correction: ${d.item}`, result: d.status === 'open' ? 'OPEN' : d.status === 'corrected' ? 'Corrected' : 'No repair needed', note: d.status === 'open' ? '' : `${fmtDateTime(d.resolved_at)} ${d.legal_name}: ${d.resolution}${d.certification ? ` (Certification: ${d.certification})` : ''}` });
@@ -411,8 +526,8 @@ r.get('/inspections/:id/pdf', login, async (req, res, next) => {
   const { toPdf } = require('../reports/render');
   const pdf = await toPdf({
     columns: [{ key: 'item', label: 'Item', w: 1.4 }, { key: 'result', label: 'Result', w: 0.9 }, { key: 'note', label: 'Details', w: 2.6 }], rows,
-    summary: [['Vehicle', `Unit ${i.unit_number} · ${i.vehicle_name}`], ['Driver', `${displayName(i)}${empNo(i.employee_number, ' [', ']')}`], ['Submitted', fmtDateTime(i.submitted_at)], ['Location', i.location_name || ''],
-      ['Mileage', i.mileage !== null ? i.mileage.toLocaleString() : ''], ...(extra.fuel ? [['Fuel level', extra.fuel]] : []), ['Checklist version', String(i.checklist_version)], ['Driver statement', i.ack_statement],
+    summary: [['Vehicle', `Unit ${i.unit_number} · ${i.vehicle_name}`], [extra.management ? 'Started by' : 'Driver', `${displayName(i)}${empNo(i.employee_number, ' [', ']')}`], ['Submitted', fmtDateTime(i.submitted_at)], ['Location', i.location_name || ''],
+      ['Mileage', i.mileage !== null ? i.mileage.toLocaleString() : ''], ...(extra.fuel ? [['Fuel level', extra.fuel]] : []), ['Checklist version', String(i.checklist_version)], [extra.management ? 'Statement' : 'Driver statement', i.ack_statement],
       ['Management review', i.reviewed_at ? `${i.reviewer}, ${fmtDateTime(i.reviewed_at)}${i.review_note ? `: ${i.review_note}` : ''}` : 'Not reviewed']],
   }, { companyName: s.company_name, title: `${KIND[i.kind]} Inspection ${i.number}`, number: i.number, period: fmtDate(i.inspection_date), filtersText: '* = critical item',
     generatedAt: fmtDateTime(nowIso()), generatedBy: `${displayName(req.user)} [${req.user.employee_number}]`, confidentiality: s.report_confidentiality, confidentialityShort: 'CONFIDENTIAL', footer: s.report_footer, logoPath: null });
@@ -436,22 +551,25 @@ r.get('/admin/inspections', perm('fleet.view'), (req, res) => {
   const vs = db.prepare('SELECT id, unit_number, name FROM vehicles ORDER BY unit_number').all();
   pretrip.closeOld(db);
   const since = new Date(Date.now() - 14 * 864e5).toISOString();
-  const unfinished = db.prepare(`SELECT d.*, v.unit_number, v.location_id, u.legal_name, u.preferred_name FROM pretrip_drafts d JOIN vehicles v ON v.id = d.vehicle_id JOIN users u ON u.id = d.user_id
-    WHERE d.status = 'open' OR d.closed_at >= ? ORDER BY d.status = 'open' DESC, d.id DESC`).all(since).filter((d) => (!sc || sc.includes(d.location_id)) && (!veh || d.vehicle_id === veh));
+  const drafts = db.prepare(`SELECT d.*, v.unit_number, v.location_id, u.legal_name, u.preferred_name, m.legal_name by_name FROM pretrip_drafts d JOIN vehicles v ON v.id = d.vehicle_id JOIN users u ON u.id = d.user_id LEFT JOIN users m ON m.id = d.resolved_by
+    WHERE (d.resolved_at IS NULL AND (d.status <> 'cancelled' OR d.closed_at >= ?)) OR (d.resolution = 'closed' AND d.resolved_at >= ?) ORDER BY d.status = 'open' DESC, d.id DESC`).all(since, since).filter((d) => (!sc || sc.includes(d.location_id)) && (!veh || d.vehicle_id === veh));
+  const unfinished = drafts.filter((d) => !d.resolved_at); const closed = drafts.filter((d) => d.resolved_at);
+  const fix = seesArchived(req);
   res.page({
     title: 'Inspections', wide: true,
     body: html`<p><a href="/admin/fleet">← Fleet</a></p><div class="page-head"><h1>Inspections</h1><div class="btn-row"><a class="btn" href="/reports/missing-inspections">Missing inspections</a><a class="btn" href="/reports/inspection-log">Reports</a>
       ${req.user.permissions.has('fleet.manage') ? html`<a class="btn" href="/admin/inspection-checklists">Checklist items</a>` : ''}</div></div>
-    ${unfinished.length ? html`<section class="card"><h2>Pre-Trips Started but Not Submitted</h2><p class="small muted">Open now, or closed in the last 14 days. A pre-trip left for ${pretrip.HOURS} hours is closed as not finished.</p>
-      <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Vehicle</th><th>Employee</th><th>Started</th><th>Status</th><th>Reason</th></tr></thead><tbody>
-      ${unfinished.map((d) => html`<tr><td>Unit ${d.unit_number}</td><td>${displayName(d)}</td><td>${fmtDateTime(d.started_at)}</td><td>${d.status === 'open' ? pill('In progress', 'info') : d.status === 'cancelled' ? pill('Cancelled', 'muted') : pill('Not finished', 'important')}</td><td>${d.cancel_reason || ''}</td></tr>`)}</tbody></table></div></section>` : ''}
+    ${unfinished.length ? html`<section class="card"><h2>Pre-Trips Started but Not Submitted</h2><p class="small muted">A pre-trip left for ${pretrip.HOURS} hours is closed as not finished. ${fix ? 'Choose Correct to complete one or close it.' : 'An Owner or Admin can correct these.'} Cancelled ones leave this list after 14 days.</p>
+      <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Vehicle</th><th>Employee</th><th>Started</th><th>Status</th><th>Reason</th>${fix ? html`<th></th>` : ''}</tr></thead><tbody>
+      ${unfinished.map((d) => html`<tr><td>Unit ${d.unit_number}</td><td>${displayName(d)}</td><td>${fmtDateTime(d.started_at)}</td><td>${draftPill(d)}</td><td>${d.cancel_reason || ''}</td>${fix ? html`<td><a class="btn btn-sm" href="/inspections/unfinished/${d.id}">Correct</a></td>` : ''}</tr>`)}</tbody></table></div></section>` : ''}
+    ${archivedSection(req, closed.length, html`<ul class="plain small">${closed.map((d) => html`<li>Unit ${d.unit_number} · ${displayName(d)} · started ${fmtDateTime(d.started_at)} · closed by ${d.by_name}: ${d.resolve_reason}</li>`)}</ul>`, 'Pre-Trips Closed by Management')}
     <form class="filters" method="get"><select name="vehicle" aria-label="Vehicle">${options(vs.map((x) => [x.id, `Unit ${x.unit_number} · ${x.name}`]), veh, { blank: 'All vehicles' })}</select>
       <select name="kind" aria-label="Type">${options(Object.entries(KIND), kind, { blank: 'Pre and post' })}</select>
       <label class="check"><input type="checkbox" name="defects" value="1" ${req.query.defects === '1' ? 'checked' : ''}> With defects</label>
       <label class="check"><input type="checkbox" name="unreviewed" value="1" ${req.query.unreviewed === '1' ? 'checked' : ''}> Not reviewed</label><button class="btn">Filter</button></form>
     ${rows.length ? html`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Inspection</th><th>Vehicle</th><th>Type</th><th>Driver</th><th>Submitted</th><th>Mileage</th><th>Result</th><th>Reviewed</th></tr></thead><tbody>
     ${rows.map((i) => html`<tr><td><a href="/inspections/${i.id}">${i.number}</a></td><td>Unit ${i.unit_number}</td><td>${KIND[i.kind]}</td><td>${displayName(i)}</td><td>${fmtDateTime(i.submitted_at)}</td><td>${i.mileage !== null ? i.mileage.toLocaleString() : ''}</td>
-      <td>${i.critical ? pill('Critical', 'critical') : i.defect_count ? pill(`${i.defect_count} defect${i.defect_count > 1 ? 's' : ''}`, 'important') : pill('Pass', 'ok')}</td><td>${i.reviewed_at ? '✓' : ''}</td></tr>`)}</tbody></table></div>` : empty('No inspections match.')}`,
+      <td>${i.critical ? pill('Critical', 'critical') : i.defect_count ? pill(`${i.defect_count} defect${i.defect_count > 1 ? 's' : ''}`, 'important') : i.results_json.includes(`"result":"${pretrip.NOT_CHECKED}"`) ? pill('Items not checked', 'important') : pill('Pass', 'ok')}${i.extra_json.includes('"management":true') ? html` ${pill('Completed by management', 'muted')}` : ''}</td><td>${i.reviewed_at ? '✓' : ''}</td></tr>`)}</tbody></table></div>` : empty('No inspections match.')}`,
   });
 });
 

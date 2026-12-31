@@ -109,7 +109,7 @@ function runCheck(db, req, ctx) {
     case 'inspections': {
       const { makeFleet } = require('./fleet'); const fleet = makeFleet(db); const st = ctx.settings;
       const to = ops.addDays(today, -1); const from = ops.addDays(today, -(Math.min(Number(p.days) || 30, 366)));
-      const has = db.prepare('SELECT 1 FROM inspections WHERE vehicle_id = ? AND kind = ? AND inspection_date = ? LIMIT 1');
+      const has = db.prepare(`SELECT 1 FROM inspections WHERE vehicle_id = ? AND kind = ? AND inspection_date = ? AND ${require('./pretrip').ALL_CHECKED} LIMIT 1`);
       const wd = (d) => new Date(`${d}T12:00:00Z`).getUTCDay();
       for (const v of db.prepare("SELECT * FROM vehicles WHERE status <> 'retired' ORDER BY unit_number").all()) {
         if (ctx.location && v.location_id !== ctx.location) continue;
@@ -120,7 +120,7 @@ function runCheck(db, req, ctx) {
           const s = fleet.statusOn(v.id, d, v.status);
           if (s === 'out_of_service' || s === 'retired') continue;
           for (const k of ['pre', 'post']) {
-            if (!has.get(v.id, k, d)) add(`${k}:v${v.id}:${d}`, { vehicle_id: v.id, vehicle: `Unit ${v.unit_number}`, expected: d, record: `${k === 'pre' ? 'Pre-trip' : 'Post-trip'} inspection ${fmtDate(d)}`, status: 'Missing', reason: 'Scheduled inspection day with no inspection on record.', link: `/admin/fleet/${v.id}` });
+            if (!has.get(v.id, k, d)) add(`${k}:v${v.id}:${d}`, { vehicle_id: v.id, vehicle: `Unit ${v.unit_number}`, expected: d, record: `${k === 'pre' ? 'Pre-trip' : 'Post-trip'} inspection ${fmtDate(d)}`, status: 'Missing', reason: 'Scheduled inspection day with no complete inspection on record.', link: `/admin/fleet/${v.id}` });
           }
         }
       }

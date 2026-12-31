@@ -2,6 +2,7 @@
 // Phase 3 reports: fleet, inspections, equipment and maintenance.
 // Missing-inspection rows are computed from the schedule and the permanent status history; nothing is ever filled in or invented.
 const { fmtDate, fmtDateTime, pacificDayStartUtc, pacificDayEndUtc, pacificToday, utcToPacificLocal, displayName } = require('../util');
+const { ALL_CHECKED, NOT_CHECKED } = require('../pretrip');
 const { makeFleet, STATUS, dollars } = require('../fleet');
 
 const FLEET = ['fleet.view', 'fleet.manage', 'maintenance.manage'];
@@ -117,7 +118,7 @@ const REPORTS = [
           { key: 'kind', label: 'Type', w: 0.6 }, { key: 'driver', label: 'Driver', w: 1.2 }, { key: 'mileage', label: 'Mileage', w: 0.6 }, { key: 'fuel', label: 'Fuel', w: 0.5 },
           { key: 'result', label: 'Result', w: 1 }, { key: 'checklist', label: 'Checklist ver.', w: 0.5 }, { key: 'reviewed', label: 'Reviewed', w: 1.3 }],
         rows: rows.map((i) => { const x = JSON.parse(i.extra_json); return { number: i.number, date: fmtDate(i.inspection_date), submitted: fmtDateTime(i.submitted_at), unit: unit(i), kind: i.kind === 'pre' ? 'Pre-trip' : 'Post-trip',
-          driver: `${who(i)} [${i.employee_number}]`, mileage: i.mileage ?? '', fuel: x.fuel || '', result: i.critical ? 'CRITICAL DEFECT' : i.defect_count ? `${i.defect_count} defect(s)` : 'No defects',
+          driver: `${who(i)} [${i.employee_number}]${x.management ? ' (completed by management)' : ''}`, mileage: i.mileage ?? '', fuel: x.fuel || '', result: i.critical ? 'CRITICAL DEFECT' : i.defect_count ? `${i.defect_count} defect(s)` : i.results_json.includes(`"result":"${NOT_CHECKED}"`) ? 'Some items not checked' : 'No defects',
           checklist: `v${i.checklist_version}`, reviewed: i.reviewed_at ? `${fmtDateTime(i.reviewed_at)} · ${who(i, 'r_')}` : 'Not reviewed' }; }),
         summary: [['Inspections', rows.length], ['With defects', rows.filter((i) => i.defect_count).length], ['Critical', rows.filter((i) => i.critical).length], ['Not reviewed', rows.filter((i) => !i.reviewed_at && i.defect_count).length]],
       };
@@ -132,7 +133,8 @@ const REPORTS = [
       if (from > to) from = to;
       if (Date.parse(to) - Date.parse(from) > 366 * DAY) from = addDays(to, -366);
       const kinds = f.inspkind ? [f.inspkind] : ['pre', 'post'];
-      const has = db.prepare('SELECT 1 FROM inspections WHERE vehicle_id = ? AND kind = ? AND inspection_date = ? LIMIT 1');
+      const has = db.prepare(`SELECT 1 FROM inspections WHERE vehicle_id = ? AND kind = ? AND inspection_date = ? AND ${ALL_CHECKED} LIMIT 1`);
+      const partly = db.prepare('SELECT 1 FROM inspections WHERE vehicle_id = ? AND kind = ? AND inspection_date = ? LIMIT 1');
       const rows = []; let due = 0;
       for (const v of vehicles(db, user, f)) {
         const days = fleet.requiredDays(v, settings);
@@ -143,7 +145,7 @@ const REPORTS = [
           if (st === 'out_of_service' || st === 'retired') continue;
           for (const k of kinds) {
             due++;
-            if (!has.get(v.id, k, d)) rows.push({ date: fmtDate(d), unit: `Unit ${v.unit_number}`, location: v.location_name || '', kind: k === 'pre' ? 'Pre-trip' : 'Post-trip', status: STATUS[st] || st, note: d === today ? 'Today (may not be done yet)' : 'No inspection on record' });
+            if (!has.get(v.id, k, d)) rows.push({ date: fmtDate(d), unit: `Unit ${v.unit_number}`, location: v.location_name || '', kind: k === 'pre' ? 'Pre-trip' : 'Post-trip', status: STATUS[st] || st, note: partly.get(v.id, k, d) ? 'On record, but some items were not checked' : d === today ? 'Today (may not be done yet)' : 'No inspection on record' });
           }
         }
       }
